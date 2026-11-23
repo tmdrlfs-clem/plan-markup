@@ -1853,7 +1853,6 @@ CREATE TABLE IF NOT EXISTS "public"."companies" (
     "created_at" timestamp with time zone DEFAULT "now"() NOT NULL,
     "updated_at" timestamp with time zone DEFAULT "now"() NOT NULL,
     "plan" "text" DEFAULT 'trial'::"text" NOT NULL,
-    "tool_layout" "jsonb",
     CONSTRAINT "companies_name_check" CHECK ((("name" = "btrim"("name")) AND (("char_length"("name") >= 1) AND ("char_length"("name") <= 100)))),
     CONSTRAINT "companies_plan_check" CHECK (("plan" = ANY (ARRAY['trial'::"text", 'pilot'::"text", 'standard'::"text"])))
 );
@@ -2023,6 +2022,7 @@ CREATE TABLE IF NOT EXISTS "public"."profiles" (
     "updated_at" timestamp with time zone DEFAULT "now"() NOT NULL,
     "theme" "text" DEFAULT 'blueprint'::"text" NOT NULL,
     "plan" "text" DEFAULT 'trial'::"text" NOT NULL,
+    "tool_layout" "jsonb",
     CONSTRAINT "profiles_name_length" CHECK (("char_length"("name") <= 100)),
     CONSTRAINT "profiles_plan_check" CHECK (("plan" = ANY (ARRAY['trial'::"text", 'pilot'::"text", 'standard'::"text"]))),
     CONSTRAINT "profiles_status_check" CHECK (("status" = ANY (ARRAY['pending'::"text", 'active'::"text", 'deactivated'::"text"]))),
