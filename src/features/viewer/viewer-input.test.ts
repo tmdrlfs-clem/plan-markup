@@ -245,6 +245,51 @@ describe("ViewerInput", () => {
     expect(t.zoomBy).toHaveBeenLastCalledWith(expect.closeTo(2, 9), { x: 30, y: 40 });
   });
 
+  it("touch (founder 2026-11-24): two fingers pinch to zoom and move to pan; a stroke begun with the first is dropped; the mouse is unchanged", () => {
+    const touch = (type: string, id: number, x: number, y: number) => {
+      const e = new MouseEvent(type, { bubbles: true, cancelable: true, clientX: x, clientY: y, button: 0 });
+      Object.defineProperty(e, "pointerId", { value: id });
+      Object.defineProperty(e, "pointerType", { value: "touch" });
+      canvas.dispatchEvent(e);
+      return e;
+    };
+    setTool("pen");
+    const inkTool = vi.fn();
+    t.inkTool = inkTool;
+    touch("pointerdown", 1, 100, 100);
+    touch("pointermove", 1, 110, 100);
+    expect(inkTool).toHaveBeenCalledWith("start", { x: 100, y: 100 }, false);
+    // A second finger: the stroke is cancelled and the fingers drive the view.
+    expect(touch("pointerdown", 2, 200, 100).defaultPrevented).toBe(true);
+    expect(inkTool).toHaveBeenLastCalledWith("cancel", expect.anything(), false);
+    touch("pointermove", 2, 310, 100);
+    // Apart 90 → 200 px: zoom ×200/90 about their middle, which moved 55 px right.
+    expect(t.zoomBy).toHaveBeenLastCalledWith(expect.closeTo(200 / 90, 9), { x: 210, y: 100 });
+    expect(t.panBy).toHaveBeenLastCalledWith(55, 0);
+    // Both fingers 30 px down (one after the other): the sheet follows their middle, 15 px each time.
+    vi.mocked(t.zoomBy).mockClear();
+    touch("pointermove", 1, 110, 130);
+    expect(t.panBy).toHaveBeenLastCalledWith(0, 15);
+    touch("pointermove", 2, 310, 130);
+    expect(t.panBy).toHaveBeenLastCalledWith(0, 15);
+    // One finger lifted: the other does not draw until it is lifted too.
+    inkTool.mockClear();
+    touch("pointerup", 2, 310, 130);
+    touch("pointermove", 1, 150, 150);
+    touch("pointerup", 1, 150, 150);
+    expect(inkTool).not.toHaveBeenCalled();
+    // Then one finger draws again.
+    touch("pointerdown", 3, 50, 50);
+    expect(inkTool).toHaveBeenLastCalledWith("start", { x: 50, y: 50 }, false);
+    touch("pointerup", 3, 50, 50);
+    // Two mouse-like pointers never pinch.
+    vi.mocked(t.zoomBy).mockClear();
+    canvas.dispatchEvent(pointer("pointerdown", { x: 10, y: 10, pointerId: 7 }));
+    canvas.dispatchEvent(pointer("pointerdown", { x: 90, y: 10, pointerId: 8 }));
+    canvas.dispatchEvent(pointer("pointermove", { x: 190, y: 10, pointerId: 8 }));
+    expect(t.zoomBy).not.toHaveBeenCalled();
+  });
+
   it("tells the target where the pointer is over the canvas, and when it leaves (status bar X/Y, Story 3.7)", () => {
     canvas.dispatchEvent(pointer("pointermove", { x: 25, y: 4 }));
     expect(t.pointerAt).toHaveBeenLastCalledWith({ x: 25, y: 4 }, { alt: false, shift: false });
