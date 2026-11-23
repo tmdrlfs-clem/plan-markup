@@ -590,6 +590,11 @@ export function openMarkupMenu(point: Point, at: SelectContext, client: Point, k
   return true;
 }
 
+/** Capture (2026-11-24): puts `markups` on the app's clipboard, as Ctrl+C would (Ctrl+V pastes them). */
+export function setClipboardMarkups(markups: readonly Markup[]): void {
+  clipboard = markups;
+}
+
 /** Story 5.3: whether the app's clipboard holds markups (the menus' Paste). */
 export function hasClipboard(): boolean {
   return clipboard.length > 0;

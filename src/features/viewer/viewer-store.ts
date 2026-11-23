@@ -28,6 +28,7 @@ export type ViewerTool =
   | "pan"
   | "zoom"
   | "snapshot"
+  | "capture"
   | "length"
   | "polylength"
   | "area"

@@ -16,7 +16,7 @@ import { redoActive, setRevisionAuthor, undoActive } from "@/features/editor";
 import { SprinklerPanel } from "@/features/sprinkler";
 import { useFirstUseTipsPersistence } from "@/features/tips";
 import { chooseTheme, useWorkspaceTheme } from "@/features/appearance/theme-store";
-import { LayersPanel, MarkupContextMenu, MarkupsListPanel, MeasurementsPanel, PropertiesPanel, TextEditor, TextPrompt, armArea, armCount, armLength, armPolylength, useEditorSession, useMeasureTools } from "@/features/editor";
+import { LayersPanel, MarkupContextMenu, MarkupsListPanel, MeasurementsPanel, PropertiesPanel, TextEditor, TextPrompt, armArea, armCount, armLength, armPolylength, installCapture, useEditorSession, useMeasureTools } from "@/features/editor";
 import {
   DocumentTabs,
   DocumentViewer,
@@ -103,6 +103,8 @@ export function WorkspaceShell({ user, theme = null, toolLayout = null }: { user
   useBlankPagesHint();
   // Stories 4.5 / 4.6: the measuring tools paint and place through the viewer's markup layers.
   useMeasureTools();
+  // Capture (2026-11-24): a Capture box's content to the clipboards as markups.
+  useEffect(() => installCapture(), []);
   // Customizable tools: the profile's toolbar and rail layout (null: none stored).
   useToolLayoutPersistence(user.id, toolLayout);
   return (

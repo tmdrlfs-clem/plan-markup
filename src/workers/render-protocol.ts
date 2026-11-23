@@ -32,6 +32,11 @@
 //                   index, built here where pdf.js already holds the document. Lowest
 //                   priority (after thumbnails); it never holds the queue while pdf.js
 //                   reads the operator list. -> result SnapIndexResult (every buffer transferred).
+//   capture.paths   { page, box }  Capture (2026-11-24): the page's painted paths inside a box
+//                   (PDF user space), cut to it, with their colours and widths
+//                   (src/core/capture/capture.ts). Read as snap.buildIndex is (same
+//                   priority, the operator list never holds the queue).
+//                   -> result CaptureResult.
 //   scale.detect    { page }  Story 4.2: the page's printed scales (src/core/scale/detect.ts)
 //                   from the text items render.text reads and caches (never extracted a
 //                   third time). Same priority as render.text. -> result PageScales.
@@ -50,6 +55,7 @@
 // renders tiles and previews at quantizeScale(requested scale), never below it,
 // and reports that scale in the reply.
 
+import type { CapturedPath } from "@/core/capture/capture";
 import { z } from "zod";
 import { MAX_BUCKET, MIN_BUCKET } from "@/core/render/tiles";
 import type { ContentFlags as CoreContentFlags } from "@/core/render/content-flags";
@@ -173,6 +179,8 @@ export const sheetLabelPayloadSchema = z.object({ page: pageNumber });
 export const textPayloadSchema = z.object({ page: pageNumber });
 export const snapPayloadSchema = z.object({ page: pageNumber });
 export const scalePayloadSchema = z.object({ page: pageNumber });
+const coord = z.number().finite().min(-1e7).max(1e7);
+export const capturePayloadSchema = z.object({ page: pageNumber, box: z.object({ x0: coord, y0: coord, x1: coord, y1: coord }) });
 /** Thumbnail box in device px (panel width steps x DPR). */
 const thumbPx = z.number().int().min(16).max(2048);
 export const thumbnailPayloadSchema = z.object({ page: pageNumber, widthPx: thumbPx, heightPx: thumbPx });
@@ -191,6 +199,7 @@ export const renderRequestSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("render.thumbnail"), reqId, payload: thumbnailPayloadSchema }),
   z.object({ type: z.literal("snap.buildIndex"), reqId, payload: snapPayloadSchema }),
   z.object({ type: z.literal("scale.detect"), reqId, payload: scalePayloadSchema }),
+  z.object({ type: z.literal("capture.paths"), reqId, payload: capturePayloadSchema }),
   z.object({ type: z.literal("render.cancel"), reqId, payload: cancelPayloadSchema }),
   z.object({ type: z.literal("render.close"), reqId, payload: closePayloadSchema }),
 ]);
@@ -209,6 +218,8 @@ export type TextResult = { items: TextItem[]; index: PageTextIndex };
 export type ThumbnailPayload = z.infer<typeof thumbnailPayloadSchema>;
 export type SnapPayload = z.infer<typeof snapPayloadSchema>;
 export type ScalePayload = z.infer<typeof scalePayloadSchema>;
+export type CapturePayload = z.infer<typeof capturePayloadSchema>;
+export type CaptureResult = { paths: CapturedPath[]; truncated: boolean };
 /** A page's snap segments and index (Story 4.1) with what building them cost (ms). */
 export type SnapIndexResult = SnapIndexData & { opListMs: number; extractMs: number; buildMs: number };
 
@@ -222,6 +233,7 @@ export type RenderResultMap<B> = {
   "render.thumbnail": ThumbnailResult<B>;
   "snap.buildIndex": SnapIndexResult;
   "scale.detect": PageScales;
+  "capture.paths": CaptureResult;
   "render.cancel": Record<string, never>;
   "render.close": Record<string, never>;
 };
@@ -235,6 +247,7 @@ export type RenderPayloadMap = {
   "render.thumbnail": ThumbnailPayload;
   "snap.buildIndex": SnapPayload;
   "scale.detect": ScalePayload;
+  "capture.paths": CapturePayload;
   "render.cancel": CancelPayload;
   "render.close": Record<string, never>;
 };
