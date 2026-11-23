@@ -8,7 +8,7 @@
 // are allowed, the engine cancels the stale renders. Ctrl+9 / Ctrl+0 act when the canvas has focus or the
 // pointer is over it, and then preventDefault so the browser's own zoom reset
 // does not run; elsewhere the browser keeps its defaults. The wheel is only
-// listened to on the canvas: it zooms at the cursor (Shift+wheel and Alt+wheel pan). The browser's zoom is suppressed whenever a
+// listened to on the canvas: it zooms at the cursor (Shift+wheel and Alt+wheel pan; on a Mac a trackpad swipe pans and a pinch zooms). The browser's zoom is suppressed whenever a
 // document area is shown (also while it loads or shows a render error); the
 // viewer only acts once a page is there.
 //
@@ -18,6 +18,7 @@
 
 import type { Point, Rect } from "@/core/render/view";
 
+import { isMacPlatform } from "@/components/ui/shortcut";
 import { straightFrom } from "@/core/markup/ink";
 
 import { hasDocument, isBoxTool, isDrawTool, isInkTool, isTextMarkTool, setTempPan, setTool, viewerStore, type ViewerTool } from "./viewer-store";
@@ -55,11 +56,30 @@ export function wheelZooms(e: Pick<WheelEvent, "ctrlKey" | "metaKey" | "shiftKey
   return dy !== 0 && Math.abs(dy) >= Math.abs(dx);
 }
 
+type TrackpadLike = Pick<WheelEvent, "deltaX" | "deltaY" | "deltaMode"> & { wheelDeltaY?: number };
+
+/**
+ * Founder 2026-11-24: on a Mac, a trackpad's two-finger swipe moves the sheet
+ * and a pinch (sent as Ctrl+wheel, or Safari's gesture events) zooms, as in
+ * Mac apps; a mouse wheel still zooms. A trackpad scrolls by pixels, and Chrome
+ * and Safari give its legacy wheelDeltaY as exactly -3 × deltaY (a mouse
+ * notch is a multiple of 120); Firefox's mouse wheel scrolls by lines.
+ */
+export function isTrackpadWheel(e: TrackpadLike): boolean {
+  if (e.deltaMode !== 0) return false;
+  if (e.deltaX !== 0) return true;
+  if (e.wheelDeltaY === undefined || e.wheelDeltaY === 0) return true;
+  return e.wheelDeltaY === -3 * e.deltaY;
+}
+
 /** Zoom factor of a wheel (or pinch) delta: wheel up/pinch out zooms in. */
 export function wheelZoomFactor(dy: number): number {
   const clamped = Math.max(-4 * WHEEL_PX_PER_STEP, Math.min(4 * WHEEL_PX_PER_STEP, dy));
   return Math.SQRT2 ** (-clamped / WHEEL_PX_PER_STEP);
 }
+
+/** Safari's GestureEvent (not in the DOM types). */
+type GestureLike = Event & { scale: number; clientX: number; clientY: number };
 
 export type ViewerKeyAction =
   | { type: "zoom-in" }
@@ -253,6 +273,7 @@ export class ViewerInput {
   /** Story 5.1 / 5.2: the Select cursor at the pointer (a markup or a handle), null elsewhere. */
   private overCursor: string | null = null;
   private readonly removers: (() => void)[] = [];
+  private readonly mac = isMacPlatform();
 
   constructor(
     private readonly canvas: HTMLCanvasElement,
@@ -260,6 +281,9 @@ export class ViewerInput {
     private readonly win: Window = window,
   ) {
     this.on(canvas, "wheel", (e) => this.onWheel(e as WheelEvent), { passive: false });
+    // Safari on a Mac sends a trackpad pinch as gesture events (not Ctrl+wheel): it zooms the sheet, not the page.
+    this.on(canvas, "gesturestart", (e) => this.onGesture(e as GestureLike, true), { passive: false });
+    this.on(canvas, "gesturechange", (e) => this.onGesture(e as GestureLike, false), { passive: false });
     this.on(canvas, "pointerdown", (e) => this.onPointerDown(e as PointerEvent));
     this.on(canvas, "pointermove", (e) => this.onPointerMove(e as PointerEvent));
     this.on(canvas, "pointerup", (e) => this.onPointerUp(e as PointerEvent));
@@ -361,8 +385,21 @@ export class ViewerInput {
     if (!this.active()) return;
     e.preventDefault();
     const { dx, dy } = normalizeWheel(e, this.canvas.clientHeight || 600);
-    if (wheelZooms(e, dx, dy)) this.target.zoomBy(wheelZoomFactor(dy), this.point(e));
+    if (this.mac && !e.ctrlKey && !e.metaKey && isTrackpadWheel(e as TrackpadLike)) this.target.panBy(-dx, -dy);
+    else if (wheelZooms(e, dx, dy)) this.target.zoomBy(wheelZoomFactor(dy), this.point(e));
     else this.target.panBy(-dx, -dy);
+  }
+
+  private gestureScale = 1;
+
+  private onGesture(e: GestureLike, start: boolean): void {
+    if (this.documentArea()) e.preventDefault();
+    if (start) this.gestureScale = 1;
+    if (!this.active() || !(e.scale > 0)) return;
+    e.preventDefault();
+    const factor = e.scale / this.gestureScale;
+    this.gestureScale = e.scale;
+    if (factor !== 1) this.target.zoomBy(factor, this.point(e));
   }
 
   private onPointerDown(e: PointerEvent): void {

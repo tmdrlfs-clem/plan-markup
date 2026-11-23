@@ -7,6 +7,7 @@ import {
   ViewerInput,
   WHEEL_LINE_PX,
   cursorFor,
+  isTrackpadWheel,
   normalizeWheel,
   resolveViewerKey,
   wheelZoomFactor,
@@ -21,6 +22,16 @@ const key = (init: Partial<KeyboardEvent>) =>
 const FOCUSED = { canvasFocused: true, pointerOver: false };
 const OVER = { canvasFocused: false, pointerOver: true };
 const ELSEWHERE = { canvasFocused: false, pointerOver: false };
+
+describe("isTrackpadWheel", () => {
+  it("a pixel scroll with wheelDeltaY = -3 × deltaY, or sideways, is a trackpad; a mouse notch or a line scroll is not", () => {
+    expect(isTrackpadWheel({ deltaX: 0, deltaY: 4, deltaMode: 0, wheelDeltaY: -12 })).toBe(true);
+    expect(isTrackpadWheel({ deltaX: 2, deltaY: 4, deltaMode: 0, wheelDeltaY: -240 })).toBe(true);
+    expect(isTrackpadWheel({ deltaX: 0, deltaY: 4, deltaMode: 0 })).toBe(true);
+    expect(isTrackpadWheel({ deltaX: 0, deltaY: 4, deltaMode: 0, wheelDeltaY: -120 })).toBe(false);
+    expect(isTrackpadWheel({ deltaX: 0, deltaY: 3, deltaMode: 1 })).toBe(false);
+  });
+});
 
 describe("normalizeWheel", () => {
   it("converts lines and pages to px", () => {
@@ -198,6 +209,40 @@ describe("ViewerInput", () => {
     expect(t.panBy).toHaveBeenLastCalledWith(-30, -0);
     wheel({ deltaY: 100, ctrlKey: true });
     expect(t.zoomBy).toHaveBeenLastCalledWith(expect.closeTo(Math.SQRT1_2, 9), { x: 30, y: 40 });
+  });
+
+  it("on a Mac (founder 2026-11-24): a trackpad swipe pans, a pinch (Ctrl+wheel, Safari gestures) zooms, a mouse wheel still zooms", () => {
+    input.detach();
+    const platform = vi.spyOn(navigator, "platform", "get").mockReturnValue("MacIntel");
+    input = new ViewerInput(canvas, t);
+    platform.mockRestore();
+    const wheel = (init: WheelEventInit, wheelDeltaY?: number) => {
+      const e = new WheelEvent("wheel", { bubbles: true, cancelable: true, clientX: 30, clientY: 40, ...init });
+      if (wheelDeltaY !== undefined) Object.defineProperty(e, "wheelDeltaY", { value: wheelDeltaY });
+      canvas.dispatchEvent(e);
+      return e;
+    };
+    expect(wheel({ deltaY: 12 }, -36).defaultPrevented).toBe(true);
+    expect(t.panBy).toHaveBeenLastCalledWith(-0, -12);
+    expect(t.zoomBy).not.toHaveBeenCalled();
+    wheel({ deltaX: 7, deltaY: 3 }, -9);
+    expect(t.panBy).toHaveBeenLastCalledWith(-7, -3);
+    wheel({ deltaY: 8, ctrlKey: true }, -24);
+    expect(t.zoomBy).toHaveBeenLastCalledWith(expect.closeTo(Math.SQRT2 ** -0.08, 9), { x: 30, y: 40 });
+    vi.mocked(t.zoomBy).mockClear();
+    wheel({ deltaY: -100 }, 120);
+    expect(t.zoomBy).toHaveBeenLastCalledWith(expect.closeTo(Math.SQRT2, 9), { x: 30, y: 40 });
+    vi.mocked(t.zoomBy).mockClear();
+    const gesture = (type: string, scale: number) => {
+      const e = Object.assign(new Event(type, { bubbles: true, cancelable: true }), { scale, clientX: 30, clientY: 40 });
+      canvas.dispatchEvent(e);
+      return e;
+    };
+    expect(gesture("gesturestart", 1).defaultPrevented).toBe(true);
+    gesture("gesturechange", 1.5);
+    expect(t.zoomBy).toHaveBeenLastCalledWith(expect.closeTo(1.5, 9), { x: 30, y: 40 });
+    gesture("gesturechange", 3);
+    expect(t.zoomBy).toHaveBeenLastCalledWith(expect.closeTo(2, 9), { x: 30, y: 40 });
   });
 
   it("tells the target where the pointer is over the canvas, and when it leaves (status bar X/Y, Story 3.7)", () => {
