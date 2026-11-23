@@ -1,5 +1,6 @@
 import { toast } from "@/components/ui/toast-store";
 import { mayHoldSaveRecord } from "@/core/export/save-record";
+import { handleOf, rememberHandle } from "@/features/export/file-handles";
 import { openDocuments } from "@/features/viewer";
 
 export function isPdf(file: File): boolean {
@@ -22,6 +23,22 @@ export function openFiles(files: readonly File[]): void {
   if (pdfs.length < files.length) toast({ title: "Only PDF files can be opened; the others were skipped.", variant: "warning" });
 }
 
+/**
+ * A copy of `file` held in memory, keeping its handle. A file picked or dropped
+ * is read from the disk each time, and the browser refuses to read it once the
+ * file there changed (a Save writing over it): the drawing must not depend on it.
+ */
+async function inMemory(file: File): Promise<File> {
+  try {
+    const copy = new File([await file.arrayBuffer()], file.name, { type: file.type || "application/pdf", lastModified: file.lastModified });
+    const handle = handleOf(file);
+    if (handle) rememberHandle(copy, handle);
+    return copy;
+  } catch {
+    return file;
+  }
+}
+
 const TAIL_BYTES = 4 * 1024 * 1024;
 
 /** Whether `file` may be a PDF saved here before (its end names the app's record). */
@@ -37,13 +54,14 @@ async function maySaved(file: File): Promise<boolean> {
  * Save (2026-11-24): a PDF saved here before opens as its original with the
  * markups editable (export/file-save.ts); any other opens as it is. In the order given.
  */
-async function openPdfs(pdfs: readonly File[]): Promise<void> {
+async function openPdfs(picked: readonly File[]): Promise<void> {
+  const pdfs = await Promise.all(picked.map(inMemory));
   const candidates = await Promise.all(pdfs.map(maySaved));
   if (!candidates.some(Boolean)) {
     openDocuments(pdfs);
     return;
   }
-  const { handleOf, openSavedPdf, rememberHandle, seedFromRecord } = await import("@/features/export/file-save");
+  const { openSavedPdf, seedFromRecord } = await import("@/features/export/file-save");
   const opened = await Promise.all(pdfs.map(async (file, i) => ({ file, saved: candidates[i] ? await openSavedPdf(file) : null })));
   openDocuments(opened.map(({ file, saved }) => saved?.base ?? file));
   for (const { file, saved } of opened) {

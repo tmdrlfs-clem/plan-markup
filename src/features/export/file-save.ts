@@ -24,7 +24,10 @@ import { applyOp, editorStore, layersOf, markTabSaved, markupsOf } from "@/featu
 import { flushMarkupSets, whenRestored } from "@/features/markup-set/sync";
 import { tabsStore, viewerStore, viewerTabs } from "@/features/viewer";
 
+import { handleOf, rememberHandle } from "./file-handles";
 import { decodeImage, downloadPdf, prepare, readSaveInWorker, saveInWorker } from "./run-export";
+
+export { handleOf, rememberDropHandles, rememberHandle } from "./file-handles";
 
 export const SAVE_FAILED = "The PDF could not be written.";
 
@@ -41,36 +44,6 @@ type Permissioned = FileSystemFileHandle & {
 const PDF_TYPES = [{ description: "PDF", accept: { "application/pdf": [".pdf"] } }];
 // Browser automation cannot drive the native pickers: there the hidden file input and downloads stand in.
 const picker = (): Picker => (typeof window === "undefined" || navigator.webdriver ? {} : (window as unknown as Picker));
-
-/** Where each opened file was read from (its handle), by the File the tab shows (a drop's comes a moment later). */
-const handles = new WeakMap<File, Promise<FileSystemFileHandle | null>>();
-
-/** Open… and drops: `file` was read from `handle` (Save writes back there). */
-export function rememberHandle(file: File, handle: FileSystemFileHandle | Promise<FileSystemFileHandle | null>): void {
-  handles.set(file, Promise.resolve(handle).catch(() => null));
-}
-
-/** The handle `file` was read from, if known. */
-export function handleOf(file: File): Promise<FileSystemFileHandle | null> | undefined {
-  return handles.get(file);
-}
-
-type HandleItem = DataTransferItem & { getAsFileSystemHandle?: () => Promise<FileSystemHandle | null> };
-
-/** A drop of files (Chrome, Edge): their handles, asked for during the drop event (later they are gone). */
-export function rememberDropHandles(data: DataTransfer): void {
-  const items = Array.from(data.items ?? []).filter((item) => item.kind === "file");
-  const files = Array.from(data.files ?? []);
-  if (items.length !== files.length) return;
-  items.forEach((item, i) => {
-    const get = (item as HandleItem).getAsFileSystemHandle;
-    if (!get) return;
-    rememberHandle(
-      files[i],
-      get.call(item).then((h) => (h && h.kind === "file" ? (h as FileSystemFileHandle) : null)),
-    );
-  });
-}
 
 /** Open… with the browser's picker where there is one (handles kept for Save); null: there is none. */
 export async function pickPdfFiles(): Promise<File[] | null> {
@@ -146,7 +119,15 @@ export async function saveDrawing({ as = false }: { as?: boolean } = {}): Promis
   try {
     const file = v.file;
     const documentId = v.documentId;
-    let handle = as ? undefined : ((await handles.get(file)) ?? undefined);
+    // The drawing's bytes first: the file on the computer may be about to change (a picker choosing it, the write).
+    let base: Uint8Array;
+    try {
+      base = new Uint8Array(await file.arrayBuffer());
+    } catch {
+      toast({ title: "Cannot save the PDF", description: "The drawing's file changed on the computer since it was opened. Open it again, then save.", variant: "warning" });
+      return;
+    }
+    let handle = as ? undefined : ((await handleOf(file)) ?? undefined);
     if (handle && !(await writable(handle))) {
       toast({ title: `${file.name} could not be saved`, description: "The browser did not allow writing to the file. Use Save as… to save it somewhere else.", variant: "warning" });
       return;
@@ -160,7 +141,7 @@ export async function saveDrawing({ as = false }: { as?: boolean } = {}): Promis
       }
     }
     void flushMarkupSets();
-    const ready = await prepare({ pages: Array.from({ length: v.pageCount }, (_, i) => i), includeHidden: true }, decodeImage);
+    const ready = await prepare({ pages: Array.from({ length: v.pageCount }, (_, i) => i), includeHidden: true }, decodeImage, base);
     if (!ready.ok) {
       toast({ title: "Cannot save the PDF", description: ready.reason, variant: "warning" });
       return;
