@@ -25,6 +25,7 @@ import { hasDocument, tabsStore, viewerCommands, viewerStore, viewerTabs, type S
 import { openMarkupSetList } from "@/features/markup-set/markup-sets-ui";
 import { openExport, openFlatten, openPrint, saveAs, unflatten } from "@/features/export";
 import { openShortcuts } from "./shortcuts-dialog";
+import { openCustomizeTools, startRearranging } from "./tool-layout-store";
 import { saveNow } from "@/features/markup-set/sync";
 import { THEMES, THEME_LABELS, isTheme, type Theme } from "@/lib/theme";
 
@@ -279,6 +280,10 @@ export function WorkspaceMenuBar({ onOpen, onSignOut, theme, onThemeChange, onAc
           <ViewItem label="Rotate view counter-clockwise" command="rotateCounterClockwise" />
           <MenuBarSeparator />
           <PanelItems />
+          <MenuBarSeparator />
+          {/* Customizable tools (founder 2026-11-24). */}
+          <MenuBarItem onSelect={startRearranging}>Rearrange tools</MenuBarItem>
+          <MenuBarItem onSelect={openCustomizeTools}>Customize tools…</MenuBarItem>
         </MenuBarContent>
       </MenuBarMenu>
 
@@ -338,6 +343,7 @@ export function WorkspaceMenuBar({ onOpen, onSignOut, theme, onThemeChange, onAc
               </MenuBarRadioGroup>
             </MenuBarSubContent>
           </MenuBarSub>
+          <MenuBarItem onSelect={openCustomizeTools}>Customize tools…</MenuBarItem>
         </MenuBarContent>
       </MenuBarMenu>
 

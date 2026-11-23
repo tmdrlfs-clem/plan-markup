@@ -42,6 +42,7 @@ export default async function WorkspacePage() {
             : effectivePlan(user.plan, membership ? { plan: membership.companyPlan, name: membership.companyName } : null),
       }}
       theme={user.theme}
+      toolLayout={user.toolLayout ?? null}
     />
   );
 }

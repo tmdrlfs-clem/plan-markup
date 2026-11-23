@@ -90,7 +90,7 @@ describe("readAuthState / getAuthUser", () => {
     fake.profile = profile("active");
     await expect(readAuthState()).resolves.toEqual({
       kind: "active",
-      user: { id: ID, email: "user@plan-markup.test", name: "Dev User", isPlatformAdmin: false, theme: "daylight", plan: "pilot" },
+      user: { id: ID, email: "user@plan-markup.test", name: "Dev User", isPlatformAdmin: false, theme: "daylight", plan: "pilot", toolLayout: null },
     });
   });
 

@@ -15,6 +15,8 @@ export type Profile = {
   theme: Theme;
   /** The account's own plan (Story 10.8); the default for a database without the column. */
   plan: Plan;
+  /** The toolbar and rail layout as stored (customizable tools); null: none. The client normalizes it. */
+  toolLayout: unknown;
 };
 
 const STATUSES: readonly ProfileStatus[] = ["pending", "active", "deactivated"];
@@ -48,5 +50,6 @@ export async function getOwnProfile(
     isPlatformAdmin: data.is_platform_admin,
     theme: isTheme((data as { theme?: unknown }).theme) ? (data as { theme: Theme }).theme : DEFAULT_THEME,
     plan: asPlan((data as { plan?: unknown }).plan),
+    toolLayout: (data as { tool_layout?: unknown }).tool_layout ?? null,
   };
 }

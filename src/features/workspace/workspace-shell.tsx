@@ -46,7 +46,10 @@ import { NarrowBanner } from "./narrow-banner";
 import { openFiles } from "./open-files";
 import { PanelRail } from "./panel-rail";
 import { MARKUPS_LIST, leftPanel } from "./panel-registry";
-import { ToolRail } from "./tool-rail";
+import { RearrangeSurfaces, ToolRail, layoutItemInfo } from "./tool-rail";
+import { CustomizeToolsDialog } from "./customize-tools-dialog";
+import { ToolsContextMenu } from "./rearrange-tools";
+import { useToolLayoutPersistence } from "./tool-layout-store";
 import { useFileDropGuard } from "./use-file-drop-guard";
 import { useRegionCycling } from "./use-region-cycling";
 import { useWorkspaceShortcuts } from "./use-workspace-shortcuts";
@@ -70,11 +73,13 @@ import type { Theme } from "@/lib/theme";
 
 export type { WorkspaceUser } from "./account-menu";
 
+const describeLayoutItem = (id: string) => layoutItemInfo(id)?.label ?? null;
+
 /**
  * Workspace frame (UX-DR5): menu bar, two toolbar rows, left icon rail + panel, canvas,
  * right tool rail, bottom Markups panel and status bar. `data-region` marks the F6 stops.
  */
-export function WorkspaceShell({ user, theme = null }: { user: WorkspaceUser; theme?: Theme | null }) {
+export function WorkspaceShell({ user, theme = null, toolLayout = null }: { user: WorkspaceUser; theme?: Theme | null; toolLayout?: unknown }) {
   // The open drawings belong to the signed-in user: another user's workspace starts empty.
   // In render, before the canvas mounts and would reopen the previous user's tabs.
   useMemo(() => {
@@ -96,10 +101,14 @@ export function WorkspaceShell({ user, theme = null }: { user: WorkspaceUser; th
   useBlankPagesHint();
   // Stories 4.5 / 4.6: the measuring tools paint and place through the viewer's markup layers.
   useMeasureTools();
+  // Customizable tools: the profile's toolbar and rail layout (null: none stored).
+  useToolLayoutPersistence(user.id, toolLayout);
   return (
     <LayoutProvider userId={user.id}>
       <TooltipProvider>
         <ShellBody user={user} initialTheme={theme} />
+        {/* Rearranging drags buttons between the toolbar and the rail: one drag context for both. */}
+        <RearrangeSurfaces />
         <Toaster />
         <MarkupSetListDialog />
         <OpenMarkupSetDialog />
@@ -289,10 +298,13 @@ function ShellBody({ user, initialTheme }: { user: WorkspaceUser; initialTheme: 
           <FlattenDialog />
           <PrintDialog />
           <ShortcutsDialog />
+          <CustomizeToolsDialog />
           <ImportReportDialog />
         </main>
         <aside aria-label="Tools" data-region="tool-rail" className="box-content w-11 shrink-0 border-l border-border bg-surface-2">
-          <ToolRail />
+          <ToolsContextMenu describe={describeLayoutItem} className="h-full">
+            <ToolRail onOpen={open} author={displayName(user)} />
+          </ToolsContextMenu>
         </aside>
       </div>
 

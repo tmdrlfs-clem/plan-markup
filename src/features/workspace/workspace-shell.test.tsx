@@ -19,6 +19,9 @@ import {
 } from "@/features/viewer";
 
 import { storageKey } from "./layout-persistence";
+import { DEFAULT_LAYOUT, SLOT_MEMBERS, defaultLayout, moveItem, setHidden } from "./tool-layout";
+import { toolLayoutKey, toolLayoutStore } from "./tool-layout-store";
+import { SLOTS, layoutItemInfo } from "./tool-rail";
 import { BANNER_DISMISSED_KEY } from "./narrow-banner";
 import { WorkspaceShell } from "./workspace-shell";
 
@@ -26,6 +29,8 @@ const signOut = vi.fn<() => Promise<void>>(async () => {});
 vi.mock("@/features/account/actions", () => ({ signOut: () => signOut() }));
 const saveTheme = vi.fn(async (theme: string) => ({ ok: true as const, data: { theme } }));
 vi.mock("@/features/appearance/actions", () => ({ setTheme: (theme: string) => saveTheme(theme) }));
+const saveToolLayout = vi.fn<(layout: unknown) => Promise<{ ok: true; data: null }>>(async () => ({ ok: true, data: null }));
+vi.mock("./tool-layout-actions", () => ({ setToolLayout: (layout: unknown) => saveToolLayout(layout) }));
 vi.mock("@/features/signature/actions", () => ({ getSignature: async () => ({ ok: true, data: null }), saveSignature: vi.fn(), deleteSignature: vi.fn() }));
 vi.mock("@/features/account/profile-actions", () => ({ updateName: vi.fn(), changeEmail: vi.fn() }));
 vi.mock("@/features/account/password-change-actions", () => ({ changePassword: vi.fn() }));
@@ -691,5 +696,88 @@ describe("narrow banner", () => {
     setViewport(1280, 800);
     setup();
     expect(screen.queryByRole("region", { name: "Screen size notice" })).not.toBeInTheDocument();
+  });
+});
+
+describe("customizable tools (founder 2026-11-24)", () => {
+  const doc = () => screen.getByRole("toolbar", { name: "Document" });
+  const rail = () => screen.getByRole("toolbar", { name: "Drawing tools" });
+
+  it("names every item of the default layout, and each slot lists the rail flyout's tools", () => {
+    for (const id of [...DEFAULT_LAYOUT.toolbar, ...DEFAULT_LAYOUT.rail]) if (!id.startsWith("sep:")) expect(layoutItemInfo(id), id).not.toBeNull();
+    expect(Object.keys(SLOTS).sort()).toEqual(Object.keys(SLOT_MEMBERS).sort());
+    for (const [slot, members] of Object.entries(SLOT_MEMBERS)) expect(SLOTS[slot].tools.map((t) => t.id)).toEqual(members);
+  });
+
+  it("shows the profile's layout: a rail tool on the toolbar, a hidden command gone", () => {
+    const layout = setHidden(moveItem(defaultLayout(), "pen", "toolbar", 0), "print", true);
+    render(<WorkspaceShell user={USER} toolLayout={layout} />);
+    expect(within(doc()).getByRole("radio", { name: "Pen" })).toBeInTheDocument();
+    expect(within(rail()).queryByRole("radio", { name: "Pen" })).not.toBeInTheDocument();
+    expect(within(doc()).queryByRole("button", { name: "Print…" })).not.toBeInTheDocument();
+  });
+
+  it("without a profile layout, uses this browser's copy", () => {
+    localStorage.setItem(toolLayoutKey(USER.id), JSON.stringify(setHidden(defaultLayout(), "legend", true)));
+    setup();
+    expect(within(rail()).queryByRole("radio", { name: "Legend" })).not.toBeInTheDocument();
+  });
+
+  it("Customize tools hides a tool, a tool inside a slot, and moves one to the toolbar; the profile gets it", async () => {
+    const { user } = setup();
+    act(() => {
+      openDocument(new File(["%PDF"], "a.pdf", { type: "application/pdf" }));
+      viewerStore.setState({ status: "ready", pageCount: 1, zoom: 64 });
+    });
+    await user.click(screen.getByRole("menuitem", { name: "View" }));
+    await user.click(await screen.findByRole("menuitem", { name: "Customize tools…" }));
+    const dialog = await screen.findByRole("dialog", { name: "Customize tools" });
+    await user.click(within(dialog).getByRole("checkbox", { name: "Rectangle" }));
+    await user.click(within(dialog).getByRole("checkbox", { name: "Area" }));
+    await user.click(within(dialog).getByRole("button", { name: "Move to toolbar: Pen" }));
+    expect(within(dialog).getByRole("checkbox", { name: "Select" })).toBeDisabled();
+    await user.click(within(dialog).getByRole("button", { name: "Done" }));
+    expect(within(doc()).getByRole("radio", { name: "Pen" })).toBeInTheDocument();
+    expect(within(rail()).queryByRole("radio", { name: "Rectangle" })).not.toBeInTheDocument();
+    await user.click(within(rail()).getByRole("button", { name: "More measure tools" }));
+    const items = await screen.findAllByRole("menuitemradio");
+    expect(items.map((i) => i.textContent)).not.toContainEqual(expect.stringContaining("Area"));
+    await waitFor(() => expect(saveToolLayout).toHaveBeenCalled(), { timeout: 3000 });
+    const saved = saveToolLayout.mock.calls.at(-1)![0] as { hidden: string[]; toolbar: string[] };
+    expect(saved.hidden).toEqual(expect.arrayContaining(["rectangle", "area"]));
+    expect(saved.toolbar).toContain("pen");
+    expect(JSON.parse(localStorage.getItem(toolLayoutKey(USER.id))!).toolbar).toContain("pen");
+  });
+
+  it("right-click on a rail button hides it; the toast's Undo brings it back", async () => {
+    setup();
+    fireEvent.contextMenu(within(rail()).getByRole("radio", { name: "Stamp" }));
+    const hide = await screen.findByRole("menuitem", { name: "Hide Stamp" });
+    fireEvent.click(hide);
+    await waitFor(() => expect(within(rail()).queryByRole("radio", { name: "Stamp" })).not.toBeInTheDocument());
+    const undo = toastStore.getState().visible.at(-1)?.action;
+    expect(undo?.label).toBe("Undo");
+    act(() => undo!.onAction());
+    expect(within(rail()).getByRole("radio", { name: "Stamp" })).toBeInTheDocument();
+  });
+
+  it("Rearrange tools frames every button for dragging; Esc or Done ends it", async () => {
+    const { user } = setup();
+    await user.click(screen.getByRole("menuitem", { name: "View" }));
+    await user.click(await screen.findByRole("menuitem", { name: "Rearrange tools" }));
+    const bar = await screen.findByRole("region", { name: "Rearranging tools" });
+    expect(screen.getByRole("button", { name: "Move Pen" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Move Open…" })).toBeInTheDocument();
+    // Delete on a framed button hides it.
+    screen.getByRole("button", { name: "Move Pen" }).focus();
+    await user.keyboard("{Delete}");
+    expect(screen.queryByRole("button", { name: "Move Pen" })).not.toBeInTheDocument();
+    await user.click(within(bar).getByRole("button", { name: "Done" }));
+    expect(screen.queryByRole("region", { name: "Rearranging tools" })).not.toBeInTheDocument();
+    expect(within(rail()).queryByRole("radio", { name: "Pen" })).not.toBeInTheDocument();
+    act(() => toolLayoutStore.setState({ editing: true }));
+    await screen.findByRole("region", { name: "Rearranging tools" });
+    await user.keyboard("{Escape}");
+    expect(screen.queryByRole("region", { name: "Rearranging tools" })).not.toBeInTheDocument();
   });
 });
