@@ -80,7 +80,7 @@ export function exportBlocked(): string | null {
 }
 
 /** The drawing's file and the job for `choice` (images decoded), or why not. */
-export async function prepare(choice: Pick<ExportChoice, "pages" | "includeHidden">, decode: ExportDeps["decode"]): Promise<{ ok: true; file: File; bytes: Uint8Array; job: ExportJob } | { ok: false; reason: string }> {
+export async function prepare(choice: Pick<ExportChoice, "pages" | "includeHidden">, decode: ExportDeps["decode"], read?: Uint8Array): Promise<{ ok: true; file: File; bytes: Uint8Array; job: ExportJob } | { ok: false; reason: string }> {
   const blocked = exportBlocked();
   if (blocked) return { ok: false, reason: blocked };
   const v = viewerStore.getState();
@@ -113,7 +113,7 @@ export async function prepare(choice: Pick<ExportChoice, "pages" | "includeHidde
   const job = exportJob({ markups, layers: layersOf(state, documentId), pages, author, images, includeHidden: choice.includeHidden });
   let bytes: Uint8Array;
   try {
-    bytes = new Uint8Array(await file.arrayBuffer());
+    bytes = read ?? new Uint8Array(await file.arrayBuffer());
   } catch {
     return { ok: false, reason: "The drawing's file could not be read again." };
   }
