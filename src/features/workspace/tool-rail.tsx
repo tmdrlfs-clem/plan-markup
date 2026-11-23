@@ -44,8 +44,11 @@ import {
   Underline,
   ZoomIn,
 } from "lucide-react";
-import { Fragment, useEffect, useRef, useState, type KeyboardEvent } from "react";
+import { useEffect, useState, type KeyboardEvent, type ReactNode } from "react";
+import { createPortal } from "react-dom";
+import { Toolbar as ToolbarPrimitive } from "radix-ui";
 import { useStore } from "zustand";
+import { createStore } from "zustand/vanilla";
 
 import { Menu, MenuContent, MenuRadioGroup, MenuRadioItem, MenuTrigger } from "@/components/ui/menu";
 import { ArcIcon, TextCloudIcon, InsertTextIcon, ReplaceTextIcon, SquigglyIcon, TextHighlightIcon } from "@/components/ui/extra-icons";
@@ -54,7 +57,10 @@ import { dismissHint, showHint } from "@/components/ui/hint-store";
 import { pickAttachmentFile, pickImageFile } from "@/features/editor";
 import { hasDocument, isCoverTool, isLineTool, isMeasureTool, isTextMarkTool, isTextTool, type CoverTool, type TextMarkTool, setTool, viewerStore, type LineTool, type TextTool, type MeasureTool, type ViewerTool } from "@/features/viewer";
 
-import { NO_DRAWING } from "./workspace-toolbar";
+import { COMMAND_ITEMS, NO_DRAWING, type CommandEnv } from "./command-items";
+import { LayoutDnd, SortableSurface, SortableTool } from "./rearrange-tools";
+import { SURFACES, isSeparator, shownItems, type Surface } from "./tool-layout";
+import { toolLayoutStore } from "./tool-layout-store";
 
 interface Tool {
   id: string;
@@ -188,48 +194,33 @@ const TOOL_HINTS: Partial<Record<ViewerTool, string>> = {
 };
 export const EDITOR_LATER = "Arrives with the markup editor";
 
-/** UX-DR6 groups. Select and Pan work with a drawing open; the rest arrive with the editor. */
-const GROUPS: { label: string; tools: Tool[] }[] = [
-  {
-    label: "Select and pan",
-    tools: [
-      { id: "select", label: "Select", icon: MousePointer2, shortcut: "V" },
-      { id: "pan", label: "Pan", icon: Hand, shortcut: "Shift+V" },
-      // Click zooms in, Alt + click out; a drag zooms to the box (Alt + drag out).
-      { id: "zoom", label: "Zoom", icon: ZoomIn, shortcut: "Z" },
-      // Drag a box: the sheet and its markups there go to the clipboard as an image.
-      { id: "snapshot", label: "Snapshot", icon: Camera },
-    ],
-  },
-  // Story 5.4 (D4): Line, Arrow, Polyline and Polygon share one button and a menu (LINE_TOOLS).
-  { label: "Lines", tools: [] },
-  {
-    label: "Markup",
-    tools: [
-      { id: "rectangle", label: "Rectangle", icon: Square, shortcut: "R" },
-      { id: "ellipse", label: "Ellipse", icon: Circle, shortcut: "E" },
-      { id: "pen", label: "Pen", icon: Pen, shortcut: "P" },
-      { id: "highlight", label: "Highlight", icon: Highlighter, shortcut: "H" },
-      // Story 5.8: Image picks a file first (no key, D4).
-      { id: "image", label: "Image", icon: ImagePlus },
-      // A paperclip carrying a file (picked first, like Image).
-      { id: "attachment", label: "File attachment", icon: Paperclip },
-      { id: "stamp", label: "Stamp", icon: Stamp, shortcut: "S" },
-      // Story 7.7: no key (D).
-      { id: "revision", label: "Revision stamp", icon: FileBadge },
-      // Story 7.8: no key (D).
-      { id: "legend", label: "Legend", icon: TableProperties },
-    ],
-  },
-  // The measuring tools share one button and a menu (FlyoutGroup).
-  { label: "Measure", tools: [] },
-  // Story 5.11: White-out, White-out polygon and the Eraser share one slot (COVER_TOOLS).
-  { label: "White-out", tools: [] },
-  {
-    label: "4541",
-    tools: [{ id: "sprinkler-zone", label: "Sprinkler zone", icon: Droplets, shortcut: "J" }],
-  },
+/**
+ * The rail's own tools, one item each (customizable tools: the layout puts them
+ * on the rail or the toolbar). Select and Pan work with a drawing open.
+ */
+export const SINGLE_TOOLS: readonly Tool[] = [
+  { id: "select", label: "Select", icon: MousePointer2, shortcut: "V" },
+  { id: "pan", label: "Pan", icon: Hand, shortcut: "Shift+V" },
+  // Click zooms in, Alt + click out; a drag zooms to the box (Alt + drag out).
+  { id: "zoom", label: "Zoom", icon: ZoomIn, shortcut: "Z" },
+  // Drag a box: the sheet and its markups there go to the clipboard as an image.
+  { id: "snapshot", label: "Snapshot", icon: Camera },
+  { id: "rectangle", label: "Rectangle", icon: Square, shortcut: "R" },
+  { id: "ellipse", label: "Ellipse", icon: Circle, shortcut: "E" },
+  { id: "pen", label: "Pen", icon: Pen, shortcut: "P" },
+  { id: "highlight", label: "Highlight", icon: Highlighter, shortcut: "H" },
+  // Story 5.8: Image picks a file first (no key, D4).
+  { id: "image", label: "Image", icon: ImagePlus },
+  // A paperclip carrying a file (picked first, like Image).
+  { id: "attachment", label: "File attachment", icon: Paperclip },
+  { id: "stamp", label: "Stamp", icon: Stamp, shortcut: "S" },
+  // Story 7.7: no key (D).
+  { id: "revision", label: "Revision stamp", icon: FileBadge },
+  // Story 7.8: no key (D).
+  { id: "legend", label: "Legend", icon: TableProperties },
+  { id: "sprinkler-zone", label: "Sprinkler zone", icon: Droplets, shortcut: "J" },
 ];
+const SINGLE_BY_ID: ReadonlyMap<string, Tool> = new Map(SINGLE_TOOLS.map((t) => [t.id, t]));
 
 /**
  * The measuring tools, in one slot: the rail shows the armed (or last armed) one and a menu
@@ -300,10 +291,7 @@ export const COVER_TOOLS: readonly (Tool & { id: CoverTool })[] = [
 ];
 export const MORE_COVER_TOOLS = "More white-out tools";
 
-/**
- * Tools sharing one rail slot (Measure, Story 4.11; Lines, Story 5.4): the slot shows the armed
- * (or last armed) one and a menu lists them all.
- */
+
 /**
  * Story 8.5 (UX-DR39): ArrowUp / ArrowDown on a flyout's "More" button move along the
  * vertical rail like on every other rail button (a menu trigger would open its menu on
@@ -324,37 +312,46 @@ export function railArrowKey(event: KeyboardEvent<HTMLElement>): void {
   next?.focus();
 }
 
-function FlyoutGroup<T extends ViewerTool>({
-  label,
-  more,
+type Orientation = "horizontal" | "vertical";
+const sizeOf = (orientation: Orientation) => (orientation === "vertical" ? "md" : "sm");
+
+/**
+ * Tools sharing one slot (Measure, Story 4.11; Lines, Story 5.4): the slot shows the armed
+ * (or last armed) one and a menu lists them all. Tools the layout hides leave the menu; a
+ * hidden tool armed by its key still shows in the slot while it is armed.
+ */
+function FlyoutGroup({
+  slot,
   tools,
-  member,
   open,
   active,
   unavailable = null,
+  orientation = "vertical",
 }: {
-  label: string;
-  more: string;
-  tools: readonly (Tool & { id: T })[];
-  member: (tool: ViewerTool) => tool is T;
+  slot: Slot;
+  /** The slot's tools the layout shows. */
+  tools: readonly (Tool & { id: ViewerTool })[];
   open: boolean;
   active: ViewerTool;
   /** Story 5.9: why the slot's tools cannot be used here (they are disabled with it); null: they can. */
   unavailable?: string | null;
+  orientation?: Orientation;
 }) {
   const usable = open && unavailable === null;
   const reason = open ? (unavailable ?? NO_DRAWING) : NO_DRAWING;
-  const [last, setLast] = useState<T>(tools[0].id);
+  const [last, setLast] = useState<ViewerTool | null>(null);
   // The slot follows the armed tool, whatever armed it (rail, menu or shortcut).
-  if (member(active) && active !== last) setLast(active);
+  if (slot.member(active) && active !== last) setLast(active);
   const [menuOpen, setMenuOpen] = useState(false);
-  const shown = tools.find((t) => t.id === last) ?? tools[0];
+  if (tools.length === 0) return null;
+  const shown = (slot.member(active) ? slot.tools.find((t) => t.id === active) : undefined) ?? tools.find((t) => t.id === last) ?? tools[0];
+  const vertical = orientation === "vertical";
   return (
     <>
       <ToolbarToggleGroup
         type="single"
-        aria-label={label}
-        className="flex-col"
+        aria-label={slot.label}
+        className={vertical ? "flex-col" : undefined}
         value={open && active === shown.id ? active : ""}
         onValueChange={(value: string) => {
           if (value) setTool(value as ViewerTool);
@@ -365,85 +362,191 @@ function FlyoutGroup<T extends ViewerTool>({
           label={shown.label}
           icon={shown.icon}
           shortcut={shown.shortcut}
-          size="md"
+          size={sizeOf(orientation)}
           disabled={!usable}
           disabledReason={reason}
         />
       </ToolbarToggleGroup>
-      <Menu open={usable && menuOpen} onOpenChange={(next) => setMenuOpen(usable && next)}>
-        <MenuTrigger asChild>
-          <ToolbarButton label={more} icon={ChevronDown} size="xs" className="h-4 w-8" disabled={!usable} disabledReason={reason} onKeyDown={railArrowKey} />
-        </MenuTrigger>
-        <MenuContent side="left" align="start">
-          <MenuRadioGroup value={member(active) ? active : ""} onValueChange={(value) => setTool(value as ViewerTool)}>
-            {tools.map((tool) => (
-              <MenuRadioItem key={tool.id} value={tool.id} shortcut={tool.shortcut}>
-                {tool.label}
-              </MenuRadioItem>
-            ))}
-          </MenuRadioGroup>
-        </MenuContent>
-      </Menu>
+      {tools.length > 1 ? (
+        <Menu open={usable && menuOpen} onOpenChange={(next) => setMenuOpen(usable && next)}>
+          <MenuTrigger asChild>
+            <ToolbarButton
+              label={slot.more}
+              icon={ChevronDown}
+              size="xs"
+              className={vertical ? "h-4 w-8" : "-ml-1 h-7 w-4"}
+              disabled={!usable}
+              disabledReason={reason}
+              onKeyDown={vertical ? railArrowKey : undefined}
+            />
+          </MenuTrigger>
+          <MenuContent side={vertical ? "left" : "bottom"} align="start">
+            <MenuRadioGroup value={slot.member(active) ? active : ""} onValueChange={(value) => setTool(value as ViewerTool)}>
+              {tools.map((tool) => (
+                <MenuRadioItem key={tool.id} value={tool.id} shortcut={tool.shortcut}>
+                  {tool.label}
+                </MenuRadioItem>
+              ))}
+            </MenuRadioGroup>
+          </MenuContent>
+        </Menu>
+      ) : null}
     </>
   );
 }
 
-/** One rail group of buttons (the tools not yet live are disabled); Image (Story 5.8) asks for its file first (`onPickImage`). */
-function ToolGroup({
-  label,
-  tools,
-  open,
-  active,
-  onPickImage,
-  onPickFile,
-}: {
-  label: string;
-  tools: readonly Tool[];
-  open: boolean;
-  active: ViewerTool;
-  onPickImage?: () => void;
-  onPickFile?: () => void;
-}) {
+/** The Image and File attachment pickers (hidden inputs owned by the rail, wherever their buttons are). */
+const pickers: { image: HTMLInputElement | null; file: HTMLInputElement | null } = { image: null, file: null };
+
+/** A run of tool buttons (the tools not yet live are disabled); Image (Story 5.8) and File attachment ask for their file first. */
+function ToolGroup({ label, tools, open, active, orientation = "vertical" }: { label: string; tools: readonly Tool[]; open: boolean; active: ViewerTool; orientation?: Orientation }) {
   return (
     <ToolbarToggleGroup
       type="single"
       aria-label={label}
-      className="flex-col"
+      className={orientation === "vertical" ? "flex-col" : undefined}
       value={open && LIVE_TOOLS.has(active) ? active : ""}
       onValueChange={(value: string) => {
         // Clicking the active tool again keeps it: a tool is always active.
-        if (value === "image") onPickImage?.();
-        else if (value === "attachment") onPickFile?.();
+        if (value === "image") pickers.image?.click();
+        else if (value === "attachment") pickers.file?.click();
         else if (LIVE_TOOLS.has(value)) setTool(value as ViewerTool);
       }}
     >
       {tools.map((tool) => (
-        <ToolbarToggleItem
-          key={tool.id}
-          value={tool.id}
-          label={tool.label}
-          icon={tool.icon}
-          shortcut={tool.shortcut}
-          size="md"
-          disabled={!(open && LIVE_TOOLS.has(tool.id))}
-          disabledReason={open ? EDITOR_LATER : NO_DRAWING}
-        />
+        // `contents`: no box of its own; the right-click menu finds the tool by its id.
+        <div key={tool.id} className="contents" data-layout-id={tool.id}>
+          <ToolbarToggleItem
+            value={tool.id}
+            label={tool.label}
+            icon={tool.icon}
+            shortcut={tool.shortcut}
+            size={sizeOf(orientation)}
+            disabled={!(open && LIVE_TOOLS.has(tool.id))}
+            disabledReason={open ? EDITOR_LATER : NO_DRAWING}
+          />
+        </div>
       ))}
     </ToolbarToggleGroup>
   );
 }
 
+interface Slot {
+  label: string;
+  more: string;
+  tools: readonly (Tool & { id: ViewerTool })[];
+  member: (tool: ViewerTool) => boolean;
+}
+
+/** The shared slots by layout id (tool-layout.ts SLOT_MEMBERS lists the same tools). */
+export const SLOTS: Readonly<Record<string, Slot>> = {
+  "slot:lines": { label: "Lines", more: MORE_LINE_TOOLS, tools: LINE_TOOLS, member: isLineSlotTool },
+  "slot:clouds": { label: "Clouds", more: MORE_CLOUD_TOOLS, tools: CLOUD_TOOLS, member: isCloudTool },
+  "slot:text": { label: "Text", more: MORE_TEXT_TOOLS, tools: TEXT_TOOLS, member: isTextSlotTool },
+  "slot:textmark": { label: "Text markup", more: MORE_TEXT_MARK_TOOLS, tools: TEXT_MARK_TOOLS, member: isTextMarkTool },
+  "slot:measure": { label: "Measure", more: MORE_MEASURE_TOOLS, tools: MEASURE_TOOLS, member: isMeasureTool },
+  "slot:cover": { label: "White-out", more: MORE_COVER_TOOLS, tools: COVER_TOOLS, member: isCoverTool },
+};
+
+/** A layout item's name and icon (the Customize tools dialog, the context menu, rearranging). */
+export function layoutItemInfo(id: string): { label: string; icon: LucideIcon; tools?: readonly Tool[] } | null {
+  const command = COMMAND_ITEMS[id];
+  if (command) return { label: command.label, icon: command.icon };
+  const tool = SINGLE_BY_ID.get(id);
+  if (tool) return { label: tool.label, icon: tool.icon };
+  const slot = SLOTS[id];
+  if (slot) return { label: `${slot.label} tools`, icon: slot.tools[0].icon, tools: slot.tools };
+  return null;
+}
+
+/** Renders one layout item at the size of its surface. */
+function useRenderItem(surface: Surface, env: CommandEnv): { ids: string[]; renderOne: (id: string) => ReactNode; open: boolean; active: ViewerTool } {
+  const layout = useStore(toolLayoutStore, (s) => s.layout);
+  const editing = useStore(toolLayoutStore, (s) => s.editing);
+  const open = useStore(viewerStore, hasDocument);
+  const active = useStore(viewerStore, (s) => s.tool);
+  // Story 5.9: an image-only page has no text to mark.
+  const imageOnly = useStore(viewerStore, (s) => s.content?.imageOnly === true);
+  const orientation: Orientation = surface === "rail" ? "vertical" : "horizontal";
+  const size = sizeOf(orientation);
+  const ids = shownItems(layout, surface, editing);
+  const hidden = new Set(layout.hidden);
+  const renderOne = (id: string): ReactNode => {
+    if (isSeparator(id)) return <ToolbarSeparator className={orientation === "vertical" ? "my-1" : undefined} />;
+    const command = COMMAND_ITEMS[id];
+    if (command) return command.render({ size, env });
+    const tool = SINGLE_BY_ID.get(id);
+    if (tool) return <ToolGroup label={tool.label} tools={[tool]} open={open} active={active} orientation={orientation} />;
+    const slot = SLOTS[id];
+    if (!slot) return null;
+    return (
+      <FlyoutGroup
+        slot={slot}
+        tools={slot.tools.filter((t) => !hidden.has(t.id))}
+        open={open}
+        active={active}
+        unavailable={id === "slot:textmark" && imageOnly ? NO_PAGE_TEXT : null}
+        orientation={orientation}
+      />
+    );
+  };
+  return { ids, renderOne, open, active };
+}
+
+/**
+ * Where each surface's buttons go while rearranging. The drag context lives only
+ * while rearranging (RearrangeSurfaces), so its buttons are portalled into place.
+ */
+const arrangeTargets = createStore<Record<Surface, HTMLElement | null>>(() => ({ toolbar: null, rail: null }));
+
+/** The buttons a surface shows, from the layout: runs of tools share a toggle group, as before. */
+export function LayoutSurface({ surface, env }: { surface: Surface; env: CommandEnv }) {
+  const editing = useStore(toolLayoutStore, (s) => s.editing);
+  const { ids, renderOne, open, active } = useRenderItem(surface, env);
+  const orientation: Orientation = surface === "rail" ? "vertical" : "horizontal";
+
+  if (editing) {
+    return (
+      <div
+        className="contents"
+        ref={(el) => {
+          if (arrangeTargets.getState()[surface] !== el) arrangeTargets.setState({ [surface]: el });
+        }}
+      />
+    );
+  }
+
+  const out: ReactNode[] = [];
+  let run: Tool[] = [];
+  const flush = () => {
+    if (run.length === 0) return;
+    out.push(<ToolGroup key={run[0].id} label={run.length === 1 ? run[0].label : "Tools"} tools={run} open={open} active={active} orientation={orientation} />);
+    run = [];
+  };
+  for (const id of ids) {
+    const tool = SINGLE_BY_ID.get(id);
+    if (tool) {
+      run.push(tool);
+      continue;
+    }
+    flush();
+    out.push(
+      <div key={id} className="contents" data-layout-id={id}>
+        {renderOne(id)}
+      </div>,
+    );
+  }
+  flush();
+  return <>{out}</>;
+}
+
 /** Right 44 px tool rail; every tool needs an open drawing. */
-export function ToolRail() {
+export function ToolRail({ onOpen = () => undefined, author = "" }: { onOpen?: () => void; author?: string }) {
   const open = useStore(viewerStore, hasDocument);
   const active = useStore(viewerStore, (s) => s.tool);
   // Stories 4.1 / 4.5 / 4.6: while a measuring tool is armed (whatever armed it), the HintBar says how it works.
   const hint = open ? (TOOL_HINTS[active] ?? null) : null;
   const partial = useStore(viewerStore, (s) => s.snapPartial);
-  const imageInput = useRef<HTMLInputElement>(null);
-  const fileInput = useRef<HTMLInputElement>(null);
-  // Story 5.9: an image-only page has no text to mark.
-  const imageOnly = useStore(viewerStore, (s) => s.content?.imageOnly === true);
   useEffect(() => {
     if (!hint) return;
     showHint({ id: SNAP_PREVIEW_HINT_ID, variant: "info", text: partial ? `${hint} ${SNAP_PARTIAL_NOTE}` : hint });
@@ -451,40 +554,12 @@ export function ToolRail() {
   }, [hint, partial]);
   return (
     <Toolbar aria-label="Drawing tools" orientation="vertical" className="h-full overflow-y-auto">
-      {GROUPS.map((group, index) => (
-        <Fragment key={group.label}>
-          {index > 0 ? <ToolbarSeparator className="my-1" /> : null}
-          {group.label === "Measure" ? (
-            <FlyoutGroup label="Measure" more={MORE_MEASURE_TOOLS} tools={MEASURE_TOOLS} member={isMeasureTool} open={open} active={active} />
-          ) : group.label === "White-out" ? (
-            <FlyoutGroup label="White-out" more={MORE_COVER_TOOLS} tools={COVER_TOOLS} member={isCoverTool} open={open} active={active} />
-          ) : group.label === "Lines" ? (
-            <FlyoutGroup label="Lines" more={MORE_LINE_TOOLS} tools={LINE_TOOLS} member={isLineSlotTool} open={open} active={active} />
-          ) : group.label === "Markup" ? (
-            // Story 5.6 (D4): Rectangle, Ellipse, the Cloud slot, the Text box slot, then Pen, Highlight and Stamp.
-            <>
-              <ToolGroup label="Markup" tools={group.tools.slice(0, 2)} open={open} active={active} />
-              <FlyoutGroup label="Clouds" more={MORE_CLOUD_TOOLS} tools={CLOUD_TOOLS} member={isCloudTool} open={open} active={active} />
-              <FlyoutGroup label="Text" more={MORE_TEXT_TOOLS} tools={TEXT_TOOLS} member={isTextSlotTool} open={open} active={active} />
-              <FlyoutGroup
-                label="Text markup"
-                more={MORE_TEXT_MARK_TOOLS}
-                tools={TEXT_MARK_TOOLS}
-                member={isTextMarkTool}
-                open={open}
-                active={active}
-                unavailable={imageOnly ? NO_PAGE_TEXT : null}
-              />
-              <ToolGroup label="Freehand" tools={group.tools.slice(2)} open={open} active={active} onPickImage={() => imageInput.current?.click()} onPickFile={() => fileInput.current?.click()} />
-            </>
-          ) : (
-            <ToolGroup label={group.label} tools={group.tools} open={open} active={active} />
-          )}
-        </Fragment>
-      ))}
+      <LayoutSurface surface="rail" env={{ onOpen, author }} />
       {/* Story 5.8: the Image tool's file (PNG or JPEG; checked and decoded by the editor). */}
       <input
-        ref={imageInput}
+        ref={(el) => {
+          pickers.image = el;
+        }}
         type="file"
         accept="image/png,image/jpeg"
         aria-label="Image file"
@@ -498,7 +573,9 @@ export function ToolRail() {
       />
       {/* File attachment: any file up to 5 MB. */}
       <input
-        ref={fileInput}
+        ref={(el) => {
+          pickers.file = el;
+        }}
         type="file"
         aria-label="Attachment file"
         data-testid="attachment-file-input"
@@ -512,3 +589,40 @@ export function ToolRail() {
     </Toolbar>
   );
 }
+
+const INERT_ENV: CommandEnv = { onOpen: () => undefined, author: "" };
+
+function ArrangeSurface({ surface }: { surface: Surface }) {
+  const { ids, renderOne } = useRenderItem(surface, INERT_ENV);
+  const orientation: Orientation = surface === "rail" ? "vertical" : "horizontal";
+  // The (inert) buttons need a toolbar around them: the portal keeps this component's context, not the toolbar's.
+  return (
+    <ToolbarPrimitive.Root asChild orientation={orientation} aria-label={surface === "rail" ? "Tool rail buttons (rearranging)" : "Toolbar buttons (rearranging)"}>
+      <div className="contents">
+        <SortableSurface surface={surface} ids={ids}>
+          {ids.map((id) => (
+            <SortableTool key={id} id={id} orientation={orientation} label={isSeparator(id) ? "Separator" : (layoutItemInfo(id)?.label ?? id)}>
+              {renderOne(id)}
+            </SortableTool>
+          ))}
+        </SortableSurface>
+      </div>
+    </ToolbarPrimitive.Root>
+  );
+}
+
+/** While rearranging: one drag context for both surfaces, their sortable buttons portalled into place. Mounted once. */
+export function RearrangeSurfaces() {
+  const editing = useStore(toolLayoutStore, (s) => s.editing);
+  const targets = useStore(arrangeTargets);
+  if (!editing) return null;
+  return (
+    <LayoutDnd>
+      {SURFACES.map((surface) => {
+        const target = targets[surface];
+        return target ? createPortal(<ArrangeSurface surface={surface} />, target, surface) : null;
+      })}
+    </LayoutDnd>
+  );
+}
+

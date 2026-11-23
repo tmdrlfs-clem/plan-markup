@@ -126,7 +126,10 @@ describe("RulesScreen (Story 10.13)", () => {
   it("shows the server's refusal, and an unchanged save", async () => {
     const user = userEvent.setup();
     show([V1]);
-    await user.type(screen.getByRole("textbox", { name: "Source of the change" }), "Same again");
+    // One paste, not ten keystrokes: each key re-renders the whole figure table,
+    // which was slow enough under full-suite load to make this test flaky.
+    await user.click(screen.getByRole("textbox", { name: "Source of the change" }));
+    await user.paste("Same again");
     m.saveRuleFigures.mockResolvedValueOnce({ ok: false, code: "FORBIDDEN", message: "You don't have access to this." });
     await user.click(screen.getByRole("button", { name: "Save as a new version" }));
     expect(await screen.findByText("You don't have access to this.")).toBeInTheDocument();

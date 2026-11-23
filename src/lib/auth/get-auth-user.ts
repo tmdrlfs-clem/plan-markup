@@ -8,7 +8,7 @@ import { sanitizeNextPath } from "./redirect";
 import type { Plan } from "@/lib/plans";
 import type { Theme } from "@/lib/theme";
 
-export type AuthUser = { id: string; email: string; name: string; isPlatformAdmin: boolean; theme: Theme; plan: Plan };
+export type AuthUser = { id: string; email: string; name: string; isPlatformAdmin: boolean; theme: Theme; plan: Plan; toolLayout?: unknown };
 
 export type AuthState =
   | { kind: "anonymous" }
@@ -45,6 +45,7 @@ export async function readAuthState(): Promise<AuthState> {
       isPlatformAdmin: profile.isPlatformAdmin,
       theme: profile.theme,
       plan: profile.plan,
+      toolLayout: profile.toolLayout,
     },
   };
 }

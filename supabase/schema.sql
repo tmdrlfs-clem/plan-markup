@@ -2022,10 +2022,12 @@ CREATE TABLE IF NOT EXISTS "public"."profiles" (
     "updated_at" timestamp with time zone DEFAULT "now"() NOT NULL,
     "theme" "text" DEFAULT 'blueprint'::"text" NOT NULL,
     "plan" "text" DEFAULT 'trial'::"text" NOT NULL,
+    "tool_layout" "jsonb",
     CONSTRAINT "profiles_name_length" CHECK (("char_length"("name") <= 100)),
     CONSTRAINT "profiles_plan_check" CHECK (("plan" = ANY (ARRAY['trial'::"text", 'pilot'::"text", 'standard'::"text"]))),
     CONSTRAINT "profiles_status_check" CHECK (("status" = ANY (ARRAY['pending'::"text", 'active'::"text", 'deactivated'::"text"]))),
-    CONSTRAINT "profiles_theme_check" CHECK (("theme" = ANY (ARRAY['blueprint'::"text", 'daylight'::"text", 'contrast'::"text"])))
+    CONSTRAINT "profiles_theme_check" CHECK (("theme" = ANY (ARRAY['blueprint'::"text", 'daylight'::"text", 'contrast'::"text"]))),
+    CONSTRAINT "profiles_tool_layout_check" CHECK ((("tool_layout" IS NULL) OR (("jsonb_typeof"("tool_layout") = 'object'::"text") AND ("pg_column_size"("tool_layout") <= 16384))))
 );
 
 
@@ -2045,6 +2047,10 @@ COMMENT ON COLUMN "public"."profiles"."theme" IS 'Workspace theme: blueprint (de
 
 
 COMMENT ON COLUMN "public"."profiles"."plan" IS 'Server-controlled (Story 10.8). The plan of an individual account; a company member works under the company''s plan.';
+
+
+
+COMMENT ON COLUMN "public"."profiles"."tool_layout" IS 'Toolbar and rail layout (item order per surface, hidden items); null = default. Writable by the user for their own row.';
 
 
 
@@ -3151,6 +3157,10 @@ GRANT UPDATE("name") ON TABLE "public"."profiles" TO "authenticated";
 
 
 GRANT UPDATE("theme") ON TABLE "public"."profiles" TO "authenticated";
+
+
+
+GRANT UPDATE("tool_layout") ON TABLE "public"."profiles" TO "authenticated";
 
 
 

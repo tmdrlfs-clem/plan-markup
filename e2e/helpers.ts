@@ -63,7 +63,8 @@ async function isolatedAdmin(): Promise<string> {
        from auth.users u where u.email = $1 and not exists (select 1 from auth.identities i where i.user_id = u.id)`,
       [email],
     );
-    await client.query(`update public.profiles set status = 'active', is_platform_admin = true where id = (select id from auth.users where email = $1)`, [email]);
+    // Customizable tools: a rerun starts from the default toolbar and rail.
+    await client.query(`update public.profiles set status = 'active', is_platform_admin = true, tool_layout = null where id = (select id from auth.users where email = $1)`, [email]);
     await client.query(`delete from public.drawings where owner_id = (select id from auth.users where email = $1)`, [email]);
     // Story 7.1: and its tool sets (a rerun starts from an empty Tool Chest).
     await client.query(`delete from public.tool_sets where owner_id = (select id from auth.users where email = $1)`, [email]);
