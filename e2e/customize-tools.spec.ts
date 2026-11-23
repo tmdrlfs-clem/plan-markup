@@ -53,6 +53,9 @@ test("Rearrange tools: drag Pen from the rail onto the toolbar; it stays there a
   expect(await seriousViolations(page)).toEqual([]);
 
   await drag(page, page.getByRole("button", { name: "Move Pen" }), page.getByRole("button", { name: "Move Save" }));
+  await expect(page.getByTestId("rearrange-toolbar").getByRole("button", { name: "Move Pen" })).toBeVisible();
+  // dnd-kit swallows clicks for 50 ms after a drop (so the drop is no click); a person never clicks that fast.
+  await page.waitForTimeout(150);
   await bar.getByRole("button", { name: "Done" }).click();
   await expect(bar).toBeHidden();
   await expect(doc(page).getByRole("radio", { name: "Pen" })).toBeVisible();
