@@ -177,7 +177,7 @@ export function createMarkupSetSync(deps: SyncDeps): MarkupSetSync {
   const dirty = new Set<string>();
   /** Story 6.4: documents edited in this page, and documents whose restore started. */
   const touched = new Set<string>();
-  const restoring = new Set<string>();
+  const restoring = new Map<string, Promise<void>>();
   /** Calibration changes to queue, by document then key (null: removed). */
   const calibrations = new Map<string, Map<string, Calibration | null>>();
 
@@ -491,9 +491,11 @@ export function createMarkupSetSync(deps: SyncDeps): MarkupSetSync {
   };
 
   const restore = (documentId: string): Promise<void> => {
-    if (restoring.has(documentId)) return Promise.resolve();
-    restoring.add(documentId);
-    return restoreNow(documentId).catch(() => undefined);
+    const running = restoring.get(documentId);
+    if (running) return running;
+    const done = restoreNow(documentId).catch(() => undefined);
+    restoring.set(documentId, done);
+    return done;
   };
 
   const flush = async () => {
@@ -574,6 +576,22 @@ export function saveNow(): void {
   void activeSync?.saveNow();
 }
 
+/** Sends what waits, and resolves when it is sent (or could not be). */
+export async function flushMarkupSets(): Promise<void> {
+  await activeSync?.saveNow().catch(() => undefined);
+}
+
+/** Resolves once `documentId`'s saved set was looked for (and shown, if there is one). */
+export async function whenRestored(documentId: string): Promise<void> {
+  await activeSync?.restore(documentId);
+}
+
+/** Save (2026-11-24): what Ctrl+S runs besides sending the markups (the PDF file save). */
+let fileSave: (() => void) | null = null;
+export function setFileSave(run: (() => void) | null): void {
+  fileSave = run;
+}
+
 /** Keeps the signed-in user's markup sets in step with their edits (mounted once in the workspace). */
 export function useMarkupSetSync(userId: string): void {
   useEffect(() => {
@@ -618,7 +636,8 @@ export function useMarkupSetSync(userId: string): void {
     const onKey = (event: KeyboardEvent) => {
       if (!isSaveShortcut(event)) return;
       event.preventDefault();
-      void sync.saveNow();
+      if (fileSave) fileSave();
+      else void sync.saveNow();
     };
     // Leaving the page: what waits is queued (best effort; the session keeps the edits).
     const onHide = () => void sync.flush();

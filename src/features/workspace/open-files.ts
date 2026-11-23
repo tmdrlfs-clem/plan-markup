@@ -1,4 +1,5 @@
 import { toast } from "@/components/ui/toast-store";
+import { mayHoldSaveRecord } from "@/core/export/save-record";
 import { openDocuments } from "@/features/viewer";
 
 export function isPdf(file: File): boolean {
@@ -17,6 +18,38 @@ export function openFiles(files: readonly File[]): void {
     toast({ title: "Only PDF files can be opened.", variant: "warning" });
     return;
   }
-  openDocuments(pdfs);
+  void openPdfs(pdfs);
   if (pdfs.length < files.length) toast({ title: "Only PDF files can be opened; the others were skipped.", variant: "warning" });
+}
+
+const TAIL_BYTES = 4 * 1024 * 1024;
+
+/** Whether `file` may be a PDF saved here before (its end names the app's record). */
+async function maySaved(file: File): Promise<boolean> {
+  try {
+    return mayHoldSaveRecord(new Uint8Array(await file.slice(Math.max(0, file.size - TAIL_BYTES)).arrayBuffer()));
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Save (2026-11-24): a PDF saved here before opens as its original with the
+ * markups editable (export/file-save.ts); any other opens as it is. In the order given.
+ */
+async function openPdfs(pdfs: readonly File[]): Promise<void> {
+  const candidates = await Promise.all(pdfs.map(maySaved));
+  if (!candidates.some(Boolean)) {
+    openDocuments(pdfs);
+    return;
+  }
+  const { handleOf, openSavedPdf, rememberHandle, seedFromRecord } = await import("@/features/export/file-save");
+  const opened = await Promise.all(pdfs.map(async (file, i) => ({ file, saved: candidates[i] ? await openSavedPdf(file) : null })));
+  openDocuments(opened.map(({ file, saved }) => saved?.base ?? file));
+  for (const { file, saved } of opened) {
+    if (!saved) continue;
+    const handle = handleOf(file);
+    if (handle) rememberHandle(saved.base, handle);
+    seedFromRecord(saved.base, saved.record);
+  }
 }

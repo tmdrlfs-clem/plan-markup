@@ -3,7 +3,7 @@
 //   appearance-only  - /Stamp annotations that carry only /AP
 //   flattened        - native annotations drawn into the page content, then removed
 
-import { PDFDocument, type PDFRef } from "@cantoo/pdf-lib";
+import { PDFDocument, PDFRawStream, PDFStream, type PDFRef } from "@cantoo/pdf-lib";
 
 import { addLayers, writeAnnotations } from "./annotations";
 import type { ExportJob } from "./from-app";
@@ -11,6 +11,7 @@ import { flattenPage, type FlattenResult } from "./flatten";
 import { embedFlattenRecord, removeFlatten, type AddedStreams, type FlattenRecord } from "./flatten-record";
 import type { ExportDocument } from "./model";
 import { addNotice } from "./notice";
+import { embedSaveRecord, type SaveRecord } from "./save-record";
 
 export type ExportKind = "native" | "appearance-only" | "flattened";
 
@@ -52,9 +53,12 @@ export async function exportJobPdf(
   base: Uint8Array,
   job: ExportJob,
   date: Date,
-  options: { flatten?: boolean; notice?: boolean; record?: FlattenRecord } = {},
+  options: { flatten?: boolean; notice?: boolean; record?: FlattenRecord; save?: SaveRecord } = {},
 ): Promise<ExportJobResult> {
-  const doc = await PDFDocument.load(base, { updateMetadata: false });
+  // Save (save-record.ts): an incremental update, the original's bytes kept as they are.
+  const save = options.flatten ? undefined : options.save;
+  const doc = await PDFDocument.load(base, { updateMetadata: false, forIncrementalUpdate: save !== undefined });
+  const before = save ? fingerprint(doc) : null;
   const ocgs = addLayers(doc, job.layers);
   let annotations = 0;
   let flattened = 0;
@@ -80,6 +84,12 @@ export async function exportJobPdf(
   // Story 9.12 (FR78): the advisory notice on every exported page, drawn in.
   if (options.notice) await addNotice(doc, job.pages.map((p) => p.pageIndex));
   if (record) embedFlattenRecord(doc, record, added);
+  if (save) {
+    embedSaveRecord(doc, save);
+    // Every original object the write changed goes into the update (pdf-lib tracks most; this is the net).
+    const snapshot = doc.context.snapshot;
+    for (const [ref, text] of fingerprint(doc)) if (before!.get(ref) !== text) snapshot?.markRefForSave(ref);
+  }
   const bytes = await doc.save({ useObjectStreams: false, updateFieldAppearances: false });
   return { bytes, annotations, flattened, pages };
 }
@@ -91,4 +101,14 @@ export async function unflattenPdf(base: Uint8Array): Promise<{ bytes: Uint8Arra
   if (!record) return null;
   const bytes = await doc.save({ useObjectStreams: false, updateFieldAppearances: false });
   return { bytes, record };
+}
+
+/** Each indirect object's text, streams aside (the write adds streams, it never changes one). */
+function fingerprint(doc: PDFDocument): Map<PDFRef, string> {
+  const out = new Map<PDFRef, string>();
+  for (const [ref, obj] of doc.context.enumerateIndirectObjects()) {
+    if (obj instanceof PDFStream || obj instanceof PDFRawStream) continue;
+    out.set(ref, obj.toString());
+  }
+  return out;
 }

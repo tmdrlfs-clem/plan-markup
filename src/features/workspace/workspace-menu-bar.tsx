@@ -23,10 +23,10 @@ import { calibrationOf, openCalibrate, openVerify } from "@/features/calibration
 import { activeUndoLabels, hasClipboard, redoActive, undoActive, editorStore, useSelectionState } from "@/features/editor";
 import { hasDocument, tabsStore, viewerCommands, viewerStore, viewerTabs, type SelectionCommand, type ViewerCommand } from "@/features/viewer";
 import { openMarkupSetList } from "@/features/markup-set/markup-sets-ui";
-import { openExport, openFlatten, openPrint, saveAs, unflatten } from "@/features/export";
+import { openExport, openFlatten, openPrint, unflatten } from "@/features/export";
 import { openShortcuts } from "./shortcuts-dialog";
 import { openCustomizeTools, startRearranging } from "./tool-layout-store";
-import { saveNow } from "@/features/markup-set/sync";
+import { saveDrawing } from "@/features/export/file-save";
 import { THEMES, THEME_LABELS, isTheme, type Theme } from "@/lib/theme";
 
 import { useLayout } from "./layout-context";
@@ -93,7 +93,7 @@ function ExportMenu() {
 function SaveAsItem() {
   const open = useStore(viewerStore, (s) => hasDocument(s) && !s.standIn);
   return (
-    <MenuBarItem disabled={!open} shortcut="Ctrl+Shift+S" onSelect={() => saveAs()}>
+    <MenuBarItem disabled={!open} shortcut="Ctrl+Shift+S" onSelect={() => void saveDrawing({ as: true })}>
       Save as…
     </MenuBarItem>
   );
@@ -241,7 +241,7 @@ export function WorkspaceMenuBar({ onOpen, onSignOut, theme, onThemeChange, onAc
           </MenuBarItem>
           <TabItem label="Close drawing" shortcut={TAB_SHORTCUTS.close} run={() => viewerTabs.closeActive()} minTabs={1} />
           {/* Story 6.3: saving is automatic; Save sends what waits now. */}
-          <MenuBarItem shortcut="Ctrl+S" onSelect={() => saveNow()}>
+          <MenuBarItem shortcut="Ctrl+S" onSelect={() => void saveDrawing()}>
             Save
           </MenuBarItem>
           <SaveAsItem />

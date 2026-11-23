@@ -381,20 +381,23 @@ describe("F6 regions", () => {
 });
 
 describe("opening files", () => {
-  function drop(files: File[]) {
+  async function drop(files: File[]) {
     const zone = screen.getByTestId("drop-zone");
     const dataTransfer = { files, types: ["Files"], dropEffect: "none" };
     fireEvent.dragEnter(zone, { dataTransfer });
     expect(zone).toHaveAttribute("data-dragging", "true");
     expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Drop to open");
     fireEvent.drop(zone, { dataTransfer });
+    // Save (2026-11-24): a PDF is first looked at (saved here before?), then opens.
+    const pdfs = files.filter((f) => f.name.endsWith(".pdf")).length;
+    if (pdfs > 0) await waitFor(() => expect(tabsStore.getState().tabs.length).toBeGreaterThanOrEqual(pdfs));
     // A PDF replaces the drop zone with the viewer; a refused file leaves it idle.
     if (zone.isConnected) expect(zone).not.toHaveAttribute("data-dragging");
   }
 
-  it("a dropped PDF opens in the viewer: canvas, status bar name and window title", () => {
+  it("a dropped PDF opens in the viewer: canvas, status bar name and window title", async () => {
     setup();
-    drop([new File(["%PDF"], "L17 RCP.pdf", { type: "application/pdf" })]);
+    await drop([new File(["%PDF"], "L17 RCP.pdf", { type: "application/pdf" })]);
     expect(viewerStore.getState()).toMatchObject({ status: "loading", fileName: "L17 RCP.pdf" });
     expect(screen.queryByTestId("drop-zone")).not.toBeInTheDocument();
     expect(screen.getByTestId("canvas-viewport")).toBeInTheDocument();
@@ -403,9 +406,9 @@ describe("opening files", () => {
     expect(toastStore.getState().visible).toHaveLength(0);
   });
 
-  it("other files are refused with a warning and the workspace stays empty", () => {
+  it("other files are refused with a warning and the workspace stays empty", async () => {
     setup();
-    drop([new File(["x"], "notes.txt", { type: "text/plain" })]);
+    await drop([new File(["x"], "notes.txt", { type: "text/plain" })]);
     expect(toastStore.getState().visible.at(-1)).toMatchObject({
       title: "Only PDF files can be opened.",
       variant: "warning",
@@ -414,9 +417,9 @@ describe("opening files", () => {
     expect(screen.getByRole("contentinfo")).toHaveTextContent("No drawing open");
   });
 
-  it("several files open each PDF in its own tab (the last one shown) and skip the others", () => {
+  it("several files open each PDF in its own tab (the last one shown) and skip the others", async () => {
     setup();
-    drop([
+    await drop([
       new File(["x"], "notes.txt", { type: "text/plain" }),
       new File(["%PDF"], "A.pdf", { type: "application/pdf" }),
       new File(["%PDF"], "B.pdf", { type: "application/pdf" }),
@@ -429,7 +432,7 @@ describe("opening files", () => {
 
   it("an image-only page shows the HintBar under the toolbar; Dismiss hides it", async () => {
     const { user } = setup();
-    drop([new File(["%PDF"], "scan.pdf", { type: "application/pdf" })]);
+    await drop([new File(["%PDF"], "scan.pdf", { type: "application/pdf" })]);
     act(() => viewerStore.setState({ status: "ready", content: { hasVector: false, hasText: false, imageOnly: true } }));
     const hint = await screen.findByTestId("hint-bar");
     expect(hint).toHaveTextContent(
@@ -442,7 +445,7 @@ describe("opening files", () => {
 
   it("a dismissed image-only notice stays dismissed when its tab is shown again (per tab)", async () => {
     const { user } = setup();
-    drop([new File(["%PDF"], "scan.pdf", { type: "application/pdf" }), new File(["%PDF"], "plan.pdf", { type: "application/pdf" })]);
+    await drop([new File(["%PDF"], "scan.pdf", { type: "application/pdf" }), new File(["%PDF"], "plan.pdf", { type: "application/pdf" })]);
     const [scan, plan] = tabsStore.getState().tabs.map((t) => t.id);
     act(() => viewerTabs.activate(scan));
     act(() => viewerStore.setState({ status: "ready", content: { hasVector: false, hasText: false, imageOnly: true } }));
@@ -459,9 +462,9 @@ describe("opening files", () => {
     expect(screen.getByTestId("hint-bar")).toBeInTheDocument();
   });
 
-  it("another user's workspace does not show the previous user's drawings", () => {
+  it("another user's workspace does not show the previous user's drawings", async () => {
     const first = setup();
-    drop([new File(["%PDF"], "private.pdf", { type: "application/pdf" })]);
+    await drop([new File(["%PDF"], "private.pdf", { type: "application/pdf" })]);
     expect(viewerStore.getState().fileName).toBe("private.pdf");
     first.unmount();
     render(<WorkspaceShell user={{ ...USER, id: "user-2", email: "kim@example.com" }} />);
@@ -471,7 +474,7 @@ describe("opening files", () => {
   });
   it("File › Close drawing and Window › Next / Previous drawing name the Alt keys and drive the tabs", async () => {
     const { user } = setup();
-    drop([new File(["%PDF"], "a.pdf", { type: "application/pdf" }), new File(["%PDF"], "b.pdf", { type: "application/pdf" })]);
+    await drop([new File(["%PDF"], "a.pdf", { type: "application/pdf" }), new File(["%PDF"], "b.pdf", { type: "application/pdf" })]);
     await user.click(screen.getByRole("menuitem", { name: "Window" }));
     const next = await screen.findByRole("menuitem", { name: /Next drawing/ });
     expect(next).toHaveTextContent("Alt+PageDown");
@@ -483,15 +486,15 @@ describe("opening files", () => {
     await user.click(close);
     expect(tabsStore.getState().tabs.map((t) => t.fileName)).toEqual(["b.pdf"]);
   });
-  it("a file error clears the title and status bar name", () => {
+  it("a file error clears the title and status bar name", async () => {
     setup();
-    drop([new File(["junk"], "bad.pdf", { type: "application/pdf" })]);
+    await drop([new File(["junk"], "bad.pdf", { type: "application/pdf" })]);
     act(() => viewerStore.setState({ status: "error", error: "invalid-pdf" }));
     expect(screen.getByRole("contentinfo")).toHaveTextContent("No drawing open");
     expect(document.title).not.toContain("bad.pdf");
   });
 
-  it("a file dropped outside the drop zone does not replace the page", () => {
+  it("a file dropped outside the drop zone does not replace the page", async () => {
     setup();
     const dataTransfer = { files: [new File(["%PDF"], "a.pdf")], types: ["Files"], dropEffect: "copy" };
     const toolbar = screen.getByRole("navigation", { name: "Panels" });
