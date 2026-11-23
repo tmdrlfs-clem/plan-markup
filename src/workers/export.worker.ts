@@ -12,22 +12,30 @@
 // Flatten in place (2026-11-21): "export" with flatten and a `record` keeps what
 // Unflatten needs in the PDF; { type: "unflatten", reqId, bytes } takes it out:
 // reply { type: "unflattened", reqId, bytes, record } (bytes and record null: nothing to unflatten).
+//
+// Save (2026-11-24): "export" with a `save` record writes the markups as an incremental
+// update (core/export/save-record.ts); { type: "read-save", reqId, bytes } replies
+// { type: "save-read", reqId, bytes: null, record } with the record a saved PDF carries.
 
 import { exportJobPdf, unflattenPdf } from "@/core/export/export";
 import type { FlattenRecord } from "@/core/export/flatten-record";
+import { readSaveRecord, type SaveRecord } from "@/core/export/save-record";
+import { PDFDocument } from "@cantoo/pdf-lib";
 import type { ExportJob } from "@/core/export/from-app";
 import { PAPER_NAMES, printJobPdf, type PrintOptions } from "@/core/export/print";
 import { serializeWorkerError, type SerializedWorkerError } from "@/core/worker/error";
 
 export type ExportWorkerRequest =
-  | { type: "export"; reqId: number; bytes: Uint8Array | ArrayBuffer; job: ExportJob; date: string; flatten?: boolean; notice?: boolean; record?: FlattenRecord }
+  | { type: "export"; reqId: number; bytes: Uint8Array | ArrayBuffer; job: ExportJob; date: string; flatten?: boolean; notice?: boolean; record?: FlattenRecord; save?: SaveRecord }
   | { type: "print"; reqId: number; bytes: Uint8Array | ArrayBuffer; job: ExportJob | null; date: string; print: PrintOptions }
-  | { type: "unflatten"; reqId: number; bytes: Uint8Array | ArrayBuffer };
+  | { type: "unflatten"; reqId: number; bytes: Uint8Array | ArrayBuffer }
+  | { type: "read-save"; reqId: number; bytes: Uint8Array | ArrayBuffer };
 
 export type ExportWorkerReply =
   | { type: "exported"; reqId: number; bytes: Uint8Array; annotations: number; flattened: number; pages: number }
   | { type: "printed"; reqId: number; bytes: Uint8Array; sheets: number; clipped: number }
   | { type: "unflattened"; reqId: number; bytes: Uint8Array | null; record: FlattenRecord | null }
+  | { type: "save-read"; reqId: number; bytes: null; record: SaveRecord | null }
   | { type: "error"; reqId: number | null; error: SerializedWorkerError };
 
 function printOptions(value: unknown): PrintOptions {
@@ -39,17 +47,22 @@ function printOptions(value: unknown): PrintOptions {
 
 /** Handles one message; exported so tests can call it without a real Worker. Always replies. */
 export async function handleExportMessage(data: unknown): Promise<ExportWorkerReply> {
-  const msg = (typeof data === "object" && data !== null ? data : {}) as Partial<Record<"type" | "reqId" | "bytes" | "job" | "date" | "flatten" | "notice" | "print" | "record", unknown>>;
+  const msg = (typeof data === "object" && data !== null ? data : {}) as Partial<Record<"type" | "reqId" | "bytes" | "job" | "date" | "flatten" | "notice" | "print" | "record" | "save", unknown>>;
   const reqId = typeof msg.reqId === "number" && Number.isFinite(msg.reqId) ? msg.reqId : null;
   const fail = (e: unknown): ExportWorkerReply => ({ type: "error", reqId, error: serializeWorkerError(e) });
   if (reqId === null) return fail(new TypeError("reqId must be a finite number"));
-  if (msg.type !== "export" && msg.type !== "print" && msg.type !== "unflatten") return fail(new TypeError("Unknown request type"));
+  if (msg.type !== "export" && msg.type !== "print" && msg.type !== "unflatten" && msg.type !== "read-save") return fail(new TypeError("Unknown request type"));
   try {
     const bytes =
       msg.bytes instanceof Uint8Array ? msg.bytes
       : msg.bytes instanceof ArrayBuffer ? new Uint8Array(msg.bytes)
       : undefined;
     if (!bytes) throw new TypeError("bytes must be a Uint8Array or an ArrayBuffer");
+    if (msg.type === "read-save") {
+      // Save (save-record.ts): the record a saved PDF carries, if any.
+      const doc = await PDFDocument.load(bytes, { updateMetadata: false, ignoreEncryption: true });
+      return { type: "save-read", reqId, bytes: null, record: readSaveRecord(doc) };
+    }
     if (msg.type === "unflatten") {
       const out = await unflattenPdf(bytes);
       return { type: "unflattened", reqId, bytes: out?.bytes ?? null, record: out?.record ?? null };
@@ -64,7 +77,8 @@ export async function handleExportMessage(data: unknown): Promise<ExportWorkerRe
     }
     if (!isJob(job)) throw new TypeError("job must be an export job");
     const record = msg.flatten === true && typeof msg.record === "object" && msg.record !== null ? (msg.record as FlattenRecord) : undefined;
-    const out = await exportJobPdf(bytes, job, date, { flatten: msg.flatten === true, notice: msg.notice === true, record });
+    const save = msg.flatten !== true && typeof msg.save === "object" && msg.save !== null ? (msg.save as SaveRecord) : undefined;
+    const out = await exportJobPdf(bytes, job, date, { flatten: msg.flatten === true, notice: msg.notice === true, record, save });
     return { type: "exported", reqId, ...out };
   } catch (e) {
     return fail(e);

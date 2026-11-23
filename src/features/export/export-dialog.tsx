@@ -14,6 +14,7 @@
 // tab saved (the close prompt asks again only after a change), and closes the
 // tab when the close prompt asked for the save.
 
+import { saveDrawing } from "./file-save";
 import { useEffect, useState } from "react";
 import { createStore } from "zustand/vanilla";
 import { useStore } from "zustand";
@@ -91,7 +92,7 @@ export function ExportDialog() {
     const onKey = (event: KeyboardEvent) => {
       if (isSaveAsShortcut(event)) {
         event.preventDefault();
-        return saveAs();
+        return void saveDrawing({ as: true });
       }
       if (!isFlattenShortcut(event)) return;
       event.preventDefault();

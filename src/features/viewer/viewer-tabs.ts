@@ -174,6 +174,21 @@ class ViewerTabs {
     this.publish();
   }
 
+  /**
+   * Save as (2026-11-24): the tab's drawing now goes by `name` (the same bytes, so
+   * the same document: nothing is opened again).
+   */
+  renameFile(id: string, name: string): void {
+    const entry = this.find(id);
+    if (!entry || entry.file.name === name) return;
+    const file = new File([entry.file], name, { type: entry.file.type || "application/pdf", lastModified: entry.file.lastModified });
+    entry.file = file;
+    entry.fileKey = fileKeyOf(file);
+    entry.snapshot = { ...entry.snapshot, file, fileName: name };
+    if (this.activeId === id) viewerStore.setState({ file, fileName: name });
+    this.publish();
+  }
+
   /** Opens the active tab's file again (Try again after a render failure). */
   retry(): void {
     const entry = this.active();

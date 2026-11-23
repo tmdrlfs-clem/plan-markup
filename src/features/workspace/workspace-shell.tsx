@@ -35,7 +35,9 @@ import {
 
 import { AccountMenu, displayName, type WorkspaceUser } from "./account-menu";
 import { AddToolDialog } from "@/features/tool-chest/add-tool-dialog";
-import { ExportDialog, FlattenDialog, PrintDialog, SavePrompt, saveAs, setExportAuthor } from "@/features/export";
+import { ExportDialog, FlattenDialog, PrintDialog, SavePrompt, setExportAuthor } from "@/features/export";
+import { pickPdfFiles, rememberDropHandles, saveDrawing } from "@/features/export/file-save";
+import { setFileSave } from "@/features/markup-set/sync";
 import { ImportReportDialog } from "@/features/tool-chest/import-btx-ui";
 import { ToolChestPanel, setToolChestOwner } from "@/features/tool-chest/tool-chest-panel";
 
@@ -171,7 +173,25 @@ function ShellBody({ user, initialTheme }: { user: WorkspaceUser; initialTheme: 
   const announcement = usePageAnnouncement();
 
   const fileInput = useRef<HTMLInputElement>(null);
-  const open = useCallback(() => fileInput.current?.click(), []);
+  // Save (2026-11-24): Open… uses the browser's picker where there is one, so Save can write back to the file.
+  const open = useCallback(() => {
+    void pickPdfFiles().then((files) => {
+      if (files === null) fileInput.current?.click();
+      else if (files.length > 0) openFiles(files);
+    });
+  }, []);
+  useEffect(() => {
+    setFileSave(() => void saveDrawing());
+    // A dropped PDF's handle (Chrome, Edge), asked for during the drop, before the drop zones read the files.
+    const onDrop = (event: DragEvent) => {
+      if (event.dataTransfer) rememberDropHandles(event.dataTransfer);
+    };
+    window.addEventListener("drop", onDrop, true);
+    return () => {
+      setFileSave(null);
+      window.removeEventListener("drop", onDrop, true);
+    };
+  }, []);
   const [signingOut, startTransition] = useTransition();
   // isPending only updates on the next render; the ref also stops a second click in the same frame.
   const signOutStarted = useRef(false);
@@ -282,7 +302,12 @@ function ShellBody({ user, initialTheme }: { user: WorkspaceUser; initialTheme: 
           {viewerStatus === "empty" ? (
             <EmptyWorkspace onOpen={open} onOpenFiles={openFiles} recent={recentSets} onOpenRecent={openRecentSet} />
           ) : (
-            <DocumentTabs onSaveAs={(tabId) => saveAs(tabId)}>
+            <DocumentTabs
+              onSaveAs={(tabId) => {
+                viewerTabs.activate(tabId);
+                void saveDrawing({ as: true });
+              }}
+            >
               <DocumentViewer onOpen={open} onOpenFiles={openFiles} overlay={<TextEditor />} />
             </DocumentTabs>
           )}

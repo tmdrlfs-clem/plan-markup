@@ -96,14 +96,10 @@ test("keyboard only: open, calibrate, measure, stamp, flatten and export; axe cl
   await page.keyboard.press("Enter");
   await expect(page.getByRole("tablist", { name: "Open drawings" }).getByRole("tab", { name: "scales (flattened).pdf" })).toBeVisible();
 
-  // Export: Save as… (Ctrl+Shift+S), Enter on Export.
+  // Save as… (Ctrl+Shift+S): the PDF with the markups (downloaded here: automation has no file picker).
   await expect(page.getByTestId("drawing-canvas")).toHaveAttribute("data-state", "ready");
-  await page.keyboard.press("Control+Shift+S");
-  const exportDialog = page.getByRole("dialog", { name: "Export editable PDF" });
-  await expect(exportDialog).toBeVisible();
   const download = page.waitForEvent("download");
-  await tabTo(page, exportDialog.getByRole("button", { name: "Export", exact: true }));
-  await page.keyboard.press("Enter");
+  await page.keyboard.press("Control+Shift+S");
   const file = await download;
   expect(file.suggestedFilename()).toBe("scales (flattened).pdf");
   expect((await PDFDocument.load(readFileSync(await file.path()))).getPageCount()).toBe(5);

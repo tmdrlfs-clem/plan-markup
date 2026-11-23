@@ -34,7 +34,7 @@ import { ToggleButton } from "@/components/ui/toggle-button";
 import { ToolbarButton } from "@/components/ui/toolbar";
 import { downloadMarkupSummary, copyFormat, dropFormat, formatPainter, markupsOf, activeUndoLabels, editorStore, hasClipboard, redoActive, undoActive, useSelectionState } from "@/features/editor";
 import { openPrint } from "@/features/export";
-import { saveNow } from "@/features/markup-set/sync";
+import { saveDrawing } from "@/features/export/file-save";
 import { hasDocument, viewerCommands, viewerStore, type SelectionCommand, type ViewerCommand } from "@/features/viewer";
 
 import { openNewDocument } from "./new-document-dialog";
@@ -181,8 +181,8 @@ const clip = (label: string, icon: LucideIcon, shortcut: string, command: Select
 export const COMMAND_ITEMS: Readonly<Record<string, CommandItem>> = {
   new: { label: "New…", icon: FilePlus, render: ({ size }) => <ToolbarButton label="New…" icon={FilePlus} size={size} onClick={openNewDocument} /> },
   open: { label: "Open…", icon: FolderOpen, render: ({ size, env }) => <ToolbarButton label="Open…" icon={FolderOpen} shortcut="Ctrl+O" size={size} onClick={env.onOpen} /> },
-  // Story 6.3: saving is automatic; Save sends what waits now.
-  save: { label: "Save", icon: Save, render: ({ size }) => <ToolbarButton label="Save" icon={Save} shortcut="Ctrl+S" size={size} onClick={() => saveNow()} /> },
+  // Save (2026-11-24): the markups into the PDF file (they go to Plan Markup as they change anyway).
+  save: { label: "Save", icon: Save, render: ({ size }) => <ToolbarButton label="Save" icon={Save} shortcut="Ctrl+S" size={size} onClick={() => void saveDrawing()} /> },
   print: { label: "Print…", icon: Printer, render: (props) => <PrintButton {...props} /> },
   undo: { label: "Undo", icon: Undo2, render: (props) => <UndoButton {...props} /> },
   redo: { label: "Redo", icon: Redo2, render: (props) => <UndoButton {...props} redo /> },

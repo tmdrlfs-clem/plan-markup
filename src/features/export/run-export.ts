@@ -28,6 +28,7 @@ import { editorStore, headDimensionsOf, layersOf, markupsOf } from "@/features/e
 import { markupSetIdOf } from "@/features/markup-set/sync";
 import { viewerStore } from "@/features/viewer";
 import type { FlattenRecord } from "@/core/export/flatten-record";
+import type { SaveRecord } from "@/core/export/save-record";
 import type { ExportWorkerReply } from "@/workers/export.worker";
 
 /** An export longer than this is given up (a fresh worker each time). */
@@ -292,4 +293,21 @@ export function flattenInWorker(bytes: Uint8Array, job: ExportJob, record: Flatt
 /** Unflatten: the PDF without its flatten and the record (both null: nothing to unflatten); null when it failed. */
 export function unflattenInWorker(bytes: Uint8Array): Promise<{ bytes: Uint8Array | null; record: FlattenRecord | null } | null> {
   return inWorker({ type: "unflatten" }, bytes).then((reply) => (reply?.type === "unflattened" ? { bytes: reply.bytes, record: reply.record } : null));
+}
+
+/** Save: the job as editable annotations in an incremental update carrying `record` (null: failed). */
+export function saveInWorker(bytes: Uint8Array, job: ExportJob, record: SaveRecord): Promise<{ bytes: Uint8Array; annotations: number } | null> {
+  return inWorker({ type: "export", job, date: new Date().toISOString(), flatten: false, notice: false, save: record }, bytes).then((reply) =>
+    reply?.type === "exported" ? { bytes: reply.bytes, annotations: reply.annotations } : null,
+  );
+}
+
+/** Save: the record a saved PDF carries (null: none, or it could not be read). */
+export function readSaveInWorker(bytes: Uint8Array): Promise<SaveRecord | null> {
+  return inWorker({ type: "read-save" }, bytes).then((reply) => (reply?.type === "save-read" ? reply.record : null));
+}
+
+/** Downloads `bytes` as `name` (where the browser keeps downloads). */
+export function downloadPdf(name: string, bytes: Uint8Array): void {
+  saveFile(name, bytes);
 }
