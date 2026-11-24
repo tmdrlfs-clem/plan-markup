@@ -402,8 +402,72 @@ export class ViewerInput {
     if (factor !== 1) this.target.zoomBy(factor, this.point(e));
   }
 
+  /**
+   * Founder 2026-11-24 (phones, tablets, touch screens): fingers on the canvas.
+   * Two fingers pinch to zoom and move together to pan; one finger is the
+   * tool, as the mouse. Touch only: the mouse, pen and trackpad are unchanged.
+   */
+  private readonly touches = new Map<number, Point>();
+  /** Two fingers down: the sheet follows them until every finger is lifted. */
+  private pinch: { center: Point; distance: number } | null = null;
+  private pinchLock = false;
+  /** When the first finger placed a drawing point (a pinch soon after takes it back). */
+  private touchPlacedAt = 0;
+
+  private pinchOf(): { center: Point; distance: number } | null {
+    const [a, b] = [...this.touches.values()];
+    if (!a || !b) return null;
+    return { center: { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }, distance: Math.hypot(b.x - a.x, b.y - a.y) };
+  }
+
+  /** A finger down; true: it is part of a pinch (the tool does not see it). */
+  private touchDown(e: PointerEvent): boolean {
+    this.touches.set(e.pointerId, this.point(e));
+    if (this.touches.size < 2) return this.pinchLock;
+    e.preventDefault();
+    if (!this.pinchLock) {
+      // The first finger's stroke, box or selection is dropped; a point it just placed is taken back.
+      this.endDrag(false);
+      if (this.touchPlacedAt && performance.now() - this.touchPlacedAt < 600) this.target.removeToolPoint?.();
+      this.pinchLock = true;
+    }
+    this.touchPlacedAt = 0;
+    this.pinch = this.pinchOf();
+    try {
+      this.canvas.setPointerCapture(e.pointerId);
+    } catch {
+      // Synthetic pointers (tests) cannot be captured.
+    }
+    return true;
+  }
+
+  /** A finger moved; true: the pinch took it. */
+  private touchMove(e: PointerEvent): boolean {
+    if (!this.touches.has(e.pointerId)) return false;
+    this.touches.set(e.pointerId, this.point(e));
+    if (!this.pinchLock) return false;
+    const now = this.pinchOf();
+    const before = this.pinch;
+    if (now && before && this.active()) {
+      this.target.panBy(now.center.x - before.center.x, now.center.y - before.center.y);
+      if (before.distance > 0 && now.distance > 0 && now.distance !== before.distance) this.target.zoomBy(now.distance / before.distance, now.center);
+    }
+    this.pinch = now;
+    return true;
+  }
+
+  /** A finger lifted (or cancelled); true: it was part of a pinch. */
+  private touchUp(e: PointerEvent): boolean {
+    if (!this.touches.delete(e.pointerId)) return false;
+    if (!this.pinchLock) return false;
+    this.pinch = this.pinchOf();
+    if (this.touches.size === 0) this.pinchLock = false;
+    return true;
+  }
+
   private onPointerDown(e: PointerEvent): void {
     this.pointer = this.point(e);
+    if (e.pointerType === "touch" && this.active() && this.touchDown(e)) return;
     if (!this.active() || this.drag) return;
     const { tool, tempPan } = viewerStore.getState();
     if (e.button === 1 || (e.button === 0 && (tempPan || tool === "pan"))) {
@@ -450,6 +514,7 @@ export class ViewerInput {
       const wasDrawing = this.target.toolTracking?.() ?? true;
       this.target.pointerAt?.(this.point(e), { alt: e.altKey, shift: e.shiftKey });
       this.target.snapClick?.();
+      if (e.pointerType === "touch") this.touchPlacedAt = performance.now();
       // Story 5.5: a box tool's press that placed the first corner: a release elsewhere places the opposite one.
       if (!(isBoxTool(tool) && !wasDrawing && this.target.toolTracking?.())) return;
       this.drag = { kind: "place", pointerId: e.pointerId, start: this.point(e) };
@@ -467,6 +532,7 @@ export class ViewerInput {
   }
 
   private onPointerMove(e: PointerEvent): void {
+    if (e.pointerType === "touch" && this.touchMove(e)) return;
     const p = this.point(e);
     this.pointer = p;
     this.keyPointer = null;
@@ -517,10 +583,15 @@ export class ViewerInput {
   }
 
   private cancelDrag(e: PointerEvent): void {
+    if (e.pointerType === "touch") {
+      // A capture let go (the first finger's drag ending as a pinch starts) is not a finger lifted.
+      if (e.type === "pointercancel" ? this.touchUp(e) : this.pinchLock) return;
+    }
     if (this.drag && this.drag.pointerId === e.pointerId) this.endDrag(false);
   }
 
   private onPointerUp(e: PointerEvent): void {
+    if (e.pointerType === "touch" && this.touchUp(e)) return;
     if (!this.drag || this.drag.pointerId !== e.pointerId) return;
     this.pointer = this.point(e);
     const drag = this.drag;
