@@ -15,12 +15,15 @@ import { cleanPageLabels, detectSheetLabel } from "@/core/pdf/sheet-label";
 import { buildPageText, type TextItem } from "@/core/search/page-text";
 import { quantizeScale, scaleStep, tileGrid, tileRect } from "@/core/render/tiles";
 import { serializeWorkerError } from "@/core/worker/error";
+import { capturePaths, type CaptureOps } from "@/core/capture/capture";
 import { extractSegments, type SnapOps } from "@/core/snap/extract";
 import { buildSnapIndex, snapIndexTransfer } from "@/core/snap/index";
 import { detectScales } from "@/core/scale/detect";
 import {
   RenderError,
   renderRequestSchema,
+  type CapturePayload,
+  type CaptureResult,
   type ContentFlags,
   type OpenResult,
   type PageInfo,
@@ -163,7 +166,7 @@ type Job =
   | { kind: "thumbnail"; reqId: number; payload: ThumbnailPayload; queuedAt: number; missed?: boolean }
   // Story 4.1. `list`: pdf.js is reading the operator list (in its parser worker); the job
   // waits off the queue's head until it is there, so tiles never wait behind it.
-  | { kind: "snap"; reqId: number; payload: SnapPayload; queuedAt: number; list?: SnapList; startedAt?: number };
+  | { kind: "snap"; reqId: number; payload: SnapPayload & { box?: CapturePayload["box"] }; queuedAt: number; list?: SnapList; startedAt?: number };
 
 type SnapList = { state: "reading" | "ready" | "failed"; value?: Awaited<ReturnType<NonNullable<TileRenderer<unknown>["operatorList"]>>>; error?: unknown };
 
@@ -262,6 +265,10 @@ export class RenderWorkerHost<B> {
         this.queue.push({ kind: "thumbnail", reqId: msg.reqId, payload: msg.payload, queuedAt });
         break;
       case "snap.buildIndex":
+        this.queue.push({ kind: "snap", reqId: msg.reqId, payload: msg.payload, queuedAt });
+        break;
+      case "capture.paths":
+        // Capture: the same operator-list read as snapping, cut to the box.
         this.queue.push({ kind: "snap", reqId: msg.reqId, payload: msg.payload, queuedAt });
         break;
       case "scale.detect":
@@ -624,6 +631,12 @@ export class RenderWorkerHost<B> {
     if (job.list.state === "failed") throw job.list.error;
     if (signal.aborted) throw CANCELLED();
     const { fnArray, argsArray, ops, view } = job.list.value!;
+    if (job.payload.box) {
+      const result: CaptureResult = capturePaths(fnArray, argsArray, ops as CaptureOps, job.payload.box);
+      renderer.releaseOperatorList?.(page);
+      this.result(job.reqId, result, []);
+      return;
+    }
     const t1 = this.now();
     const segments = extractSegments(fnArray, argsArray, ops, { bounds: view });
     const t2 = this.now();

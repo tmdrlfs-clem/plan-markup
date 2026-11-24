@@ -3,6 +3,7 @@
 import {
   Angle,
   Camera,
+  Crop,
   Link2,
   Paperclip,
   ArrowUpRight,
@@ -74,7 +75,7 @@ interface Tool {
  * Tools that work today: Select and Pan (Story 3.2), and Length (snapping from
  * Story 4.1, measuring from Story 4.5). The others arrive with the editor.
  */
-const LIVE_TOOLS: ReadonlySet<string> = new Set<ViewerTool>(["select", "pan", "zoom", "snapshot", "length", "polylength", "area", "count", "angle", "radius", "diameter", "line", "arrow", "polyline", "polygon", "arc", "rectangle", "ellipse", "cloud", "text", "callout", "typewriter", "note", "cloudplus", "pen", "highlight", "image", "dimension", "underline", "strikethrough", "texthighlight", "squiggly", "replacetext", "selecttext", "inserttext", "textcloud", "link", "attachment", "whiteout", "whiteoutpolygon", "eraser", "revision", "legend"]);
+const LIVE_TOOLS: ReadonlySet<string> = new Set<ViewerTool>(["select", "pan", "zoom", "snapshot", "capture", "length", "polylength", "area", "count", "angle", "radius", "diameter", "line", "arrow", "polyline", "polygon", "arc", "rectangle", "ellipse", "cloud", "text", "callout", "typewriter", "note", "cloudplus", "pen", "highlight", "image", "dimension", "underline", "strikethrough", "texthighlight", "squiggly", "replacetext", "selecttext", "inserttext", "textcloud", "link", "attachment", "whiteout", "whiteoutpolygon", "eraser", "revision", "legend"]);
 
 export const SNAP_PREVIEW_HINT_ID = "snap-preview";
 /** Review S3: a page past the segment cap. */
@@ -146,10 +147,12 @@ export const DIMENSION_HINT = `Dimension: click the two points to dimension, the
 export const ATTACHMENT_HINT = "File attachment: click where its paperclip goes. Esc cancels.";
 export const LINK_HINT = "Link: drag a box over what the link is for, then give its web or email address. Esc cancels; Esc again returns to Select.";
 export const SNAPSHOT_HINT = "Snapshot: drag a box; what it shows goes to the clipboard as an image. Esc returns to Select.";
+export const CAPTURE_HINT = "Capture: drag a box over the drawing; its lines and text there are copied as markups (transparent, one group). Ctrl+V pastes them. Esc returns to Select.";
 export const ZOOM_HINT = "Zoom: click to zoom in, Alt + click to zoom out; drag a box to zoom to it. Esc returns to Select.";
 const TOOL_HINTS: Partial<Record<ViewerTool, string>> = {
   zoom: ZOOM_HINT,
   snapshot: SNAPSHOT_HINT,
+  capture: CAPTURE_HINT,
   link: LINK_HINT,
   attachment: ATTACHMENT_HINT,
   length: SNAP_PREVIEW_HINT,
@@ -205,6 +208,8 @@ export const SINGLE_TOOLS: readonly Tool[] = [
   { id: "zoom", label: "Zoom", icon: ZoomIn, shortcut: "Z" },
   // Drag a box: the sheet and its markups there go to the clipboard as an image.
   { id: "snapshot", label: "Snapshot", icon: Camera },
+  // Capture (2026-11-24): drag a box; the drawing's own lines and text there become markups on the clipboard.
+  { id: "capture", label: "Capture", icon: Crop },
   { id: "rectangle", label: "Rectangle", icon: Square, shortcut: "R" },
   { id: "ellipse", label: "Ellipse", icon: Circle, shortcut: "E" },
   { id: "pen", label: "Pen", icon: Pen, shortcut: "P" },

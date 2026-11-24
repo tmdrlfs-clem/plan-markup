@@ -82,7 +82,8 @@ import {
 } from "@/core/render/view";
 import { readCanvasTokens, subscribeCanvasTokens, viewerPalette, type ViewerPalette } from "@/components/ui/tokens";
 import type { Quad } from "@/core/search/page-text";
-import type { ContentFlags, PageInfo, TextResult, TilePayload } from "@/workers/render-protocol";
+import type { CaptureResult, ContentFlags, PageInfo, TextResult, TilePayload } from "@/workers/render-protocol";
+import { textInBox, type CapturedPath, type CapturedText } from "@/core/capture/capture";
 import type { PageText } from "@/core/markup/text-select";
 import { WorkerRequestError, type RenderClient } from "@/workers/rpc";
 
@@ -126,6 +127,27 @@ const SELECT_TOLERANCE_PX = 5;
 let snapshotSink: (canvas: HTMLCanvasElement) => void = copySnapshot;
 export function setSnapshotSink(sink: (canvas: HTMLCanvasElement) => void): void {
   snapshotSink = sink;
+}
+
+/**
+ * Capture (founder 2026-11-24): what a Capture box holds, for the editor to
+ * turn into markups. `corners`: the box's corners in user space, from the
+ * screen's top left clockwise; `raster`: that part of the sheet as shown (no
+ * markups), for a box with no vector content.
+ */
+export type CaptureData = {
+  documentId: string;
+  pageIndex: number;
+  corners: [Point, Point, Point, Point];
+  paths: CapturedPath[];
+  truncated: boolean;
+  texts: CapturedText[];
+  raster: HTMLCanvasElement | null;
+};
+/** Where a capture goes (the editor sets it); it gets the capture as a promise at the release, while the gesture still counts (the clipboard). */
+let captureSink: ((capture: Promise<CaptureData | null>) => void) | null = null;
+export function setCaptureSink(sink: ((capture: Promise<CaptureData | null>) => void) | null): void {
+  captureSink = sink;
 }
 
 export type ViewerCanvases = { tiles: HTMLCanvasElement; highlights?: HTMLCanvasElement; markups: HTMLCanvasElement; active: HTMLCanvasElement };
@@ -1105,6 +1127,57 @@ export class ViewerEngine {
     const rotated = rotateView(this.view, delta);
     if (this.fitMode) this.applyView(this.fittedView(this.fitMode, rotated.rotation), this.fitMode);
     else this.setView(rotated);
+  }
+
+  /** Capture: the box (viewport CSS px) on the page shown: its paths, text and pixels, to the capture sink. */
+  capture(rect: Rect): void {
+    const page = this.pages[this.pageIndex];
+    const documentId = this.documentId;
+    if (!this.page || !page || !documentId || !captureSink) return;
+    const tl = this.screenToUser({ x: rect.x, y: rect.y });
+    const tr = this.screenToUser({ x: rect.x + rect.width, y: rect.y });
+    const br = this.screenToUser({ x: rect.x + rect.width, y: rect.y + rect.height });
+    const bl = this.screenToUser({ x: rect.x, y: rect.y + rect.height });
+    if (!tl || !tr || !br || !bl) return;
+    const xs = [tl.x, tr.x, br.x, bl.x];
+    const ys = [tl.y, tr.y, br.y, bl.y];
+    const box = { x0: Math.min(...xs), y0: Math.min(...ys), x1: Math.max(...xs), y1: Math.max(...ys) };
+    const raster = this.sheetPixels(rect);
+    const pageIndex = this.pageIndex;
+    const generation = this.documentGeneration;
+    const toUser = (x: number, y: number) => pageToUser(page, { x, y });
+    const paths = this.client.request("capture.paths", { page: pageIndex + 1, box }).promise as Promise<CaptureResult>;
+    const text = (this.client.request("render.text", { page: pageIndex + 1 }).promise as Promise<TextResult>).catch(() => null);
+    const capture = Promise.all([paths, text]).then(([found, t]): CaptureData | null => {
+      if (generation !== this.documentGeneration) return null;
+      const texts: CapturedText[] = [];
+      for (const item of t?.items ?? []) {
+        const q = item.quad;
+        const quad = [toUser(q[0], q[1]), toUser(q[2], q[3]), toUser(q[4], q[5]), toUser(q[6], q[7])] as const;
+        const run = { str: item.str, quad, fontSize: item.fontSize };
+        if (textInBox(run, box)) texts.push(run);
+      }
+      return { documentId, pageIndex, corners: [tl, tr, br, bl], paths: found.paths, truncated: found.truncated, texts, raster };
+    });
+    captureSink(capture.catch(() => null));
+  }
+
+  /** The sheet as shown in `rect` (viewport CSS px), without the markups; null when there is none. */
+  private sheetPixels(rect: Rect): HTMLCanvasElement | null {
+    const { tiles } = this.canvases;
+    const k = tiles.clientWidth > 0 ? tiles.width / tiles.clientWidth : 1;
+    const sx = Math.max(0, Math.round(rect.x * k));
+    const sy = Math.max(0, Math.round(rect.y * k));
+    const w = Math.min(tiles.width - sx, Math.round(rect.width * k));
+    const h = Math.min(tiles.height - sy, Math.round(rect.height * k));
+    if (w <= 0 || h <= 0) return null;
+    const out = document.createElement("canvas");
+    out.width = w;
+    out.height = h;
+    const c = out.getContext("2d");
+    if (!c) return null;
+    c.drawImage(tiles, sx, sy, w, h, 0, 0, w, h);
+    return out;
   }
 
   /**

@@ -59,6 +59,7 @@ export const DEFAULT_LAYOUT: Readonly<ToolLayout> = Object.freeze({
     "pan",
     "zoom",
     "snapshot",
+    "capture",
     "sep:r1",
     "slot:lines",
     "sep:r2",
