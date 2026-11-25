@@ -91,7 +91,7 @@ async function measure(page: Page, name: keyof typeof FILES) {
     mkdirSync(path.join(PRIVATE, "traces"), { recursive: true });
     await page.screenshot({ path: path.join(PRIVATE, "traces", "4-1-snap.png") });
   }
-  await page.getByRole("toolbar", { name: "Drawing tools" }).getByRole("radio", { name: "Select" }).click();
+  await page.getByRole("toolbar", { name: "Drawing tools" }).getByRole("radio", { name: "Select", exact: true }).click();
   return { name, segments, indexMs, opListMs, extractMs, buildMs, indexMB: +(bytes / 1e6).toFixed(1), longDuringBuild: Math.round(longDuringBuild), sweep, snappedSamples: snapped };
 }
 

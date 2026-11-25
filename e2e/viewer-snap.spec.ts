@@ -100,7 +100,7 @@ test("snap: endpoint, intersection, midpoint, on line; toggle off, Alt, Shift 45
   await expect(canvas(page)).toHaveAttribute("data-snap", "endpoint 100.00 100.00");
 
   // Back to Select: no glyph, no snap.
-  await page.getByRole("toolbar", { name: "Drawing tools" }).getByRole("radio", { name: "Select" }).click();
+  await page.getByRole("toolbar", { name: "Drawing tools" }).getByRole("radio", { name: "Select", exact: true }).click();
   await moveTo(page, 102, 103);
   await expect(canvas(page)).not.toHaveAttribute("data-snap", /.+/);
 
@@ -119,6 +119,6 @@ test("snap: endpoint, intersection, midpoint, on line; toggle off, Alt, Shift 45
   await expect(canvas(page)).toHaveAttribute("data-snap", "endpoint 0.00 0.00");
   // The readout counts from the box's corner: (0 - -100, 0 - -50).
   await expect(readout(page)).toHaveText("X 100.0  Y 50.0 pt");
-  await page.getByRole("toolbar", { name: "Drawing tools" }).getByRole("radio", { name: "Select" }).click();
+  await page.getByRole("toolbar", { name: "Drawing tools" }).getByRole("radio", { name: "Select", exact: true }).click();
   await context.close();
 });
