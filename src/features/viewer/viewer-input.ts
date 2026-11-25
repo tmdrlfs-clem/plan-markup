@@ -161,7 +161,7 @@ export function cursorFor(state: { tool: ViewerTool; tempPan: boolean; dragging:
   if (isTextMarkTool(state.tool)) return "text";
   if (pointTool(state.tool)) return "crosshair";
   if (state.tool === "zoom") return state.zoomOut ? "zoom-out" : "zoom-in";
-  if (state.tool === "snapshot" || state.tool === "capture") return "crosshair";
+  if (state.tool === "snapshot" || state.tool === "capture" || state.tool === "selectarea") return "crosshair";
   return "default";
 }
 
@@ -177,6 +177,8 @@ export interface ViewerInputTarget {
   snapshot?(rect: Rect): void;
   /** Capture (2026-11-24): the box's own linework and text as markups, to the clipboard. */
   capture?(rect: Rect): void;
+  /** Select Area (2026-11-25): the box's part of the sheet, vector, to the clipboard. */
+  selectArea?(rect: Rect): void;
   fitPage(): void;
   fitWidth(): void;
   goToPage(index: number): void;
@@ -247,7 +249,7 @@ export type SnapModifiers = { alt: boolean; shift: boolean };
 
 type Drag =
   | { kind: "pan"; pointerId: number; last: Point }
-  | { kind: "zoom"; pointerId: number; start: Point; zoomOut: boolean; snapshot?: boolean; capture?: boolean }
+  | { kind: "zoom"; pointerId: number; start: Point; zoomOut: boolean; snapshot?: boolean; capture?: boolean; selectArea?: boolean }
   | { kind: "caption"; pointerId: number }
   | { kind: "press"; pointerId: number; brush: PressBrush }
   | { kind: "select"; pointerId: number; shift: boolean; alt: boolean; ctrl: boolean }
@@ -480,6 +482,9 @@ export class ViewerInput {
     } else if (e.button === 0 && tool === "capture") {
       // Capture: the box dragged out (drawn as the Zoom tool's) is captured as markups.
       this.drag = { kind: "zoom", pointerId: e.pointerId, start: this.point(e), zoomOut: false, capture: true };
+    } else if (e.button === 0 && tool === "selectarea") {
+      // Select Area: the box dragged out (drawn as the Zoom tool's) is copied as the sheet's part.
+      this.drag = { kind: "zoom", pointerId: e.pointerId, start: this.point(e), zoomOut: false, selectArea: true };
     } else if (e.button === 0 && tool === "snapshot") {
       // Snapshot: the box dragged out (drawn as the Zoom tool's) is copied as an image.
       this.drag = { kind: "zoom", pointerId: e.pointerId, start: this.point(e), zoomOut: false, snapshot: true };
@@ -625,6 +630,8 @@ export class ViewerInput {
         const rect = rectOf(drag.start, end);
         if (drag.capture) {
           if (rect.width >= CLICK_SLOP && rect.height >= CLICK_SLOP) this.target.capture?.(rect);
+        } else if (drag.selectArea) {
+          if (rect.width >= CLICK_SLOP && rect.height >= CLICK_SLOP) this.target.selectArea?.(rect);
         } else if (drag.snapshot) {
           if (rect.width >= CLICK_SLOP && rect.height >= CLICK_SLOP) this.target.snapshot?.(rect);
         } else if (rect.width < CLICK_SLOP && rect.height < CLICK_SLOP) this.target.zoomStep(drag.zoomOut ? -1 : 1, drag.start);
@@ -683,7 +690,7 @@ export class ViewerInput {
     if (e.key === "Escape" && viewerStore.getState().tool === "calibrate") this.target.cancelCalibrationPick?.();
     if (e.key === "Escape") this.keyPointer = null;
     // Zoom and Snapshot: Esc drops a box being dragged, else returns to Select.
-    if (e.key === "Escape" && (viewerStore.getState().tool === "zoom" || viewerStore.getState().tool === "snapshot" || viewerStore.getState().tool === "capture") && this.active() && !e.defaultPrevented && this.canvasKeys()) {
+    if (e.key === "Escape" && (viewerStore.getState().tool === "zoom" || viewerStore.getState().tool === "snapshot" || viewerStore.getState().tool === "capture" || viewerStore.getState().tool === "selectarea") && this.active() && !e.defaultPrevented && this.canvasKeys()) {
       e.preventDefault();
       if (this.drag?.kind === "zoom") this.endDrag(false);
       else setTool("select");

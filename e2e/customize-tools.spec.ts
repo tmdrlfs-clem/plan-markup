@@ -72,8 +72,8 @@ test("Customize tools: hide Area inside Measure, move Print onto the rail; both 
   const dialog = page.getByRole("dialog", { name: "Customize tools" });
   await expect(dialog).toBeVisible();
   expect(await seriousViolations(page)).toEqual([]);
-  await dialog.getByRole("checkbox", { name: "Area" }).click();
-  await expect(dialog.getByRole("checkbox", { name: "Area" })).not.toBeChecked();
+  await dialog.getByRole("checkbox", { name: "Area", exact: true }).click();
+  await expect(dialog.getByRole("checkbox", { name: "Area", exact: true })).not.toBeChecked();
   await dialog.getByRole("button", { name: "Move to tool rail: Print…" }).click();
   await dialog.getByRole("button", { name: "Done" }).click();
   await expect(dialog).toBeHidden();
@@ -84,8 +84,8 @@ test("Customize tools: hide Area inside Measure, move Print onto the rail; both 
   await expect(rail(page).getByRole("button", { name: "Print…" })).toBeVisible();
   await page.getByRole("menubar", { name: "Main menu" }).getByRole("menuitem", { name: "Settings" }).click();
   await page.getByRole("menuitem", { name: "Customize tools…" }).click();
-  await expect(dialog.getByRole("checkbox", { name: "Area" })).not.toBeChecked();
+  await expect(dialog.getByRole("checkbox", { name: "Area", exact: true })).not.toBeChecked();
   // Reset puts the default back (and offers Undo).
   await dialog.getByRole("button", { name: "Reset to default" }).click();
-  await expect(dialog.getByRole("checkbox", { name: "Area" })).toBeChecked();
+  await expect(dialog.getByRole("checkbox", { name: "Area", exact: true })).toBeChecked();
 });

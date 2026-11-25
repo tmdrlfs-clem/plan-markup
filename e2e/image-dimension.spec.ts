@@ -103,7 +103,7 @@ test("image and dimension: pick, place, resize an image; a dimension reads Scale
   await page.mouse.click(centre.x, centre.y);
   await expect(markups(page)).toHaveAttribute("data-captions", "Image");
   await expectUndo(page, "Undo Add image");
-  await expect(rail(page).getByRole("radio", { name: "Select" })).toBeChecked();
+  await expect(rail(page).getByRole("radio", { name: "Select", exact: true })).toBeChecked();
   // 150 × 75 pt: red inside, nothing past its right edge.
   await expect.poll(() => pixel(page, 560, 320)).toBe("255,0,0,255");
   expect(await pixel(page, 600, 320)).toBe("0,0,0,0");

@@ -64,7 +64,7 @@ test("signature: draw, save, read back, place as a stamp in one undo step, delet
   const box = (await canvas(page).boundingBox())!;
   await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
   await expect(markups(page)).toHaveAttribute("data-captions", /^Signature: .+/);
-  await expect(rail(page).getByRole("radio", { name: "Select" })).toBeChecked();
+  await expect(rail(page).getByRole("radio", { name: "Select", exact: true })).toBeChecked();
   await page.getByRole("menubar").getByRole("menuitem", { name: "Edit" }).click();
   await expect(page.getByRole("menuitem", { name: "Undo Add signature" })).toBeEnabled();
   await page.keyboard.press("Escape");

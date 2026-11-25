@@ -122,7 +122,7 @@ test("Space-drag pans without leaving the tool; keyboard + and - zoom in √2 st
   expect(panned.cx - start.cx).toBeCloseTo(100 / start.zoom, 1);
   expect(panned.cy - start.cy).toBeCloseTo(50 / start.zoom, 1);
   await expect(canvas(page)).toHaveCSS("cursor", "default"); // back to Select
-  await expect(page.getByRole("toolbar", { name: "Drawing tools" }).getByRole("radio", { name: "Select" })).toHaveAttribute(
+  await expect(page.getByRole("toolbar", { name: "Drawing tools" }).getByRole("radio", { name: "Select", exact: true })).toHaveAttribute(
     "aria-checked",
     "true",
   );

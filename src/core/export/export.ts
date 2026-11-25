@@ -5,6 +5,8 @@
 
 import { PDFDocument, PDFRawStream, PDFStream, type PDFRef } from "@cantoo/pdf-lib";
 
+import { quarter } from "../markup/clip";
+
 import { addLayers, writeAnnotations } from "./annotations";
 import type { ExportJob } from "./from-app";
 import { flattenPage, type FlattenResult } from "./flatten";
@@ -28,7 +30,7 @@ export type ExportPdfResult = { bytes: Uint8Array; annotations: number; flatten?
 export async function exportPdf(base: Uint8Array, model: ExportDocument, options: ExportPdfOptions): Promise<ExportPdfResult> {
   const doc = await PDFDocument.load(base, { updateMetadata: false });
   const pageIndex = options.pageIndex ?? 0;
-  const written = writeAnnotations(doc, model, {
+  const written = writeAnnotations(doc, { ...model, markups: await withClips(doc, model.markups) }, {
     mode: options.kind === "appearance-only" ? "appearance-only" : "native",
     revuKeys: options.revuKeys,
     date: options.date,
@@ -68,7 +70,7 @@ export async function exportJobPdf(
   const added: AddedStreams[] = [];
   for (const page of job.pages) {
     if (page.pageIndex < 0 || page.pageIndex >= doc.getPageCount() || page.model.markups.length === 0) continue;
-    const written = writeAnnotations(doc, page.model, { mode: "native", date, pageIndex: page.pageIndex, ocgs });
+    const written = writeAnnotations(doc, { ...page.model, markups: await withClips(doc, page.model.markups) }, { mode: "native", date, pageIndex: page.pageIndex, ocgs });
     annotations += written.refs.length;
     pages++;
     const covers = new Set(page.flatten);
@@ -101,6 +103,33 @@ export async function unflattenPdf(base: Uint8Array): Promise<{ bytes: Uint8Arra
   if (!record) return null;
   const bytes = await doc.save({ useObjectStreams: false, updateFieldAppearances: false });
   return { bytes, record };
+}
+
+/**
+ * Select Area: `markups` with each clip's page embedded in `doc` as a form XObject (on a copy of
+ * the markup, for its appearance; the input is left as it is). A clip that cannot be read is left
+ * out of the export rather than failing it.
+ */
+export async function withClips(doc: PDFDocument, markups: ExportDocument["markups"]): Promise<ExportDocument["markups"]> {
+  if (!markups.some((m) => m.type === "pdfClip")) return markups;
+  const out: ExportDocument["markups"] = [];
+  for (const m of markups) {
+    if (m.type !== "pdfClip") {
+      out.push(m);
+      continue;
+    }
+    try {
+      const clip = await PDFDocument.load(m.pdf, { updateMetadata: false, ignoreEncryption: true });
+      const page = clip.getPage(0);
+      const { width, height } = page.getSize();
+      const [embedded] = await doc.embedPdf(clip, [0]);
+      await embedded!.embed();
+      out.push({ ...m, embedded: { ref: embedded!.ref, width, height, rotate: quarter(page.getRotation().angle) } });
+    } catch {
+      // Unreadable: left out.
+    }
+  }
+  return out;
 }
 
 /** Each indirect object's text, streams aside (the write adds streams, it never changes one). */

@@ -8,6 +8,7 @@
 // comes from the page's calibration when shown (Story 4.5 AC 2).
 
 import { MAX_LINK_LENGTH, isLink } from "@/core/markup/link";
+import { CLIP_PDF_PATTERN, MAX_CLIP_PDF_LENGTH } from "@/core/markup/clip";
 import { ATTACHMENT_DATA_PATTERN, MAX_ATTACHMENT_DATA, MAX_ATTACHMENT_NAME, MIME_PATTERN } from "@/core/markup/attachment";
 import { z } from "zod";
 
@@ -209,6 +210,8 @@ export const imageMarkupSchema = z.object({
   points: fourPoints,
   src: z.string().max(MAX_IMAGE_SRC_LENGTH).regex(IMAGE_SRC_PATTERN),
   signature: signatureMetaSchema.optional(),
+  /** Select Area (core/markup/clip.ts): the sheet's part as a one-page PDF; `src` is then its preview. */
+  pdf: z.string().max(MAX_CLIP_PDF_LENGTH).regex(CLIP_PDF_PATTERN).optional(),
 });
 /**
  * Story 5.8: a dimension, its two measured points and the point its dimension line runs through

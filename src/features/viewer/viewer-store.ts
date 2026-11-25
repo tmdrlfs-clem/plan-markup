@@ -29,6 +29,7 @@ export type ViewerTool =
   | "zoom"
   | "snapshot"
   | "capture"
+  | "selectarea"
   | "length"
   | "polylength"
   | "area"

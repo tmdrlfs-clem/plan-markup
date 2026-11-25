@@ -78,7 +78,7 @@ test("Capture: the drawing's own lines become a markup group; Ctrl+V pastes it; 
   expect(captured).toBeGreaterThanOrEqual(3);
   // Nothing was added to the drawing yet; Select is armed.
   expect(await count(page)).toBe(0);
-  await expect(page.getByRole("toolbar", { name: "Drawing tools" }).getByRole("radio", { name: "Select" })).toHaveAttribute("aria-checked", "true");
+  await expect(page.getByRole("toolbar", { name: "Drawing tools" }).getByRole("radio", { name: "Select", exact: true })).toHaveAttribute("aria-checked", "true");
 
   // Ctrl+V at the pointer: one group, selected.
   const at = await screenOf(page, 420, 450);

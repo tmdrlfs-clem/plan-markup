@@ -150,6 +150,23 @@ export function setCaptureSink(sink: ((capture: Promise<CaptureData | null>) => 
   captureSink = sink;
 }
 
+/**
+ * Select Area (2026-11-25): a box over the sheet shown, for the editor to copy that part of the
+ * sheet: its corners as shown (user space, top left clockwise), its user space bounds and how
+ * far the sheet was turned on screen (the page's /Rotate and the view's turn).
+ */
+export type SelectAreaData = {
+  documentId: string;
+  pageIndex: number;
+  corners: [Point, Point, Point, Point];
+  box: { x0: number; y0: number; x1: number; y1: number };
+  rotate: number;
+};
+let selectAreaSink: ((area: SelectAreaData) => void) | null = null;
+export function setSelectAreaSink(sink: ((area: SelectAreaData) => void) | null): void {
+  selectAreaSink = sink;
+}
+
 export type ViewerCanvases = { tiles: HTMLCanvasElement; highlights?: HTMLCanvasElement; markups: HTMLCanvasElement; active: HTMLCanvasElement };
 
 /** The canvas backing store in whole device px, as the host measured it. */
@@ -1160,6 +1177,22 @@ export class ViewerEngine {
       return { documentId, pageIndex, corners: [tl, tr, br, bl], paths: found.paths, truncated: found.truncated, texts, raster };
     });
     captureSink(capture.catch(() => null));
+  }
+
+  /** Select Area: the box (viewport CSS px) on the page shown, to the select area sink. */
+  selectArea(rect: Rect): void {
+    const page = this.pages[this.pageIndex];
+    const documentId = this.documentId;
+    if (!this.page || !page || !documentId || !selectAreaSink) return;
+    const tl = this.screenToUser({ x: rect.x, y: rect.y });
+    const tr = this.screenToUser({ x: rect.x + rect.width, y: rect.y });
+    const br = this.screenToUser({ x: rect.x + rect.width, y: rect.y + rect.height });
+    const bl = this.screenToUser({ x: rect.x, y: rect.y + rect.height });
+    if (!tl || !tr || !br || !bl) return;
+    const xs = [tl.x, tr.x, br.x, bl.x];
+    const ys = [tl.y, tr.y, br.y, bl.y];
+    const box = { x0: Math.min(...xs), y0: Math.min(...ys), x1: Math.max(...xs), y1: Math.max(...ys) };
+    selectAreaSink({ documentId, pageIndex: this.pageIndex, corners: [tl, tr, br, bl], box, rotate: (page.rotate ?? 0) + this.view.rotation });
   }
 
   /** The sheet as shown in `rect` (viewport CSS px), without the markups; null when there is none. */

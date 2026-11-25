@@ -19,6 +19,8 @@ export type FormContent = {
   fonts: Record<string, string>;
   extGStates: Record<string, ExtGStateResource>;
   images: Record<string, ImageResource>;
+  /** Form XObjects already in the document (Select Area clips), by resource name. */
+  forms?: Record<string, PDFRef>;
 };
 
 /** Shares identical resources between forms of one document. */
@@ -68,7 +70,7 @@ export class FormWriter {
   }
 
   /** Builds the /Resources dictionary of a form. */
-  resources(form: Pick<FormContent, "fonts" | "extGStates" | "images">): PDFDict {
+  resources(form: Pick<FormContent, "fonts" | "extGStates" | "images" | "forms">): PDFDict {
     const c = this.context;
     const res = PDFDict.withContext(c);
     const gsNames = Object.keys(form.extGStates);
@@ -86,9 +88,11 @@ export class FormWriter {
       res.set(PDFName.of("ExtGState"), gs);
     }
     const imgNames = Object.keys(form.images);
-    if (imgNames.length > 0) {
+    const formNames = Object.keys(form.forms ?? {});
+    if (imgNames.length > 0 || formNames.length > 0) {
       const xo = PDFDict.withContext(c);
       for (const n of imgNames) xo.set(PDFName.of(n), this.image(form.images[n]!));
+      for (const n of formNames) xo.set(PDFName.of(n), form.forms![n]!);
       res.set(PDFName.of("XObject"), xo);
     }
     const fontNames = Object.keys(form.fonts);

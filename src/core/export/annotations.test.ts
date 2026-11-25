@@ -35,6 +35,7 @@ const EXPECTED: Record<MarkupType, { subtype: string; it?: string }> = {
   pen: { subtype: "Ink" },
   stamp: { subtype: "Stamp" },
   imageStamp: { subtype: "Stamp" },
+  pdfClip: { subtype: "Stamp" },
   flag: { subtype: "Stamp" },
   deviceStamp: { subtype: "Stamp" },
   hyperlink: { subtype: "Link" },
@@ -92,7 +93,8 @@ describe("native annotation specs (every type on the synthetic page)", () => {
 
   it("covers every markup type", () => {
     const types = new Set(doc.markups.map((m) => m.type));
-    expect([...types].sort()).toEqual(Object.keys(EXPECTED).sort());
+    // A Select Area clip carries a PDF of its own: core/markup/clip.test.ts exports one.
+    expect([...types].sort()).toEqual(Object.keys(EXPECTED).filter((t) => t !== "pdfClip").sort());
   });
 
   for (const m of doc.markups) {
