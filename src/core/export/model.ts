@@ -1,6 +1,9 @@
 // The export engine's input model (framework-free, plain data). Geometry is in
 // PDF user space of the target page (points, y up), as stored by the app.
 
+import type { PDFRef } from "@cantoo/pdf-lib";
+
+import type { ClipQuarter } from "../markup/clip";
 import type { FontFamily } from "../pdf/std-fonts";
 import type { Box, Pt } from "../pdf/content";
 
@@ -110,6 +113,11 @@ export type Markup = MarkupBase &
     | { type: "pen"; strokes: Pt[][] }
     | { type: "stamp"; rect: Box; label: string }
     | { type: "imageStamp"; rect: Box; image: { width: number; height: number; rgb: Uint8Array; alpha?: Uint8Array } }
+    /**
+     * Select Area (core/markup/clip.ts): a part of a sheet as a one-page PDF, drawn onto `corners`
+     * (top left, top right, bottom right, bottom left as shown). `embedded` is set by the writer.
+     */
+    | { type: "pdfClip"; rect: Box; corners: [Pt, Pt, Pt, Pt]; pdf: Uint8Array; embedded?: ClipEmbed }
     | { type: "flag"; rect: Box }
     | { type: "deviceStamp"; center: Pt; size: number; device: DeviceMeta }
     | { type: "hyperlink"; rect: Box; uri: string }
@@ -124,6 +132,9 @@ export type Markup = MarkupBase &
     | { type: "angle"; vertex: Pt; a: Pt; b: Pt }
     | { type: "radius" | "diameter"; center: Pt; radius: number; angleDeg: number }
   );
+
+/** A clip's page embedded in the output document as a form XObject, and that page's size and /Rotate. */
+export type ClipEmbed = { ref: PDFRef; width: number; height: number; rotate: ClipQuarter };
 
 export type MarkupType = Markup["type"];
 

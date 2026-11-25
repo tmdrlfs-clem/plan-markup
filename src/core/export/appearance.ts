@@ -16,7 +16,10 @@ import {
   type Box,
   type Pt,
 } from "../pdf/content";
+import type { PDFRef } from "@cantoo/pdf-lib";
+
 import type { ExtGStateResource, FormContent, ImageResource } from "../pdf/form";
+import { clipMatrix } from "../markup/clip";
 import { ATTACHMENT_ICON_PT } from "../markup/attachment";
 import { HELVETICA_ASCENT, HELVETICA_DESCENT, helveticaWidth } from "../pdf/helvetica";
 import { faceWidth, pdfFace, type PdfFace } from "../pdf/std-fonts";
@@ -43,6 +46,7 @@ export class ApBuilder {
   private readonly fonts: Record<string, string> = {};
   private readonly extGStates: Record<string, ExtGStateResource> = {};
   private readonly images: Record<string, ImageResource> = {};
+  private readonly forms: Record<string, PDFRef> = {};
   private bounds: Box | undefined;
 
   push(...ops: string[]): void {
@@ -66,6 +70,13 @@ export class ApBuilder {
     const n = `GS${Object.keys(this.extGStates).length}`;
     this.extGStates[n] = state;
     this.push(`/${n} gs`);
+  }
+
+  /** Names a form XObject already in the document (a Select Area clip). */
+  form(ref: PDFRef): string {
+    const n = `Fm${Object.keys(this.forms).length}`;
+    this.forms[n] = ref;
+    return n;
   }
 
   image(img: ImageResource): string {
@@ -102,6 +113,7 @@ export class ApBuilder {
       fonts: this.fonts,
       extGStates: this.extGStates,
       images: this.images,
+      ...(Object.keys(this.forms).length > 0 ? { forms: this.forms } : {}),
     };
   }
 }
@@ -646,6 +658,17 @@ export function markupAppearance(m: Markup, cal: Calibration): MarkupAppearance 
       const n = ap.image(m.image);
       const [x0, y0, x1, y1] = m.rect;
       ap.push("q", `${nums(x1 - x0, 0, 0, y1 - y0, x0, y0)} cm`, `/${n} Do`, "Q");
+      ap.includeBox(m.rect);
+      return { form: ap.finish(m.rect) };
+    }
+    case "pdfClip": {
+      if (!m.embedded) throw new Error(`Markup ${m.id}: the clip was not embedded`);
+      const { ref, width, height, rotate } = m.embedded;
+      opacity(ap, m);
+      const n = ap.form(ref);
+      const [c0, c1, c2, c3] = m.corners.map(([x, y]) => ({ x, y }));
+      const corners = [c0!, c1!, c2!, c3!] as const;
+      ap.push("q", `${nums(...clipMatrix(width, height, rotate, corners))} cm`, `/${n} Do`, "Q");
       ap.includeBox(m.rect);
       return { form: ap.finish(m.rect) };
     }

@@ -106,7 +106,8 @@ export async function prepare(choice: Pick<ExportChoice, "pages" | "includeHidde
   const chosen = new Set(pages.map((p) => p.pageId));
   const images = new Map<string, DecodedImage>();
   for (const m of markups) {
-    if (m.type !== "image" || !chosen.has(m.pageId)) continue;
+    // A Select Area clip exports its PDF part, not its picture.
+    if (m.type !== "image" || m.pdf || !chosen.has(m.pageId)) continue;
     const decoded = await decode(m.src).catch(() => null);
     if (decoded) images.set(m.id, decoded);
   }

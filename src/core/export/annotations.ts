@@ -173,6 +173,7 @@ function nativeKeys(m: Markup, cal: Calibration, form: FormContent, rd: [number,
     case "stamp":
       return { subtype: "Stamp", keys: { Name: name("Approved") } };
     case "imageStamp":
+    case "pdfClip":
       return { subtype: "Stamp", keys: { Name: name(`${PRIVATE_KEY_PREFIX}Image`) } };
     case "flag":
       return { subtype: "Stamp", keys: { Name: name(`${PRIVATE_KEY_PREFIX}Flag`) } };

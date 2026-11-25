@@ -10,6 +10,7 @@
 
 import type { Calibration as AppCalibration, DisplayUnit, Precision } from "@/core/calibration/calibration";
 import { calibrationLabel } from "@/core/calibration/calibration";
+import { clipBytes } from "@/core/markup/clip";
 import { dimensionLine } from "@/core/markup/dimension";
 import { LEGEND_EMPTY, LEGEND_QTY, LEGEND_TOTAL, legendRows, legendScopeMarkups, legendTotal } from "@/core/markup/legend";
 import { subjectOf } from "@/core/markup/properties";
@@ -253,6 +254,9 @@ export function exportMarkup(m: AppMarkup, ctx: ConvertContext): Markup | null {
       return { ...base, ...comment, type, quads };
     }
     case "image": {
+      // Select Area: the sheet's part itself, vector, not its preview.
+      const pdf = m.pdf ? clipBytes(m.pdf) : null;
+      if (pdf) return { ...base, type: "pdfClip", rect: box(m.points), corners: [pt(m.points[0]), pt(m.points[1]), pt(m.points[2]), pt(m.points[3])], pdf };
       const image = ctx.images.get(m.id);
       if (!image) return null;
       return { ...base, type: "imageStamp", rect: box(m.points), image };
