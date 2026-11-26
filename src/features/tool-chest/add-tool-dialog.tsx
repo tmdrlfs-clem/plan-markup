@@ -14,7 +14,7 @@ import { Dialog, DialogFooter, DialogPrimary } from "@/components/ui/dialog";
 import { FieldShell, fieldControlClasses } from "@/components/ui/field";
 import { Select } from "@/components/ui/select";
 import { toast } from "@/components/ui/toast-store";
-import { deviceSchema, imageUpload, suggestedToolName, toolContentOf, toolNameSchema, type Device } from "@/core/tools/tool";
+import { clipUpload, deviceSchema, imageUpload, suggestedToolName, toolContentOf, toolNameSchema, type Device } from "@/core/tools/tool";
 import { ownToolSets, toolSetNameSchema } from "@/core/tools/tool-set";
 
 import { addTool } from "./actions";
@@ -105,6 +105,7 @@ function AddToolForm({ request }: { request: AddToolRequest }) {
       toast({ title: "The image cannot be saved in a tool.", variant: "warning" });
       return;
     }
+    const clip = made.clip ? clipUpload(made.clip) : null;
     setBusy(true);
     const result = await addTool({
       set: choice === NEW_SET ? { name: setName_.trim() } : { id: choice },
@@ -112,6 +113,7 @@ function AddToolForm({ request }: { request: AddToolRequest }) {
       content: made.content,
       device: typed,
       image,
+      ...(clip ? { clip } : {}),
     }).catch(() => null);
     setBusy(false);
     if (!result?.ok) {

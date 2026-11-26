@@ -23,8 +23,8 @@ values ('tool-assets', '92222222-2222-4222-8222-222222222222/9bbbbbbb-0000-4000-
 select is((select public from storage.buckets where id = 'tool-assets'), false, 'the tool-assets bucket is private');
 select is(
   (select allowed_mime_types from storage.buckets where id = 'tool-assets'),
-  array['image/png', 'image/jpeg'],
-  'the tool-assets bucket takes PNG and JPEG only'
+  array['image/png', 'image/jpeg', 'application/pdf'],
+  'the tool-assets bucket takes PNG, JPEG and (a Select Area part''s) PDF only'
 );
 
 set local role authenticated;

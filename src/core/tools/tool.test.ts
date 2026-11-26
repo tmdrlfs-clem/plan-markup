@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { factorForRatio, type Calibration } from "@/core/calibration/calibration";
 import { DEFAULT_MARKUP_STYLE, type Markup } from "@/core/schema/markup";
 
-import { addToolSchema, imageUpload, suggestedToolName, toolContentOf, toolMarkups, TOOL_PAGE } from "./tool";
+import { addToolSchema, clipUpload, imageUpload, suggestedToolName, toolContentOf, toolMarkups, TOOL_PAGE } from "./tool";
 
 const k = factorForRatio(100);
 const CAL: Calibration = { xFactor: k, yFactor: k, unit: "mm", precision: "0", source: "ratio", ratio: 100 } as Calibration;
@@ -61,6 +61,29 @@ describe("tool content (Story 7.2)", () => {
     expect(toolContentOf([img, mk("image", BOX, { src: PNG })], { calibration: null, userUnit: 1 })).toBeNull();
     expect(imageUpload(PNG)).toEqual({ type: "image/png", base64: "iVBORw0KGgo=" });
     expect(imageUpload("data:image/svg+xml;base64,AAAA")).toBeNull();
+  });
+
+  it("a Select Area part keeps its PDF as an asset next to its picture, and gets it back to draw", () => {
+    const PDF = "data:application/pdf;base64,JVBERi0xLjc=";
+    const img = mk("image", BOX, { src: PNG, pdf: PDF, subject: "Select Area" });
+    const made = toolContentOf([img], { calibration: null, userUnit: 1 })!;
+    expect(made.image).toBe(PNG);
+    expect(made.clip).toBe(PDF);
+    expect(made.content.markups[0]).toMatchObject({ type: "image", asset: true, clip: true });
+    expect(made.content.markups[0]).not.toHaveProperty("pdf");
+    expect(toolMarkups(made.content, PNG, PDF)[0]).toMatchObject({ src: PNG, pdf: PDF });
+    // Without its PDF (not loaded, or not a PDF) it is placed as its picture.
+    expect(toolMarkups(made.content, PNG)[0]).not.toHaveProperty("pdf");
+    expect(toolMarkups(made.content, PNG, "data:text/html;base64,AAAA")[0]).not.toHaveProperty("pdf");
+    expect(clipUpload(PDF)).toEqual({ base64: "JVBERi0xLjc=" });
+    expect(clipUpload("data:image/png;base64,AAAA")).toBeNull();
+    const input = { set: { id: SET }, name: "Part", content: made.content, device: null, image: imageUpload(PNG) };
+    expect(addToolSchema.safeParse({ ...input, clip: clipUpload(PDF) }).success).toBe(true);
+    // A tool file's part comes without its PDF: still a tool (its picture).
+    expect(addToolSchema.safeParse(input).success).toBe(true);
+    // A PDF with no part to carry it is refused.
+    const plain = toolContentOf([mk("image", BOX, { src: PNG })], { calibration: null, userUnit: 1 })!;
+    expect(addToolSchema.safeParse({ ...input, content: plain.content, clip: clipUpload(PDF) }).success).toBe(false);
   });
 
   it("eraser strokes cannot become tools", () => {

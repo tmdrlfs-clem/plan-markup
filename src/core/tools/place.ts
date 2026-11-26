@@ -36,7 +36,8 @@ export function toolScale(content: ToolContent, target: Pick<PlaceTarget, "calib
   };
 }
 
-export type PlacedTool = { content: ToolContent; imageSrc: string | null; device: Device | null };
+/** `clipSrc`: a Select Area part's PDF (data URL), when the tool has one and it is loaded. */
+export type PlacedTool = { content: ToolContent; imageSrc: string | null; clipSrc?: string | null; device: Device | null };
 
 /**
  * The markups a placement of `tool` centred at `at` makes on `target` (new ids from `newId`,
@@ -45,7 +46,7 @@ export type PlacedTool = { content: ToolContent; imageSrc: string | null; device
 export function placedMarkups(tool: PlacedTool, at: { x: number; y: number }, target: PlaceTarget, newId: () => string, createdAt: string): Markup[] | null {
   const scale = toolScale(tool.content, target);
   if (!scale) return null;
-  const source = toolMarkups(tool.content, tool.imageSrc);
+  const source = toolMarkups(tool.content, tool.imageSrc, tool.clipSrc ?? null);
   if (source.length !== tool.content.markups.length) return null;
   const { sx, sy } = scale;
   const place = (p: { x: number; y: number }) => ({ x: at.x + p.x * sx, y: at.y + p.y * sy });

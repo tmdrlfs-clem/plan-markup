@@ -11,6 +11,7 @@
 import { z } from "zod";
 
 import { calibrationSchema } from "@/core/calibration/calibration";
+import { CLIP_PDF_PATTERN, MAX_CLIP_PDF_LENGTH } from "@/core/markup/clip";
 import { IMAGE_SRC_PATTERN, imageMarkupSchema, markupSchema, type ImageMarkup, type Markup } from "@/core/schema/markup";
 import { UUID_PATTERN } from "@/core/ids/uuid";
 import { markupBounds, translateMarkup } from "@/core/markup/geometry";
@@ -28,8 +29,12 @@ export const MAX_TOOL_IMAGE_BYTES = 8 * 1024 * 1024;
 /** The page a tool's markups are on (none). */
 export const TOOL_PAGE = "tool:0";
 
-/** An image markup in a tool: its pixels are the tool's asset. */
-const toolImageSchema = imageMarkupSchema.omit({ src: true }).extend({ asset: z.literal(true) });
+/**
+ * An image markup in a tool: its pixels are the tool's asset. A Select Area
+ * part's PDF is an asset too, next to the picture (`clip`); without it the part
+ * is placed as its picture.
+ */
+const toolImageSchema = imageMarkupSchema.omit({ src: true, pdf: true }).extend({ asset: z.literal(true), clip: z.literal(true).optional() });
 const toolMarkupSchema = z.union([...markupSchema.options.filter((o) => o.shape.type.value !== "image"), toolImageSchema]);
 export type ToolMarkup = Exclude<Markup, ImageMarkup> | z.infer<typeof toolImageSchema>;
 
@@ -67,6 +72,14 @@ export const toolImageInput = z.object({
     .regex(/^[A-Za-z0-9+/]+={0,2}$/),
 });
 
+/** A Select Area part's PDF in a tool: its base64. */
+export const toolClipInput = z.object({
+  base64: z
+    .string()
+    .max(MAX_CLIP_PDF_LENGTH)
+    .regex(/^[A-Za-z0-9+/]+={0,2}$/),
+});
+
 export const addToolSchema = z
   .object({
     /** An existing set, or a new set's name. */
@@ -75,10 +88,13 @@ export const addToolSchema = z
     content: toolContentSchema,
     device: deviceSchema.nullable(),
     image: toolImageInput.nullable(),
+    clip: toolClipInput.nullable().optional(),
   })
   .superRefine((t, ctx) => {
     const images = t.content.markups.some((m) => m.type === "image");
     if (images !== (t.image !== null)) ctx.addIssue({ code: "custom", message: "The tool's image is missing." });
+    const clips = t.content.markups.some((m) => m.type === "image" && "clip" in m && m.clip === true);
+    if (t.clip && !clips) ctx.addIssue({ code: "custom", message: "The tool's part is missing." });
     if (new TextEncoder().encode(JSON.stringify(t.content)).length > MAX_TOOL_CONTENT_BYTES) ctx.addIssue({ code: "custom", message: "The markups are too large for a tool." });
   });
 export type AddToolInput = z.infer<typeof addToolSchema>;
@@ -92,6 +108,8 @@ export type Tool = {
   device: Device | null;
   /** A signed URL of its image, if any (10 minutes). */
   imageUrl: string | null;
+  /** A signed URL of its Select Area part's PDF, if any (10 minutes). */
+  clipUrl?: string | null;
 };
 
 /** Which markups can become a tool: an eraser stroke belongs to its drawing. */
@@ -115,6 +133,11 @@ function centreOf(markups: readonly Markup[]): { x: number; y: number } {
   return { x: (x0 + x1) / 2, y: (y0 + y1) / 2 };
 }
 
+/** A Select Area part's PDF data URL as an upload: its base64. */
+export function clipUpload(pdf: string): z.infer<typeof toolClipInput> | null {
+  return CLIP_PDF_PATTERN.test(pdf) && pdf.length <= MAX_CLIP_PDF_LENGTH ? { base64: pdf.slice(pdf.indexOf(",") + 1) } : null;
+}
+
 /** The image's data URL as an upload: its type and base64. */
 export function imageUpload(src: string): z.infer<typeof toolImageInput> | null {
   const match = /^data:(image\/(?:png|jpeg));base64,(.+)$/.exec(src);
@@ -129,12 +152,13 @@ export function imageUpload(src: string): z.infer<typeof toolImageInput> | null 
 export function toolContentOf(
   markups: readonly Markup[],
   page: { calibration: ToolContent["calibration"]; userUnit: number },
-): { content: ToolContent; image: string | null } | null {
+): { content: ToolContent; image: string | null; clip: string | null } | null {
   const usable = markups.filter(canBeTool);
   if (usable.length === 0 || usable.length > MAX_TOOL_MARKUPS) return null;
   if (usable.filter((m) => m.type === "image").length > 1) return null;
   const c = centreOf(usable);
   let image: string | null = null;
+  let clip: string | null = null;
   const moved = usable.map((m): ToolMarkup => {
     const t = translateMarkup(m, { x: -c.x, y: -c.y });
     // On no page, layer or group; unlocked; not counted.
@@ -146,24 +170,30 @@ export function toolContentOf(
     delete rest.locked;
     if (rest.type === "image") {
       image = rest.src;
-      const { src: _src, ...noSrc } = rest;
+      const { src: _src, pdf, ...noSrc } = rest;
       void _src;
-      return { ...noSrc, asset: true };
+      if (!pdf) return { ...noSrc, asset: true };
+      clip = pdf;
+      return { ...noSrc, asset: true, clip: true };
     }
     return rest;
   });
-  return { content: { v: TOOL_CONTENT_VERSION, markups: moved, calibration: page.calibration, userUnit: page.userUnit }, image };
+  return { content: { v: TOOL_CONTENT_VERSION, markups: moved, calibration: page.calibration, userUnit: page.userUnit }, image, clip };
 }
 
-/** The tool's markups to draw: an image gets `src` back (its asset's URL, or none yet). */
-export function toolMarkups(content: ToolContent, imageSrc: string | null): Markup[] {
+/**
+ * The tool's markups to draw: an image gets `src` back (its asset's URL, or none yet), and a
+ * Select Area part its PDF (`clipSrc`, a data URL) when it is loaded; without it, its picture.
+ */
+export function toolMarkups(content: ToolContent, imageSrc: string | null, clipSrc: string | null = null): Markup[] {
   const out: Markup[] = [];
   for (const m of content.markups) {
     if (m.type === "image" && "asset" in m) {
       if (!imageSrc) continue;
-      const { asset: _asset, ...rest } = m;
+      const { asset: _asset, clip, ...rest } = m;
       void _asset;
-      out.push({ ...rest, src: imageSrc } as Markup);
+      const pdf = clip && clipSrc && CLIP_PDF_PATTERN.test(clipSrc) ? clipSrc : null;
+      out.push({ ...rest, src: imageSrc, ...(pdf ? { pdf } : {}) } as Markup);
     } else out.push(m as Markup);
   }
   return out;
