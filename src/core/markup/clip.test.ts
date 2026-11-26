@@ -1,4 +1,4 @@
-import { PDFDict, PDFDocument, PDFName, PDFStream, rgb } from "@cantoo/pdf-lib";
+import { PDFArray, PDFDict, PDFDocument, PDFName, PDFStream, rgb } from "@cantoo/pdf-lib";
 import { describe, expect, it } from "vitest";
 
 import { exportPdf } from "../export/export";
@@ -22,6 +22,22 @@ describe("clip", () => {
     expect(doc.getPageCount()).toBe(1);
     expect(doc.getPage(0).getSize()).toEqual({ width: 300, height: 150 });
     expect(doc.getPage(0).getRotation().angle).toBe(90);
+  });
+
+  it("copies what is drawn into the sheet (flattened markups) and leaves markups still live out", async () => {
+    // Founder 2026-11-26: a flattened markup is part of the sheet; one not flattened is not copied.
+    const doc = await PDFDocument.create();
+    const page = doc.addPage([600, 400]);
+    page.drawRectangle({ x: 100, y: 100, width: 50, height: 50, color: rgb(0, 0, 1) });
+    const annot = doc.context.obj({ Type: "Annot", Subtype: "Square", Rect: [100, 100, 200, 200] });
+    page.node.set(PDFName.of("Annots"), doc.context.obj([doc.context.register(annot)]));
+    const out = await PDFDocument.load(await clipPdf(await doc.save(), 0, { x0: 0, y0: 0, x1: 300, y1: 300 }, 0));
+    const clipped = out.getPage(0);
+    expect(clipped.node.lookupMaybe(PDFName.of("Annots"), PDFArray)?.size() ?? 0).toBe(0);
+    // The sheet's drawing is there, as a form drawn on the page.
+    const xobjects = clipped.node.Resources()?.lookup(PDFName.of("XObject"), PDFDict);
+    const forms = xobjects ? xobjects.values().map((v) => out.context.lookup(v)).filter((v) => v instanceof PDFStream) : [];
+    expect(forms.length).toBe(1);
   });
 
   it("round-trips as a data URL", () => {

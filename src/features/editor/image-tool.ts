@@ -18,6 +18,7 @@ import { boxFrom, screenAxes } from "@/core/markup/text";
 import { DEFAULT_MARKUP_STYLE, IMAGE_SRC_PATTERN, MAX_IMAGE_SRC_LENGTH, type ImageMarkup, type MarkupStyle, type SignatureMeta } from "@/core/schema/markup";
 import { notifyMarkups, setTool, type LayerView } from "@/features/viewer";
 
+import { forgetClipDetail, paintClipDetail } from "./clip-detail";
 import { lastViewOf } from "./text-tool";
 
 type Point = { x: number; y: number };
@@ -163,6 +164,7 @@ export function decodeMarkupImage(src: string): Promise<void> {
 
 export function forgetDecodedImages(): void {
   decoded.clear();
+  forgetClipDetail();
 }
 
 /** An image markup in its box (device corners p0 top left, p1 top right, p3 bottom left); crossed out until decoded. */
@@ -176,6 +178,15 @@ export function paintImage(c: CanvasRenderingContext2D, m: ImageMarkup, box: rea
     const h = img.naturalHeight;
     c.transform((p1.x - p0.x) / w, (p1.y - p0.y) / w, (p3.x - p0.x) / h, (p3.y - p0.y) / h, p0.x, p0.y);
     c.drawImage(img, 0, 0);
+    c.restore();
+    // Select Area: zoomed in past its picture, a pasted part is drawn again from its PDF.
+    if (m.pdf) {
+      c.save();
+      if ((m.style.opacity ?? 1) < 1) c.globalAlpha = m.style.opacity ?? 1;
+      paintClipDetail(c, m.pdf, w, [p0, p1, p2, p3], view);
+      c.restore();
+    }
+    return;
   } else {
     c.beginPath();
     c.moveTo(p0.x, p0.y);

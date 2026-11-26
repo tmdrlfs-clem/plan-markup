@@ -1,6 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 
-import { deviceSchema, toolContentSchema, type AddToolInput, type Tool } from "@/core/tools/tool";
+import { deviceSchema, toolContentSchema, type AddToolInput, type Tool, type ToolContent } from "@/core/tools/tool";
 import { MAX_TOOL_SETS, type ToolSet } from "@/core/tools/tool-set";
 
 import type { Database, Json } from "./types.gen";
@@ -8,7 +8,8 @@ import type { Database, Json } from "./types.gen";
 // Stories 7.1 / 7.2 (FR39, FR40, AR19): the caller's tool sets and tools
 // through RLS (owner only, active users only); a tool's image in the private
 // `tool-assets` bucket at `<owner_id>/<tool_set_id>/<tool_id>.<ext>`, served by
-// signed URLs of 10 minutes. Errors carry the SQLSTATE only.
+// signed URLs of 10 minutes. Errors carry the SQLSTATE only. A Select Area
+// part's PDF sits next to its picture, at `<tool_id>.pdf` (clipPathOf).
 // Story 10.11 (FR44): RLS also shows the sets published to the caller's
 // company, read-only; every write here names the caller's own sets.
 
@@ -25,15 +26,27 @@ function failed(what: string, error: { code?: string } | null): Error {
 
 type ToolRow = { id: string; name: string; position: number; markup: Json; device: Json | null; asset_path: string | null };
 
+/** Where a tool's Select Area part's PDF is kept: next to its picture. */
+export function clipPathOf(assetPath: string): string {
+  return assetPath.replace(/\.[a-z]+$/, "") + ".pdf";
+}
+
+/** Whether a tool's content carries a Select Area part (its PDF is an asset). */
+function hasClip(content: ToolContent | null): boolean {
+  return content?.markups.some((m) => m.type === "image" && "clip" in m && m.clip === true) ?? false;
+}
+
 function toolOf(t: ToolRow, urls: ReadonlyMap<string, string>): Tool {
   const content = toolContentSchema.safeParse(t.markup);
   const device = t.device === null ? null : deviceSchema.safeParse(t.device);
+  const data = content.success ? content.data : null;
   return {
     id: t.id,
     name: t.name,
-    content: content.success ? content.data : null,
+    content: data,
     device: device?.success ? device.data : null,
     imageUrl: t.asset_path ? (urls.get(t.asset_path) ?? null) : null,
+    clipUrl: t.asset_path && hasClip(data) ? (urls.get(clipPathOf(t.asset_path)) ?? null) : null,
   };
 }
 
@@ -54,7 +67,14 @@ export async function listToolSets(client: Client, userId: string): Promise<Tool
   if (error) throw failed("tool_sets select", error);
   const rows = data ?? [];
   const paths: string[] = [];
-  for (const s of rows) for (const t of s.tools ?? []) if (t.asset_path) paths.push(t.asset_path);
+  for (const s of rows) {
+    for (const t of s.tools ?? []) {
+      if (!t.asset_path) continue;
+      paths.push(t.asset_path);
+      const content = toolContentSchema.safeParse(t.markup);
+      if (content.success && hasClip(content.data)) paths.push(clipPathOf(t.asset_path));
+    }
+  }
   const urls = new Map<string, string>();
   if (paths.length > 0) {
     const { data: signed, error: signError } = await client.storage.from(TOOL_ASSETS).createSignedUrls(paths, SIGNED_URL_SECONDS);
@@ -144,6 +164,18 @@ export function imageMatches(bytes: Uint8Array, type: "image/png" | "image/jpeg"
   return bytes.length > 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff;
 }
 
+/** Whether `bytes` start like a PDF. */
+export function pdfMatches(bytes: Uint8Array): boolean {
+  return bytes.length > 5 && bytes[0] === 0x25 && bytes[1] === 0x50 && bytes[2] === 0x44 && bytes[3] === 0x46 && bytes[4] === 0x2d;
+}
+
+function withoutClip(m: ToolContent["markups"][number]): ToolContent["markups"][number] {
+  if (m.type !== "image" || !("clip" in m)) return m;
+  const rest = { ...m };
+  delete rest.clip;
+  return rest;
+}
+
 export type AddedTool = { set: ToolSet | null; setId: string; tool: Tool };
 
 /**
@@ -156,6 +188,11 @@ export async function addTool(client: Client, userId: string, input: AddToolInpu
   if (input.image) {
     bytes = new Uint8Array(Buffer.from(input.image.base64, "base64"));
     if (!imageMatches(bytes, input.image.type)) return null;
+  }
+  let clip: Uint8Array | null = null;
+  if (input.clip) {
+    clip = new Uint8Array(Buffer.from(input.clip.base64, "base64"));
+    if (!input.image || !pdfMatches(clip)) return null;
   }
   let created: ToolSet | null = null;
   let setId: string;
@@ -178,6 +215,8 @@ export async function addTool(client: Client, userId: string, input: AddToolInpu
   if (lastError) throw failed("tools select", lastError);
   if ((count ?? 0) >= MAX_TOOLS_PER_SET) return "full";
 
+  // A part whose PDF is not sent (a tool file's, say) is kept as its picture: no PDF is looked for.
+  const content: ToolContent = clip ? input.content : { ...input.content, markups: input.content.markups.map(withoutClip) };
   const id = newId();
   let assetPath: string | null = null;
   let imageUrl: string | null = null;
@@ -188,18 +227,30 @@ export async function addTool(client: Client, userId: string, input: AddToolInpu
     const { data: signed } = await client.storage.from(TOOL_ASSETS).createSignedUrl(assetPath, SIGNED_URL_SECONDS);
     imageUrl = signed?.signedUrl ?? null;
   }
+  let clipPath: string | null = null;
+  let clipUrl: string | null = null;
+  if (assetPath && clip) {
+    clipPath = clipPathOf(assetPath);
+    const { error: clipError } = await client.storage.from(TOOL_ASSETS).upload(clipPath, clip, { contentType: "application/pdf", upsert: false });
+    if (clipError) {
+      await client.storage.from(TOOL_ASSETS).remove([assetPath]);
+      throw failed("tool-assets upload", null);
+    }
+    const { data: signed } = await client.storage.from(TOOL_ASSETS).createSignedUrl(clipPath, SIGNED_URL_SECONDS);
+    clipUrl = signed?.signedUrl ?? null;
+  }
   const { error } = await client.from("tools").insert({
     id,
     tool_set_id: setId,
     name: input.name,
-    markup: input.content as unknown as NonNullable<Json>,
+    markup: content as unknown as NonNullable<Json>,
     device: input.device as unknown as Json,
     asset_path: assetPath,
     position: (last?.[0]?.position ?? 0) + 1,
   });
   if (error) {
-    if (assetPath) await client.storage.from(TOOL_ASSETS).remove([assetPath]);
+    if (assetPath) await client.storage.from(TOOL_ASSETS).remove(clipPath ? [assetPath, clipPath] : [assetPath]);
     throw failed("tools insert", error);
   }
-  return { set: created, setId, tool: { id, name: input.name, content: input.content, device: input.device, imageUrl } };
+  return { set: created, setId, tool: { id, name: input.name, content, device: input.device, imageUrl, ...(clipUrl ? { clipUrl } : {}) } };
 }

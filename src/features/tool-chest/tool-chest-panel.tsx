@@ -156,15 +156,17 @@ async function publish(set: ToolSet, published: boolean): Promise<void> {
   });
 }
 
-function stampOf(tool: Tool, imageSrc: string | null): StampTool | null {
-  return tool.content ? { id: tool.id, name: tool.name, content: tool.content, device: tool.device, imageSrc } : null;
+function stampOf(tool: Tool, imageSrc: string | null, clipSrc: string | null): StampTool | null {
+  return tool.content ? { id: tool.id, name: tool.name, content: tool.content, device: tool.device, imageSrc, clipSrc } : null;
 }
 
 /** Story 7.3: arms `tool` (its image read first) and gives the drawing the focus. */
 async function arm(tool: Tool): Promise<void> {
   const imageSrc = tool.imageUrl ? await toolImageDataUrl(tool.imageUrl) : null;
   if (tool.imageUrl && !imageSrc) return failed(`“${tool.name}” could not load its image. Try again.`);
-  const stamp = stampOf(tool, imageSrc);
+  // A Select Area part's PDF: without it the part is placed as its picture.
+  const clipSrc = tool.clipUrl ? await toolImageDataUrl(tool.clipUrl) : null;
+  const stamp = stampOf(tool, imageSrc, clipSrc);
   if (!stamp) return;
   setArmedStamp(stamp);
   setTool("stamp");
@@ -186,6 +188,10 @@ function ToolTile({ tool }: { tool: Tool }) {
   const stamping = useStore(viewerStore, (s) => s.tool === "stamp");
   const mine = useStore(stampStore, (s) => s.armed?.id === tool.id && !s.heads);
   const armed = stamping && mine;
+  // A Select Area part's PDF, loaded ahead so a drag places it vector too.
+  useEffect(() => {
+    if (tool.clipUrl) void toolImageDataUrl(tool.clipUrl);
+  }, [tool.clipUrl]);
   const name = tool.device ? `${tool.name} (${tool.device.group}: ${tool.device.label})` : tool.name;
   return (
     <li className="min-w-0">
@@ -202,7 +208,7 @@ function ToolTile({ tool }: { tool: Tool }) {
         }}
         onPointerDown={() => void blankDragImage()}
         onDragStart={(e) => {
-          const stamp = reason === null ? stampOf(tool, tool.imageUrl ? cachedToolImage(tool.imageUrl) : null) : null;
+          const stamp = reason === null ? stampOf(tool, tool.imageUrl ? cachedToolImage(tool.imageUrl) : null, tool.clipUrl ? cachedToolImage(tool.clipUrl) : null) : null;
           if (!stamp) return e.preventDefault();
           e.dataTransfer.setData(TOOL_DRAG_TYPE, tool.id);
           e.dataTransfer.effectAllowed = "copy";
