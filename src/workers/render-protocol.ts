@@ -176,7 +176,8 @@ export const tilePayloadSchema = z.object({
   tileSize: z.number().int().min(16).max(4096),
 });
 export const sheetLabelPayloadSchema = z.object({ page: pageNumber });
-export const textPayloadSchema = z.object({ page: pageNumber });
+/** `faces`: Edit text wants each item's font (font-match.ts). */
+export const textPayloadSchema = z.object({ page: pageNumber, faces: z.boolean().optional() });
 export const snapPayloadSchema = z.object({ page: pageNumber });
 export const scalePayloadSchema = z.object({ page: pageNumber });
 const coord = z.number().finite().min(-1e7).max(1e7);

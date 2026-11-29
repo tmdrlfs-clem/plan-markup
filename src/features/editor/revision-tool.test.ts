@@ -74,8 +74,8 @@ describe("Revision stamp tool (Story 7.7)", () => {
     measurePainter.place({ x: 300, y: 200 }, AT);
     const { ctx, texts } = recorder();
     paintMarkupsPreview(ctx, added(), view, null);
-    expect(texts[0]).toBe("Rev A @ bold 10px sans-serif");
-    expect(texts[1]).toMatch(/^\d{4}-\d{2}-\d{2} @ 10px sans-serif$/);
+    expect(texts[0]).toBe("Rev A @ bold 10px Arial, Helvetica, \"Liberation Sans\", Arimo, sans-serif");
+    expect(texts[1]).toMatch(/^\d{4}-\d{2}-\d{2} @ 10px Arial, Helvetica, "Liberation Sans", Arimo, sans-serif$/);
     expect(texts.slice(2).map((t) => t.split(" @ ")[0])).toEqual(["As-built", "Kim Lee"]);
   });
 });

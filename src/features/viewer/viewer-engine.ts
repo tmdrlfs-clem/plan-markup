@@ -310,6 +310,8 @@ export class ViewerEngine {
   private page: PageInfo | null = null;
   /** Story 5.9: the pages' text in user space, by page index, as Underline and Strikethrough read it. */
   private readonly userTexts = new Map<number, PageText | "pending">();
+  /** Edit text: the pages' text with each item's font (asked for apart: search never needs them); `partial` while fonts are missing. */
+  private readonly faceTexts = new Map<number, (PageText & { partial: boolean }) | "pending">();
   /** Story 5.9: where an Underline or Strikethrough drag is (viewport CSS px), while it lasts. */
   private lastTextMark: Point | null = null;
   private pages: PageInfo[] = [];
@@ -1037,6 +1039,7 @@ export class ViewerEngine {
     this.page = null;
     this.pages = [];
     this.userTexts.clear();
+    this.faceTexts.clear();
     this.lastTextMark = null;
     this.pageIndex = 0;
     this.contents = [];
@@ -2086,21 +2089,29 @@ export class ViewerEngine {
     // Story 5.9: Underline and Strikethrough select the page's text (read once a page, in user space).
     if (isTextMarkTool(viewerStore.getState().tool)) {
       this.lastTextMark = phase === "start" || phase === "move" ? at : null;
-      painter.textMark?.(phase, point, { ...where, text: this.userText(this.pageIndex) });
+      painter.textMark?.(phase, point, { ...where, text: this.userText(this.pageIndex, phase === "start") });
       return;
     }
     painter.ink?.(phase, point, where, straight);
   }
 
-  /** Story 5.9: the page's text in user space; null until the worker has read it (it is asked for then). */
-  private userText(index: number): PageText | null {
-    const known = this.userTexts.get(index);
-    if (known !== undefined) return known === "pending" ? null : known;
+  /**
+   * Story 5.9: the page's text in user space; null until the worker has read it (it is asked for then).
+   * Edit text asks for each item's font too; `refresh`: a page whose fonts were not all known is asked
+   * for again (the text in hand serves meanwhile).
+   */
+  private userText(index: number, refresh = false): PageText | null {
+    const faces = viewerStore.getState().tool === "edittext";
+    const texts: Map<number, PageText | "pending"> = faces ? this.faceTexts : this.userTexts;
+    const known = texts.get(index);
+    const again = faces && refresh && known !== undefined && known !== "pending" && (known as { partial?: boolean }).partial === true;
+    if (known !== undefined && !again) return known === "pending" ? null : known;
     const page = this.pages[index];
     if (!page) return null;
-    this.userTexts.set(index, "pending");
+    if (!again) texts.set(index, "pending");
+    else this.faceTexts.set(index, { ...(known as PageText), partial: false });
     const generation = this.documentGeneration;
-    const call = this.client.request("render.text", { page: index + 1 });
+    const call = this.client.request("render.text", faces ? { page: index + 1, faces: true } : { page: index + 1 });
     void (call.promise as Promise<TextResult>).then(
       (result) => {
         if (generation !== this.documentGeneration) return;
@@ -2110,15 +2121,16 @@ export class ViewerEngine {
           const c = [toUser(q[0], q[1]), toUser(q[2], q[3]), toUser(q[4], q[5]), toUser(q[6], q[7])];
           return { ...item, quad: [c[0].x, c[0].y, c[1].x, c[1].y, c[2].x, c[2].y, c[3].x, c[3].y] as Quad };
         });
-        this.userTexts.set(index, { items, index: result.index });
+        if (faces) this.faceTexts.set(index, { items, index: result.index, partial: items.some((item) => !item.face) });
+        else this.userTexts.set(index, { items, index: result.index });
         // A drag waiting for it goes on with it.
-        if (this.lastTextMark && index === this.pageIndex) this.inkTool("move", this.lastTextMark, false);
+        if (!again && this.lastTextMark && index === this.pageIndex) this.inkTool("move", this.lastTextMark, false);
       },
       () => {
-        if (generation === this.documentGeneration) this.userTexts.delete(index);
+        if (generation === this.documentGeneration && !again) texts.delete(index);
       },
     );
-    return null;
+    return again ? (known as PageText) : null;
   }
 
   /** A viewport point in PDF user space, on the page or off it. */

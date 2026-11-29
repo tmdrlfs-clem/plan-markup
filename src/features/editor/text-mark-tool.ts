@@ -10,6 +10,7 @@
 import { pageIdOf } from "@/core/calibration/calibration";
 import { uuidv7 } from "@/core/ids/uuid";
 import { coverQuads, drawnBox, fontPoints, selectedLines, typewriterBox } from "@/core/markup/edit-text";
+import { matchFace, type PdfTextFace } from "@/core/pdf/font-match";
 import { orientBox } from "@/core/markup/text";
 import { charNear, decorationLines, quadsOf, selectionQuads, selectionText, wordSelection, type PageText } from "@/core/markup/text-select";
 import { DEFAULT_COVER_STYLE, DEFAULT_MARKUP_STYLE, type Markup, type MarkupStyle, type TextMarkMarkup, type TextMarkup } from "@/core/schema/markup";
@@ -50,14 +51,18 @@ const LABEL_CHARS = 40;
 const LABEL: Record<TextMarkMarkup["type"], string> = { underline: "Underline", strikethrough: "Strikethrough", texthighlight: "Text highlight", squiggly: "Squiggly" };
 
 /** The words from the text at `from` to the text nearest `to`; null when `from` is on no text. `lines`: the text with the PDF's line breaks. */
-function selectWords(text: PageText, from: Point, to: Point, tol: number): { quads: Point[]; text: string; lines: string } | null {
+function selectWords(text: PageText, from: Point, to: Point, tol: number): { quads: Point[]; text: string; lines: string; face?: PdfTextFace } | null {
   const a = charNear(text, from, tol);
   if (a === null) return null;
   const b = charNear(text, to, Infinity) ?? a;
   const selection = wordSelection(text.index, a, b);
   if (selection.end <= selection.start) return null;
   const quads = selectionQuads(text, selection);
-  return quads.length > 0 ? { quads, text: selectionText(text.index, selection), lines: selectedLines(text.items, text.index, selection) } : null;
+  if (quads.length === 0) return null;
+  // Edit text: the font of the selection's first word.
+  const first = Array.from(text.index.charItem.subarray(selection.start, selection.end)).find((i) => i >= 0);
+  const face = first === undefined ? undefined : text.items[first]?.face;
+  return { quads, text: selectionText(text.index, selection), lines: selectedLines(text.items, text.index, selection), ...(face ? { face } : {}) };
 }
 
 /** Edit text over a drag that started on no PDF text (text drawn as lines, or a picture): the box dragged, glyph-box order. */
@@ -94,7 +99,7 @@ export function textMarkDrag(
   }
   setDrawing(null);
   if (tool === "edittext") {
-    if (selected) startTextEdit(at.documentId, pageId, selected.quads, selected.lines, at.view, false);
+    if (selected) startTextEdit(at.documentId, pageId, selected.quads, selected.lines, at.view, false, selected.face);
     else if (drawn) startTextEdit(at.documentId, pageId, drawn, "", at.view, true);
     return;
   }
@@ -125,8 +130,9 @@ export function textMarkDrag(
  * Edit text: the covers over `quads` and a typewriter over them holding `text`,
  * typed in place (text-tool's field); ending the typing adds them as one group
  * (text-tool endTextEdit). `drawn`: a hand-drawn box, the text smaller than it.
+ * `face`: the PDF's font of the text, matched to the nearest face the app writes.
  */
-function startTextEdit(documentId: string, pageId: string, quads: readonly Point[], text: string, view: LayerView, drawn: boolean): void {
+function startTextEdit(documentId: string, pageId: string, quads: readonly Point[], text: string, view: LayerView, drawn: boolean, face?: PdfTextFace): void {
   const box = typewriterBox(quads);
   if (!box) return;
   const groupId = uuidv7();
@@ -137,7 +143,8 @@ function startTextEdit(documentId: string, pageId: string, quads: readonly Point
     id: uuidv7(),
     pageId,
     createdAt,
-    style: { ...DEFAULT_MARKUP_STYLE, color: EDIT_TEXT_COLOR, fontSize: fontPoints(font, view.userUnit) },
+    // The PDF text's face where its font is known (font-match.ts), else the app's sans.
+    style: { ...DEFAULT_MARKUP_STYLE, color: EDIT_TEXT_COLOR, fontSize: fontPoints(font, view.userUnit), ...matchFace(face) },
     type: "typewriter",
     points: box.points,
     text: "",

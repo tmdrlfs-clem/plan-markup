@@ -47,7 +47,8 @@ export function fontFamilyOf(style: Pick<MarkupStyle, "font">, fallback: string)
   // Text format bar: the standard serif and monospace faces (Times and Courier in a PDF).
   if (style.font === "serif") return `"Times New Roman", Times, serif`;
   if (style.font === "mono") return `"Courier New", Courier, monospace`;
-  if (style.font !== "carlito") return fallback;
+  // Sans: Helvetica in a PDF; Arial and its metric twins on screen (Edit text matches the PDF's Arial).
+  if (style.font !== "carlito") return `Arial, Helvetica, "Liberation Sans", Arimo, ${fallback}`;
   void loadCarlito();
   return `${CARLITO_FAMILY}, ${fallback}`;
 }

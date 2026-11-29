@@ -14,6 +14,7 @@
 // "sprinkler". `folded` is `text` in lower case, with the same length: a
 // character whose lower case would change the length is kept as is.
 
+import type { PdfTextFace } from "@/core/pdf/font-match";
 import type { TextRun } from "@/core/pdf/sheet-label";
 
 /**
@@ -28,6 +29,8 @@ export type TextItem = TextRun & {
   quad: Quad;
   /** The PDF ends a line after this item. */
   eol: boolean;
+  /** Edit text: what the PDF says about the item's font (only when asked for). */
+  face?: PdfTextFace;
 };
 
 /** A page's normalised text; `charItem` / `charOffset` give each UTF-16 unit's source (-1: an inserted space). */

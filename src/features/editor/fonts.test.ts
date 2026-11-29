@@ -43,7 +43,8 @@ describe("Story 7.5: imported dash and Carlito text", () => {
 
   it("text asking for Carlito draws in it, with the app's face behind it", async () => {
     expect(fontFamilyOf({ font: "carlito" }, "Inter")).toBe(`${CARLITO_FAMILY}, Inter`);
-    expect(fontFamilyOf({}, "Inter")).toBe("Inter");
+    // Sans: Arial on screen (Helvetica in the PDF), the app's face behind it.
+    expect(fontFamilyOf({}, "Inter")).toBe(`Arial, Helvetica, "Liberation Sans", Arimo, Inter`);
     const m = { ...base, type: "typewriter", text: "UD", points: box, style: { ...DEFAULT_MARKUP_STYLE, fontSize: 12, font: "carlito" } } as Markup;
     const { ctx, calls } = recorder();
     paintMarkupsPreview(ctx, [m], previewView([m], 48, 1), null);

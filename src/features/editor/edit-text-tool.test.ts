@@ -158,3 +158,16 @@ describe("Edit text tool", () => {
     expect(added().map((m) => m.type)).toEqual(["whiteout", "typewriter"]);
   });
 });
+
+describe("Edit text keeps the PDF's face", () => {
+  it("the typewriter takes the matched face of the first selected word", () => {
+    const faced = [
+      { ...item("ROOM 101", 0, 100), face: { name: "ABCDEF+TimesNewRomanPS-BoldMT" } },
+      item("CH", 0, 80),
+    ];
+    const at = { ...AT, text: { items: faced, index: buildPageText(faced) } };
+    measurePainter.textMark!("start", { x: 3, y: 102 }, at);
+    measurePainter.textMark!("end", { x: 33, y: 102 }, at);
+    expect(textEditing()?.draft.style).toMatchObject({ font: "serif", bold: true, color: "#000000" });
+  });
+});
