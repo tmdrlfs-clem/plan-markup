@@ -25,6 +25,23 @@ describe("EmptyWorkspace recent list (Story 6.6)", () => {
     expect(onOpenRecent).toHaveBeenCalledWith("b");
   });
 
+  it("marks drawings that open straight from this computer", () => {
+    render(
+      <EmptyWorkspace
+        onOpen={vi.fn()}
+        onOpenFiles={vi.fn()}
+        recent={[
+          { id: "a", name: "A.pdf", onComputer: true },
+          { id: "b", name: "B.pdf" },
+        ]}
+      />,
+    );
+    const items = screen.getAllByTestId("recent-drawing");
+    expect(items[0].querySelector("[data-testid=recent-on-computer]")).toBeTruthy();
+    expect(items[0].textContent).toContain("(on this computer)");
+    expect(items[1].querySelector("[data-testid=recent-on-computer]")).toBeNull();
+  });
+
   it("says so when there are none", () => {
     render(<EmptyWorkspace onOpen={vi.fn()} onOpenFiles={vi.fn()} recent={[]} />);
     expect(screen.getByText("No recent drawings")).toBeTruthy();

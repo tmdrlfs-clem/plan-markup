@@ -24,6 +24,8 @@ import { applyOp, editorStore, layersOf, markTabSaved, markupsOf } from "@/featu
 import { flushMarkupSets, whenRestored } from "@/features/markup-set/sync";
 import { tabsStore, viewerStore, viewerTabs } from "@/features/viewer";
 
+import { recentFiles } from "@/lib/idb/recent-files";
+
 import { handleOf, rememberHandle } from "./file-handles";
 import { decodeImage, downloadPdf, prepare, readSaveInWorker, saveInWorker } from "./run-export";
 
@@ -169,6 +171,8 @@ export async function saveDrawing({ as = false }: { as?: boolean } = {}): Promis
     viewerTabs.renameFile(tabId, handle.name);
     const shown = viewerStore.getState().file;
     if (shown) rememberHandle(shown, handle);
+    // Recent drawings open it from here next time.
+    if (documentId) void recentFiles().remember(documentId, handle);
     markTabSaved(tabId);
     toast({ title: `Saved ${handle.name}`, description: `${out.annotations} ${out.annotations === 1 ? "markup" : "markups"} in the PDF, editable.`, variant: "success" });
   } finally {

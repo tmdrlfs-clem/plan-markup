@@ -10,6 +10,10 @@
 // PDF. The same bytes open as usual (and restore); other bytes, or no file,
 // show the markups on blank pages of the set's page geometry, named and
 // counted like the file. The PDF itself later replaces the blank pages.
+//
+// Recent drawings reopen (2026-11-30): a recent drawing last opened from this
+// computer opens straight from that file (export/recent-handles.ts); else the
+// dialog asks for the PDF, its picker starting in the folder the file was in.
 
 import { useEffect, useRef } from "react";
 import { useStore } from "zustand";
@@ -21,7 +25,10 @@ import { toast } from "@/components/ui/toast-store";
 import { blankPagesPdf } from "@/core/markup-set/blank-pages";
 import { dismissHint, showHint } from "@/components/ui/hint-store";
 import type { MarkupSetSummary } from "@/lib/db/markups";
+import { hasOpenPicker, noteOpenedFile, pickOnePdf, reopenRecentFile } from "@/features/export/recent-handles";
 import { dismissNotice, openDocument, openDocumentAs, viewerStore } from "@/features/viewer";
+import { openFiles } from "@/features/workspace/open-files";
+import { recentFiles } from "@/lib/idb/recent-files";
 
 import { listMyMarkupSets, loadMarkupSetPages } from "./actions";
 
@@ -41,10 +48,14 @@ type MarkupSetsUi = {
   list: ListState;
   /** Story 6.6: the set being opened (asking for its PDF). */
   opening: MarkupSetSummary | null;
+  /** Where `opening`'s PDF was last opened from on this computer, when it could not be read there. */
+  openingFrom: FileSystemFileHandle | null;
   /** Story 6.6: documents (set sha256) shown on blank pages, with what the notice names. */
   blank: Readonly<Record<string, { set: MarkupSetSummary }>>;
   /** Story 6.6: the newest sets for the empty workspace (null until loaded). */
   recent: MarkupSetSummary[] | null;
+  /** Recent sets (sha256) this browser knows the PDF's place of. */
+  onComputer: ReadonlySet<string>;
 };
 
 export const markupSetsUi = createStore<MarkupSetsUi>(() => ({
@@ -52,8 +63,10 @@ export const markupSetsUi = createStore<MarkupSetsUi>(() => ({
   listOpen: false,
   list: { status: "loading" },
   opening: null,
+  openingFrom: null,
   blank: {},
   recent: null,
+  onComputer: new Set(),
 }));
 
 /** How many sets the empty workspace lists. */
@@ -101,15 +114,20 @@ export function useOtherVersionHint(): void {
 export function loadRecentSets(): void {
   void listMyMarkupSets().then(
     (result) => {
-      if (result.ok) markupSetsUi.setState({ recent: result.data.slice(0, RECENT_SETS) });
+      if (!result.ok) return;
+      const recent = result.data.slice(0, RECENT_SETS);
+      markupSetsUi.setState({ recent });
+      void recentFiles()
+        .known(recent.map((set) => set.sha256))
+        .then((onComputer) => markupSetsUi.setState({ onComputer }));
     },
     () => undefined,
   );
 }
 
 /** Asks how to open `set`: its PDF, or blank pages. */
-export function promptOpenSet(set: MarkupSetSummary): void {
-  markupSetsUi.setState({ listOpen: false, opening: set });
+export function promptOpenSet(set: MarkupSetSummary, from: FileSystemFileHandle | null = null): void {
+  markupSetsUi.setState({ listOpen: false, opening: set, openingFrom: from });
 }
 
 async function sha256Of(file: File): Promise<string> {
@@ -145,6 +163,7 @@ export async function openSetWithFile(set: MarkupSetSummary, file: File): Promis
   }
   if (sha === set.sha256) {
     openDocument(file);
+    void noteOpenedFile(file, sha);
     return;
   }
   toast({ title: `${file.name} is not the file these markups were made on. They open on blank pages.`, variant: "info" });
@@ -251,7 +270,8 @@ export function OpenMarkupSetDialog() {
   const input = useRef<HTMLInputElement>(null);
   // The set Choose PDF… asked for (the dialog may close while the picker is open).
   const choosing = useRef<MarkupSetSummary | null>(null);
-  const close = () => markupSetsUi.setState({ opening: null });
+  const from = useStore(markupSetsUi, (s) => s.openingFrom);
+  const close = () => markupSetsUi.setState({ opening: null, openingFrom: null });
   return (
     <>
       <Dialog
@@ -262,7 +282,7 @@ export function OpenMarkupSetDialog() {
         title={set ? `Open ${set.filename}` : "Open markup set"}
         description={
           set
-            ? `Choose ${set.filename} on this computer to see the drawing under its markups, or open the markups on blank pages (${set.pageCount} ${set.pageCount === 1 ? "page" : "pages"}).`
+            ? `${from ? `${from.name} is no longer where it was opened from, or the browser did not allow opening it. ` : ""}Choose ${set.filename} on this computer to see the drawing under its markups, or open the markups on blank pages (${set.pageCount} ${set.pageCount === 1 ? "page" : "pages"}).`
             : undefined
         }
         footer={
@@ -280,6 +300,16 @@ export function OpenMarkupSetDialog() {
             primary={
               <DialogPrimary
                 onClick={() => {
+                  if (!set) return;
+                  if (hasOpenPicker()) {
+                    // The browser's picker starts in the folder the file was last opened from.
+                    void pickOnePdf(from).then((file) => {
+                      if (!file) return;
+                      close();
+                      void openSetWithFile(set, file);
+                    });
+                    return;
+                  }
                   choosing.current = set;
                   input.current?.click();
                 }}
@@ -314,8 +344,9 @@ export function OpenMarkupSetDialog() {
  * Story 6.6: the empty workspace's recent list, the user's newest sets
  * (loaded when the workspace is empty).
  */
-export function useRecentSets(empty: boolean): { id: string; name: string; detail: string }[] {
+export function useRecentSets(empty: boolean): { id: string; name: string; detail: string; onComputer: boolean }[] {
   const recent = useStore(markupSetsUi, (s) => s.recent);
+  const onComputer = useStore(markupSetsUi, (s) => s.onComputer);
   useEffect(() => {
     if (empty) loadRecentSets();
   }, [empty]);
@@ -323,11 +354,22 @@ export function useRecentSets(empty: boolean): { id: string; name: string; detai
     id: set.drawingId,
     name: set.filename,
     detail: `${set.pageCount} ${set.pageCount === 1 ? "page" : "pages"} · ${when(set.lastModified)}`,
+    onComputer: onComputer.has(set.sha256),
   }));
 }
 
-/** Opens recent set `drawingId` (asks for its PDF). */
-export function openRecentSet(drawingId: string): void {
+/**
+ * Opens recent set `drawingId`: straight from the file it was last opened from
+ * on this computer, else asks for its PDF. Call it from a click (the browser may ask).
+ */
+export async function openRecentSet(drawingId: string): Promise<void> {
   const set = markupSetsUi.getState().recent?.find((s) => s.drawingId === drawingId);
-  if (set) promptOpenSet(set);
+  if (!set) return;
+  const found = await reopenRecentFile(set.sha256);
+  if (found.file) {
+    // Through Open's path: a PDF saved here before opens with its markups editable.
+    openFiles([found.file]);
+    return;
+  }
+  promptOpenSet(set, found.handle);
 }
