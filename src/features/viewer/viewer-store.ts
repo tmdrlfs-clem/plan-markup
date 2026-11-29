@@ -63,6 +63,7 @@ export type ViewerTool =
   | "squiggly"
   | "replacetext"
   | "selecttext"
+  | "edittext"
   | "inserttext"
   | "link"
   | "attachment"
@@ -113,9 +114,9 @@ export function isCoverTool(tool: ViewerTool): tool is CoverTool {
 }
 
 /** Story 5.9: the tools that mark PDF text (a drag selects words). */
-export type TextMarkTool = "underline" | "strikethrough" | "texthighlight" | "squiggly" | "replacetext" | "selecttext";
+export type TextMarkTool = "underline" | "strikethrough" | "texthighlight" | "squiggly" | "replacetext" | "selecttext" | "edittext";
 export function isTextMarkTool(tool: ViewerTool): tool is TextMarkTool {
-  return tool === "underline" || tool === "strikethrough" || tool === "texthighlight" || tool === "squiggly" || tool === "replacetext" || tool === "selecttext";
+  return tool === "underline" || tool === "strikethrough" || tool === "texthighlight" || tool === "squiggly" || tool === "replacetext" || tool === "selecttext" || tool === "edittext";
 }
 
 /**

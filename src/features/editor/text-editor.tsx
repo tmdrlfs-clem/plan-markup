@@ -21,18 +21,21 @@ export function TextEditor() {
   const [value, setValue] = useState("");
   const draftId = edit?.draft.id ?? null;
 
-  // A new draft: an empty field with the focus.
+  // A new draft: an empty field with the focus (Edit text: the text being changed, selected).
   const [shownId, setShownId] = useState<string | null>(null);
   if (draftId !== shownId) {
     setShownId(draftId);
-    setValue("");
+    setValue(edit?.initial ?? "");
   }
   const visible = edit !== null && frame !== null;
   useEffect(() => {
     if (!visible) return;
     // After the event that placed it: a click's mousedown focuses the canvas once its pointerdown
     // is handled, and taking the focus before that would end the typing at once (empty).
-    const timer = setTimeout(() => ref.current?.focus({ preventScroll: true }), 0);
+    const timer = setTimeout(() => {
+      ref.current?.focus({ preventScroll: true });
+      if (ref.current?.value) ref.current.select();
+    }, 0);
     return () => clearTimeout(timer);
   }, [visible, draftId]);
 
