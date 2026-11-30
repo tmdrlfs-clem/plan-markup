@@ -8,7 +8,8 @@
 // page's markups. The measure painter delegates its Select calls here and
 // paints the move preview (tools.moveDrag) and the marquee / lasso.
 //
-// Story 5.2: the selection's handles resize it (Shift proportional, Alt from
+// Story 5.2: the selection's handles resize it (Shift proportional; Select Area
+// clips are proportional, Shift stretches them; Alt from
 // the centre), rotate it (15° steps, Shift 1°) or move one vertex; Ctrl + drag
 // on a markup copies the selection (Ctrl + Shift: along 0° / 45° / 90°);
 // Ctrl+C copies, Ctrl+V pastes at the pointer, Ctrl+Shift+V in place. Each is
@@ -192,6 +193,11 @@ export function selectCursorAt(point: Point, at: SelectContext, captionAt: Capti
   return isLocked(hit) ? LOCKED_CURSOR : "move";
 }
 
+/** Founder 2026-11-30: a selection of pasted parts of the sheet (Select Area clips) resizes evenly. */
+export function keepsAspect(markups: readonly Markup[]): boolean {
+  return markups.length > 0 && markups.every((m) => m.type === "image" && m.pdf !== undefined);
+}
+
 /** Story 5.2: the markups of an edit as they would be with the pointer at `point`. */
 function edited(e: Edit, g: Gesture, point: Point): Markup[] {
   const d = { x: point.x - g.start.x, y: point.y - g.start.y };
@@ -199,7 +205,9 @@ function edited(e: Edit, g: Gesture, point: Point): Markup[] {
     case "resize": {
       // The handle follows the pointer from where it was pressed (it sits outside the box).
       const from = { x: e.box.x + e.at.u * e.box.width + d.x, y: e.box.y + e.at.v * e.box.height + d.y };
-      const { anchor, sx, sy } = resizeOf(e.box, e.at, from, g.at.shift, g.at.alt);
+      // Select Area clips keep their aspect (Shift stretches them); the rest stretch (Shift keeps it).
+      const proportional = keepsAspect(e.before) ? !g.at.shift : g.at.shift;
+      const { anchor, sx, sy } = resizeOf(e.box, e.at, from, proportional, g.at.alt);
       return e.before.map((m) => transformMarkup(m, scaleAbout(anchor, sx, sy)));
     }
     case "rotate": {
