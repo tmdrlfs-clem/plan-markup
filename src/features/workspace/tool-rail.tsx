@@ -40,6 +40,7 @@ import {
   StickyNote,
   Strikethrough,
   Type,
+  TextCursorInput,
   TextSelect,
   type LucideIcon,
   TypeOutline,
@@ -76,7 +77,7 @@ interface Tool {
  * Tools that work today: Select and Pan (Story 3.2), and Length (snapping from
  * Story 4.1, measuring from Story 4.5). The others arrive with the editor.
  */
-const LIVE_TOOLS: ReadonlySet<string> = new Set<ViewerTool>(["select", "pan", "zoom", "snapshot", "capture", "selectarea", "length", "polylength", "area", "count", "angle", "radius", "diameter", "line", "arrow", "polyline", "polygon", "arc", "rectangle", "ellipse", "cloud", "text", "callout", "typewriter", "note", "cloudplus", "pen", "highlight", "image", "dimension", "underline", "strikethrough", "texthighlight", "squiggly", "replacetext", "selecttext", "inserttext", "textcloud", "link", "attachment", "whiteout", "whiteoutpolygon", "eraser", "revision", "legend"]);
+const LIVE_TOOLS: ReadonlySet<string> = new Set<ViewerTool>(["select", "pan", "zoom", "snapshot", "capture", "selectarea", "length", "polylength", "area", "count", "angle", "radius", "diameter", "line", "arrow", "polyline", "polygon", "arc", "rectangle", "ellipse", "cloud", "text", "callout", "typewriter", "note", "cloudplus", "pen", "highlight", "image", "dimension", "underline", "strikethrough", "texthighlight", "squiggly", "replacetext", "selecttext", "edittext", "inserttext", "textcloud", "link", "attachment", "whiteout", "whiteoutpolygon", "eraser", "revision", "legend"]);
 
 export const SNAP_PREVIEW_HINT_ID = "snap-preview";
 /** Review S3: a page past the segment cap. */
@@ -130,6 +131,7 @@ export const STRIKETHROUGH_HINT = `Strikethrough: ${MARKS}`;
 export const TEXT_HIGHLIGHT_HINT = `Text highlight: ${MARKS}`;
 export const SQUIGGLY_HINT = `Squiggly underline: ${MARKS}`;
 export const REPLACE_TEXT_HINT = "Replace text: drag across the words to replace (from a word); the release strikes them through and asks for their replacement. Esc returns to Select.";
+export const EDIT_TEXT_HINT = "Edit text: drag across the words to change (from a word), or drag a box over text that is lines or a picture; type the new text in place. The old text is covered with white. Esc ends the typing.";
 export const SELECT_TEXT_HINT = "Select text: drag across the words (from a word); the release copies them to the clipboard. Esc returns to Select.";
 export const TEXT_CLOUD_HINT = `Text box (cloud border): drag from one corner to the opposite one, or click both. ${TYPING}`;
 export const INSERT_TEXT_HINT = "Insert text: click where the text goes; a caret marks it and you type the text to insert. Esc returns to Select.";
@@ -191,6 +193,7 @@ const TOOL_HINTS: Partial<Record<ViewerTool, string>> = {
   inserttext: INSERT_TEXT_HINT,
   textcloud: TEXT_CLOUD_HINT,
   selecttext: SELECT_TEXT_HINT,
+  edittext: EDIT_TEXT_HINT,
   whiteout: WHITEOUT_HINT,
   whiteoutpolygon: WHITEOUT_POLYGON_HINT,
   eraser: ERASER_HINT,
@@ -291,6 +294,7 @@ export const TEXT_MARK_TOOLS: readonly (Tool & { id: TextMarkTool })[] = [
   { id: "squiggly", label: "Squiggly underline", icon: SquigglyIcon },
   { id: "replacetext", label: "Replace text", icon: ReplaceTextIcon },
   { id: "selecttext", label: "Select text", icon: TextSelect },
+  { id: "edittext", label: "Edit text", icon: TextCursorInput },
 ];
 export const MORE_TEXT_MARK_TOOLS = "More text markup tools";
 /** Story 5.11: the cover tools share a slot (D4: Shift+W White-out; the others have no key). */

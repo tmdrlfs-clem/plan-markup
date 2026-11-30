@@ -125,6 +125,7 @@ import {
   ADD_NOTE,
   ADD_TEXT,
   ADD_TYPEWRITER,
+  EDIT_TEXT,
   NOTE_FIELD_PX,
   beginTextEdit,
   draftOf,
@@ -228,6 +229,7 @@ const ADD_LABEL: Record<DrawTool, string> = {
   squiggly: ADD_SQUIGGLY,
   replacetext: ADD_REPLACE_TEXT,
   selecttext: "Select text",
+  edittext: EDIT_TEXT,
   inserttext: ADD_INSERT_TEXT,
   whiteout: ADD_WHITEOUT,
   whiteoutpolygon: ADD_WHITEOUT,
@@ -274,6 +276,7 @@ const MIN_POINTS: Record<DrawTool, number> = {
   squiggly: 1,
   replacetext: 1,
   selecttext: 1,
+  edittext: 1,
   inserttext: 1,
   whiteout: 2,
   whiteoutpolygon: 3,
@@ -1269,6 +1272,8 @@ export const measurePainter: MarkupPainter = {
       if (edit.draft.pageId !== pageIdOf(view.documentId, view.pageIndex)) {
         setTextFrame(null);
       } else {
+        // Edit text: the text being replaced is covered while the new text is typed.
+        for (const cover of edit.cover ?? []) paintCover(c, devicePoints(cover.points, view));
         paintTextMarkup(c, edit.draft, view, false);
         setTextFrame(textFrameOf(edit.draft, view));
       }
@@ -1323,7 +1328,7 @@ export const measurePainter: MarkupPainter = {
     if (d?.tool === "fill") return paintFillActive(c, view, pointer);
     // Story 5.9: the words selected so far.
     if (d && isTextMarkTool(d.tool) && d.pageId === pageIdOf(view.documentId, view.pageIndex)) {
-      if (d.quads) paintTextMarkActive(c, textMarkKind(d.tool), devicePoints(d.quads, view), view);
+      if (d.quads) paintTextMarkActive(c, textMarkKind(d.tool), devicePoints(d.quads, view), view, d.tool === "edittext");
       return d.selected ?? null;
     }
     // Story 5.7: the stroke so far (a highlight's at its opacity, not yet multiplied).
@@ -1843,6 +1848,7 @@ function markupOf(d: Drawing): Markup {
     case "squiggly":
     case "replacetext":
     case "selecttext":
+    case "edittext":
       throw new Error("marked text is added by its drag (text-mark-tool.ts)");
     case "inserttext":
       throw new Error("insert text is placed by one click (placeCaret)");

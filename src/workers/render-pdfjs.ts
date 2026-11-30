@@ -24,6 +24,7 @@ import {
   type PDFDocumentProxy,
   type PDFPageProxy,
 } from "pdfjs-dist";
+import type { PdfTextFace } from "@/core/pdf/font-match";
 import { textItemOf, type TextItem } from "@/core/search/page-text";
 import { contentFlags, type OpsTable } from "@/core/render/content-flags";
 import { operationsFilterFor, tileFraction, type OperationBoxes } from "@/core/render/op-culling";
@@ -82,6 +83,9 @@ type FontScope = { fonts?: unknown };
  * recording does not need more; its cost is the operator list, not the pixels.
  */
 const RECORD_PX = 1024;
+
+/** pageFaces waits this long for a page's fonts (ms). */
+const FACES_WAIT_MS = 1500;
 
 type RecordingPage = PDFPageProxy & { recordedBBoxes?: OperationBoxes | null };
 
@@ -191,6 +195,8 @@ export class PdfjsTileRenderer implements TileRenderer<ImageBitmap> {
       cMapPacked: true,
       iccUrl: `${this.assetBase}iccs/`,
       enableXfa: false,
+      // Edit text: font objects keep their PDF names (pageFaces).
+      fontExtraProperties: true,
       verbosity: 0,
     } as Parameters<typeof getDocument>[0]);
     this.task = task;
@@ -389,6 +395,49 @@ export class PdfjsTileRenderer implements TileRenderer<ImageBitmap> {
       items.push(textItemOf(item, style ?? {}, toPage));
     }
     return items;
+  }
+
+  /**
+   * Edit text: what the PDF says about the font of each of pageText's items
+   * (same order; null: not known). pdf.js gets the fonts with the page's
+   * operator list (rendering asks for it): a page shown from cached tiles may
+   * not have them, so the list is asked for, waited on at most FACES_WAIT_MS
+   * (pdf.js's own worker parses it; later calls find the fonts).
+   */
+  async pageFaces(pageNo: number, signal: AbortSignal): Promise<(PdfTextFace | null)[]> {
+    const page = this.pages.get(pageNo);
+    if (!page) throw new RenderError("out-of-range", "Page not loaded");
+    const content = await (this.parserFailed ? Promise.race([page.getTextContent(), this.parserFailed]) : page.getTextContent());
+    if (signal.aborted) return [];
+    const ids = content.items.flatMap((item) => ("str" in item && item.str !== "" ? [item.fontName] : []));
+    const objs = page.commonObjs;
+    if (ids.some((id) => !objs.has(id))) {
+      const list = page.getOperatorList().catch(() => undefined);
+      await Promise.race([list, new Promise((resolve) => setTimeout(resolve, FACES_WAIT_MS))]);
+      if (signal.aborted) return [];
+    }
+    const faces = new Map<string, PdfTextFace | null>();
+    const faceOf = (id: string): PdfTextFace | null => {
+      if (faces.has(id)) return faces.get(id)!;
+      let face: PdfTextFace | null = null;
+      try {
+        const f = objs.has(id) ? (objs.get(id) as { name?: unknown; bold?: unknown; italic?: unknown; isSerifFont?: unknown; isMonospace?: unknown } | null) : null;
+        if (f) {
+          face = {
+            ...(typeof f.name === "string" ? { name: f.name } : {}),
+            ...(f.bold === true ? { bold: true } : {}),
+            ...(f.italic === true ? { italic: true } : {}),
+            ...(f.isSerifFont === true ? { serif: true } : {}),
+            ...(f.isMonospace === true ? { mono: true } : {}),
+          };
+        }
+      } catch {
+        face = null;
+      }
+      faces.set(id, face);
+      return face;
+    };
+    return ids.map(faceOf);
   }
 
   async close(): Promise<void> {

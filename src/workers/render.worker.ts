@@ -13,6 +13,7 @@
 
 import { cleanPageLabels, detectSheetLabel } from "@/core/pdf/sheet-label";
 import { buildPageText, type TextItem } from "@/core/search/page-text";
+import type { PdfTextFace } from "@/core/pdf/font-match";
 import { quantizeScale, scaleStep, tileGrid, tileRect } from "@/core/render/tiles";
 import { serializeWorkerError } from "@/core/worker/error";
 import { capturePaths, type CaptureOps } from "@/core/capture/capture";
@@ -80,6 +81,8 @@ export interface TileRenderer<B> {
    * sheet number detection). Read once per page: the worker caches them.
    */
   pageText?(page: number, signal: AbortSignal): Promise<TextItem[]>;
+  /** Edit text: the font of each of pageText's items, same order (null: not known). */
+  pageFaces?(page: number, signal: AbortSignal): Promise<(PdfTextFace | null)[]>;
   /**
    * Story 4.1: the page's operator list for snapping (pdf.js getOperatorList,
    * page content only, never one a render has consumed), its OPS table and
@@ -584,6 +587,13 @@ export class RenderWorkerHost<B> {
     this.result(job.reqId, scales);
   }
 
+  /** Edit text: `items` with their fonts (never cached: only Edit text asks); as they are when the fonts are not known. */
+  private async withFaces(pageNo: number, items: TextItem[], signal: AbortSignal): Promise<TextItem[]> {
+    const faces = this.renderer.pageFaces ? await this.renderer.pageFaces(pageNo, signal).catch(() => []) : [];
+    if (faces.length !== items.length) return items;
+    return items.map((item, i) => (faces[i] ? { ...item, face: faces[i]! } : item));
+  }
+
   /** The page's text items and its normalised search text (Story 3.6). */
   private async text(job: Extract<Job, { kind: "text" }>, doc: Doc, signal: AbortSignal): Promise<void> {
     const items = await this.readText(doc, job.payload.page, signal, job.missed === true);
@@ -594,7 +604,7 @@ export class RenderWorkerHost<B> {
       return;
     }
     const index = buildPageText(items);
-    const result: TextResult = { items, index };
+    const result: TextResult = { items: job.payload.faces ? await this.withFaces(job.payload.page, items, signal) : items, index };
     this.result(job.reqId, result, [index.charItem.buffer, index.charOffset.buffer]);
   }
 

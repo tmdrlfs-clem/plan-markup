@@ -24,7 +24,7 @@ import {
   textBoxOf,
   wrapText,
 } from "@/core/markup/text";
-import { MAX_TEXT_LENGTH, type MarkupStyle, type TextMarkup } from "@/core/schema/markup";
+import { MAX_TEXT_LENGTH, type Markup, type MarkupStyle, type TextMarkup } from "@/core/schema/markup";
 import type { LayerView, TextTool } from "@/features/viewer";
 
 import { editorStore, setTextEdit, type TextEdit } from "./editor-store";
@@ -194,10 +194,10 @@ export function finalizeText(draft: TextMarkup, text: string, userUnit: number, 
   return { ...draft, text, points: [...cloudRingOf(draft), ...grown] };
 }
 
-/** Starts typing a placed draft (its document's tab records it). */
-export function beginTextEdit(draft: TextMarkup, documentId: string, tabId: string | null): void {
-  typed = "";
-  setTextEdit({ draft, documentId, tabId });
+/** Starts typing a placed draft (its document's tab records it); Edit text gives its covers and the text to start from. */
+export function beginTextEdit(draft: TextMarkup, documentId: string, tabId: string | null, edit?: { cover: readonly Markup[]; initial: string }): void {
+  typed = edit?.initial ?? "";
+  setTextEdit(edit ? { draft, documentId, tabId, cover: edit.cover, initial: edit.initial } : { draft, documentId, tabId });
 }
 
 /** The field's text, as the editor last reported it (the field owns it while typing). */
@@ -217,10 +217,32 @@ export function endTextEdit(commit: boolean): boolean {
   typed = "";
   setTextEdit(null);
   setTextFrame(null);
+  if (edit.cover) return endEditText(edit, commit, text);
   if (!commit || text.trim() === "") return false;
   const family = views.get(edit.draft.pageId)?.colors.fontFamily ?? "sans-serif";
   const markup = finalizeText(edit.draft, text, userUnitOf(edit.draft.pageId), measureText(family, edit.draft.style));
   executeOp({ kind: "markups.add", documentId: edit.documentId, markups: [markup] }, ADD_LABEL[markup.type], edit.tabId ?? undefined);
+  return true;
+}
+
+export const EDIT_TEXT = "Edit text";
+export const DELETE_TEXT = "Delete text";
+
+/**
+ * Edit text: unchanged text adds nothing; no text adds the covers alone (the
+ * text is deleted); else the covers and the new text, one group, one undo step.
+ */
+function endEditText(edit: TextEdit, commit: boolean, text: string): boolean {
+  if (!commit || text === (edit.initial ?? "")) return false;
+  const cover = edit.cover ?? [];
+  if (cover.length === 0) return false;
+  if (text.trim() === "") {
+    executeOp({ kind: "markups.add", documentId: edit.documentId, markups: [...cover] }, DELETE_TEXT, edit.tabId ?? undefined);
+    return true;
+  }
+  const family = views.get(edit.draft.pageId)?.colors.fontFamily ?? "sans-serif";
+  const markup = finalizeText(edit.draft, text, userUnitOf(edit.draft.pageId), measureText(family, edit.draft.style));
+  executeOp({ kind: "markups.add", documentId: edit.documentId, markups: [...cover, markup] }, EDIT_TEXT, edit.tabId ?? undefined);
   return true;
 }
 

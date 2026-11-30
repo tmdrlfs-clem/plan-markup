@@ -23,7 +23,7 @@ export const SLOT_MEMBERS: Readonly<Record<string, readonly string[]>> = {
   "slot:lines": ["line", "arrow", "polyline", "polygon", "arc", "dimension"],
   "slot:clouds": ["cloud", "cloudplus"],
   "slot:text": ["text", "callout", "typewriter", "note", "textcloud", "inserttext", "link"],
-  "slot:textmark": ["underline", "strikethrough", "texthighlight", "squiggly", "replacetext", "selecttext"],
+  "slot:textmark": ["underline", "strikethrough", "texthighlight", "squiggly", "replacetext", "selecttext", "edittext"],
   "slot:measure": ["length", "polylength", "area", "count", "angle", "radius", "diameter", "fill"],
   "slot:cover": ["whiteout", "whiteoutpolygon", "eraser"],
 };

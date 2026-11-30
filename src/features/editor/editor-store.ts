@@ -40,7 +40,14 @@ export type Drawing = {
 };
 
 /** Story 5.6: a text markup placed and being typed: its draft (no text yet), its document and the tab that records it. */
-export type TextEdit = { draft: TextMarkup; documentId: string; tabId: string | null };
+export type TextEdit = {
+  draft: TextMarkup;
+  documentId: string;
+  tabId: string | null;
+  /** Edit text: the white-outs added with the text (same group), and the text the field starts with. */
+  cover?: readonly Markup[];
+  initial?: string;
+};
 
 /** Story 4.6: a caption being moved: its markup and the offset change so far (user space). */
 export type CaptionDrag = { id: string; documentId: string; delta: Point };

@@ -195,6 +195,7 @@ export const DRAWING_POINT_LABEL: Readonly<Record<DrawTool, string>> = {
   strikethrough: "Strikethrough selection",
   replacetext: "Replace text selection",
   selecttext: "Text selection",
+  edittext: "Edit text selection",
   inserttext: "Insert text",
   // Story 7.3 (a placement is one click).
   stamp: "Tool placement",
