@@ -1,6 +1,7 @@
 import { toast } from "@/components/ui/toast-store";
 import { mayHoldSaveRecord } from "@/core/export/save-record";
 import { handleOf, rememberHandle } from "@/features/export/file-handles";
+import { noteOpenedFile } from "@/features/export/recent-handles";
 import { openDocuments } from "@/features/viewer";
 
 export function isPdf(file: File): boolean {
@@ -59,15 +60,20 @@ async function openPdfs(picked: readonly File[]): Promise<void> {
   const candidates = await Promise.all(pdfs.map(maySaved));
   if (!candidates.some(Boolean)) {
     openDocuments(pdfs);
+    for (const file of pdfs) void noteOpenedFile(file);
     return;
   }
   const { openSavedPdf, seedFromRecord } = await import("@/features/export/file-save");
   const opened = await Promise.all(pdfs.map(async (file, i) => ({ file, saved: candidates[i] ? await openSavedPdf(file) : null })));
   openDocuments(opened.map(({ file, saved }) => saved?.base ?? file));
   for (const { file, saved } of opened) {
-    if (!saved) continue;
+    if (!saved) {
+      void noteOpenedFile(file);
+      continue;
+    }
     const handle = handleOf(file);
     if (handle) rememberHandle(saved.base, handle);
     seedFromRecord(saved.base, saved.record);
+    void noteOpenedFile(saved.base);
   }
 }

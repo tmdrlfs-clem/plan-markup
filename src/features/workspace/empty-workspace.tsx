@@ -1,6 +1,6 @@
 "use client";
 
-import { FileUp } from "lucide-react";
+import { FileUp, HardDrive } from "lucide-react";
 import { openNewDocument } from "./new-document-dialog";
 import { useRef, useState, type DragEvent } from "react";
 
@@ -12,6 +12,8 @@ export interface RecentDrawing {
   name: string;
   /** e.g. "12 pages · 3 Nov 2026" (Story 6.6). */
   detail?: string;
+  /** This browser knows where the PDF is on the computer: it opens without looking for it. */
+  onComputer?: boolean;
 }
 
 export interface EmptyWorkspaceProps {
@@ -21,8 +23,8 @@ export interface EmptyWorkspaceProps {
   onOpenFiles: (files: File[]) => void;
   /** Story 6.6: the user's newest markup sets. */
   recent: readonly RecentDrawing[];
-  /** Opens a recent drawing (asks for its PDF). */
-  onOpenRecent?: (id: string) => void;
+  /** Opens a recent drawing (from the computer when known, else asks for its PDF). */
+  onOpenRecent?: (id: string) => void | Promise<void>;
 }
 
 function hasFiles(event: DragEvent): boolean {
@@ -99,10 +101,15 @@ export function EmptyWorkspace({ onOpen, onOpenFiles, recent, onOpenRecent }: Em
                   <button
                     type="button"
                     data-testid="recent-drawing"
-                    onClick={() => onOpenRecent?.(drawing.id)}
+                    onClick={() => void onOpenRecent?.(drawing.id)}
+                    title={drawing.onComputer ? "Opens from where it was last opened on this computer" : "Asks for the PDF on this computer"}
                     className="flex w-full items-baseline gap-2 rounded-sm px-1 py-0.5 text-left text-ws-md hover:bg-surface-1 focus-ring"
                   >
+                    {drawing.onComputer ? (
+                      <HardDrive size={12} aria-hidden="true" data-testid="recent-on-computer" className="shrink-0 self-center text-muted" />
+                    ) : null}
                     <span className="min-w-0 flex-1 truncate">{drawing.name}</span>
+                    {drawing.onComputer ? <span className="sr-only">(on this computer)</span> : null}
                     {drawing.detail ? <span className="num shrink-0 text-ws-sm text-muted">{drawing.detail}</span> : null}
                   </button>
                 </li>

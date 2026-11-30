@@ -164,6 +164,6 @@ describe("opening a markup set (Story 6.6)", () => {
     await vi.waitFor(() => expect(m.openAs).toHaveBeenCalledTimes(1));
 
     const { result } = renderHook(() => useRecentSets(true));
-    await vi.waitFor(() => expect(result.current).toEqual([{ id: "d1", name: "L17.pdf", detail: expect.stringMatching(/^2 pages · /) }]));
+    await vi.waitFor(() => expect(result.current).toEqual([{ id: "d1", name: "L17.pdf", detail: expect.stringMatching(/^2 pages · /), onComputer: false }]));
   });
 });
