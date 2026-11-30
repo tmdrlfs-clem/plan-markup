@@ -244,6 +244,18 @@ describe("Resize, rotate, vertices, copy and paste (Story 5.2)", () => {
     expect(stored()[0].points).toEqual(RECT);
   });
 
+  it("a pasted Select Area clip resizes evenly (its aspect kept); Shift stretches it", () => {
+    const clip = { ...area, type: "image", points: RECT, src: "data:image/png;base64,AAAA", pdf: "data:application/pdf;base64,AAAA" } as unknown as Markup;
+    setDocMarkups(SHA, [clip]);
+    setSelection([clip.id]);
+    // The top-right corner dragged x ×2, y ×1.67: the larger factor for both.
+    dragAt({ x: 308, y: 258 }, { x: 508, y: 358 });
+    expect(stored()[0].points).toEqual([{ x: 100, y: 100 }, { x: 500, y: 100 }, { x: 500, y: 400 }, { x: 100, y: 400 }]);
+    undoActive();
+    dragAt({ x: 308, y: 258 }, { x: 508, y: 358 }, { shift: true });
+    expect(stored()[0].points).toEqual([{ x: 100, y: 100 }, { x: 500, y: 100 }, { x: 500, y: 350 }, { x: 100, y: 350 }]);
+  });
+
   it("the rotate handle turns about the box's centre in 15° steps", () => {
     expect(measurePainter.cursorAt!({ x: 200, y: 274 }, at({ device: { x: 200, y: -274 } }))).toBe("crosshair");
     dragAt({ x: 200, y: 274 }, { x: 103, y: 178 });
