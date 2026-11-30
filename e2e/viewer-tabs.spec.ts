@@ -56,7 +56,7 @@ test("two drawings in tabs: switch by click and keys, each keeps its page and zo
   await open(page, "vector-a3.pdf");
   await expectActive(page, "vector-a3.pdf");
   await expect(tabs(page)).toHaveCount(2);
-  await expect(page.getByRole("contentinfo")).toContainText("vector-a3.pdf");
+  await expect(page.getByTestId("status-bar")).toContainText("vector-a3.pdf");
   await expect(pageInput(page)).toHaveValue("1");
   const zoomB = await zoomOf(page);
   expect(zoomB).not.toBeCloseTo(zoomedA, 3);
@@ -70,7 +70,7 @@ test("two drawings in tabs: switch by click and keys, each keeps its page and zo
   await expectActive(page, "multi-page.pdf");
   await expect(pageInput(page)).toHaveValue("2");
   expect(await zoomOf(page)).toBeCloseTo(zoomedA, 6);
-  await expect(page.getByRole("contentinfo")).toContainText("multi-page.pdf");
+  await expect(page.getByTestId("status-bar")).toContainText("multi-page.pdf");
 
   // Keys with the canvas focused: Alt+PageDown / Alt+PageUp (Chrome keeps the Ctrl pair outside an installed app).
   await canvas(page).focus();
@@ -112,6 +112,6 @@ test("two drawings in tabs: switch by click and keys, each keeps its page and zo
   await expect(strip(page)).toHaveCount(0);
   await expect(page.locator("main[data-region='canvas']")).toBeFocused();
   await expect(page.getByTestId("drop-zone")).toBeVisible();
-  await expect(page.getByRole("contentinfo")).toContainText("No drawing open");
+  await expect(page.getByTestId("status-bar")).toContainText("No drawing open");
   await context.close();
 });

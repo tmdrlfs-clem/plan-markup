@@ -32,7 +32,7 @@ test("the shell has its landmarks, menus and empty state", async ({ browser }) =
   await expect(page.getByRole("banner")).toBeVisible();
   await expect(page.getByRole("navigation", { name: "Panels" })).toBeVisible();
   await expect(page.getByRole("main")).toBeVisible();
-  await expect(page.getByRole("contentinfo")).toBeVisible();
+  await expect(page.getByTestId("status-bar")).toBeVisible();
   await expect(page.getByRole("complementary", { name: "Tools" })).toBeVisible();
 
   const menus = page.getByRole("menubar", { name: "Main menu" }).getByRole("menuitem");

@@ -353,29 +353,27 @@ function ShellBody({ user, initialTheme }: { user: WorkspaceUser; initialTheme: 
           onSizeChange={setBottomSize}
           minSize={BOTTOM_SIZE.min}
           maxSize={BOTTOM_SIZE.max}
+          center={
+            // Founder 2026-11-30: the status bar sits centred in the Markups bar (one row less).
+            // tabIndex -1: F6 can land here while the bar has no actionable items.
+            <div data-region="status-bar" tabIndex={-1} className="focus-ring">
+              <WorkspaceStatusBar
+                fileName={viewerStatus === "error" ? null : fileName}
+                zoom={zoom}
+                pager={<PagePager />}
+                announcement={announcement}
+                page={shownPage}
+                scale={shownPage ? scaleStateOf(shownScales, shownCalibration, shownPage.rotate) : null}
+                calibration={shownCalibration}
+                onCalibrate={() => openCalibrate()}
+              />
+            </div>
+          }
         >
           <MarkupsListPanel author={displayName(user)} />
         </Panel>
       </div>
 
-      {/* tabIndex -1: F6 can land here while the bar has no actionable items. No fixed height:
-          the 24 px bar plus the border (as in the menu bar row). */}
-      <footer
-        data-region="status-bar"
-        tabIndex={-1}
-        className="shrink-0 border-t border-border bg-surface-2 focus-ring"
-      >
-        <WorkspaceStatusBar
-          fileName={viewerStatus === "error" ? null : fileName}
-          zoom={zoom}
-          pager={<PagePager />}
-          announcement={announcement}
-          page={shownPage}
-          scale={shownPage ? scaleStateOf(shownScales, shownCalibration, shownPage.rotate) : null}
-          calibration={shownCalibration}
-          onCalibrate={() => openCalibrate()}
-        />
-      </footer>
       <CalibrateDialog />
       <VerifyDialog />
 
