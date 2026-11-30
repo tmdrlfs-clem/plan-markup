@@ -244,7 +244,7 @@ describe("Resize, rotate, vertices, copy and paste (Story 5.2)", () => {
     expect(stored()[0].points).toEqual(RECT);
   });
 
-  it("a pasted Select Area clip resizes evenly (its aspect kept); Shift stretches it", () => {
+  it("a pasted Select Area clip resizes evenly from a corner (Shift stretches it); an edge stretches it", () => {
     const clip = { ...area, type: "image", points: RECT, src: "data:image/png;base64,AAAA", pdf: "data:application/pdf;base64,AAAA" } as unknown as Markup;
     setDocMarkups(SHA, [clip]);
     setSelection([clip.id]);
@@ -254,6 +254,10 @@ describe("Resize, rotate, vertices, copy and paste (Story 5.2)", () => {
     undoActive();
     dragAt({ x: 308, y: 258 }, { x: 508, y: 358 }, { shift: true });
     expect(stored()[0].points).toEqual([{ x: 100, y: 100 }, { x: 500, y: 100 }, { x: 500, y: 350 }, { x: 100, y: 350 }]);
+    undoActive();
+    // An edge handle stretches the one axis.
+    dragAt({ x: 308, y: 175 }, { x: 408, y: 175 });
+    expect(stored()[0].points).toEqual([{ x: 100, y: 100 }, { x: 400, y: 100 }, { x: 400, y: 250 }, { x: 100, y: 250 }]);
   });
 
   it("the rotate handle turns about the box's centre in 15° steps", () => {

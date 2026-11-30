@@ -67,7 +67,7 @@ test("wheel scrolls, Shift+wheel scrolls sideways, Ctrl+wheel zooms around the c
   const b = await box(page);
   await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2);
   const fit = await view(page);
-  await expect(page.getByRole("contentinfo")).toContainText(`${percent(fit.zoom)}%`);
+  await expect(page.getByTestId("status-bar")).toContainText(`${percent(fit.zoom)}%`);
 
   // The wheel zooms (founder 2026-11-21); Alt+wheel pans up and down.
   await page.keyboard.down("Alt");
@@ -100,7 +100,7 @@ test("wheel scrolls, Shift+wheel scrolls sideways, Ctrl+wheel zooms around the c
   expect(after.y).toBeCloseTo(anchor.y, 0);
   // The browser did not zoom the page.
   expect(await page.evaluate(() => [window.devicePixelRatio, window.visualViewport?.scale ?? 1])).toEqual(dpr);
-  await expect(page.getByRole("contentinfo")).toContainText(`${percent(zoomed.zoom)}%`);
+  await expect(page.getByTestId("status-bar")).toContainText(`${percent(zoomed.zoom)}%`);
   await page.context().close();
 });
 

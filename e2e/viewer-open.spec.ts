@@ -101,7 +101,7 @@ test("Open… reads the PDF locally and renders it at fit page with no upload", 
   await chooseFile(page, "vector-a3.pdf");
   await expect(canvas(page)).toHaveAttribute("data-state", "ready");
   await expect(canvas(page)).toHaveAttribute("aria-label", "Drawing canvas, page 1 of 1");
-  await expect(page.getByRole("contentinfo")).toContainText("vector-a3.pdf");
+  await expect(page.getByTestId("status-bar")).toContainText("vector-a3.pdf");
   await expect(page).toHaveTitle("vector-a3.pdf — Plan Markup");
   // The loading bar (in the document tab) is gone once the drawing is shown.
   await expect(page.getByTestId("tab-progress")).toHaveCount(0);
@@ -140,7 +140,7 @@ test("a corrupt file and a password-protected file show inline errors; the works
   const { page } = await workspace(browser);
   await chooseFile(page, "corrupt.pdf");
   await expect(page.getByTestId("viewer-error")).toHaveText(/This file is not a valid PDF\./);
-  await expect(page.getByRole("contentinfo")).toContainText("No drawing open");
+  await expect(page.getByTestId("status-bar")).toContainText("No drawing open");
 
   const chooser = page.waitForEvent("filechooser");
   await page.getByTestId("viewer-error").getByRole("button", { name: "Open another file" }).click();

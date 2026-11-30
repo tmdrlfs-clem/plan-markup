@@ -2,7 +2,7 @@
 
 import { useEffect } from "react";
 
-/** Order is DOM order of `[data-region]` elements; hidden or unmounted regions are skipped. */
+/** Order is DOM order of `[data-region]` elements (a nested one after its parent); hidden or unmounted regions are skipped. */
 const REGION = "[data-region]";
 
 const TABBABLE =
@@ -19,8 +19,9 @@ function visibleRegions(root: Document): HTMLElement[] {
 }
 
 function focusRegion(region: HTMLElement) {
+  // A region inside it (the status bar in the Markups bar) is a stop of its own.
   const target = Array.from(region.querySelectorAll<HTMLElement>(TABBABLE)).find(
-    (element) => !element.closest("[hidden]"),
+    (element) => !element.closest("[hidden]") && element.closest(REGION) === region,
   );
   (target ?? region).focus();
 }
@@ -30,7 +31,8 @@ export function cycleRegion(root: Document, direction: 1 | -1): void {
   const regions = visibleRegions(root);
   if (regions.length === 0) return;
   const active = root.activeElement;
-  const current = regions.findIndex((region) => region.contains(active));
+  // The innermost region holding the focus (regions may nest; DOM order puts the inner one later).
+  const current = regions.findLastIndex((region) => region.contains(active));
   const next =
     current === -1
       ? direction === 1

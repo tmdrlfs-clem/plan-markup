@@ -186,7 +186,7 @@ describe("WorkspaceShell layout", () => {
     expect(banner).toBeDefined();
     expect(screen.getByRole("navigation", { name: "Panels" })).toBeInTheDocument();
     expect(screen.getByRole("main")).toBeInTheDocument();
-    expect(screen.getByRole("contentinfo")).toBeInTheDocument();
+    expect(screen.getByTestId("status-bar")).toBeInTheDocument();
     expect(screen.getByRole("complementary", { name: "Tools" })).toBeInTheDocument();
     expect(screen.getByRole("complementary", { name: "Tool Chest" })).toBeInTheDocument();
     expect(screen.getByRole("complementary", { name: "Markups" })).toBeInTheDocument();
@@ -201,7 +201,7 @@ describe("WorkspaceShell layout", () => {
       "Settings",
       "Help",
     ]);
-    expect(screen.getByRole("contentinfo")).toHaveTextContent("No drawing open");
+    expect(screen.getByTestId("status-bar")).toHaveTextContent("No drawing open");
     expect(screen.getByRole("status")).toHaveTextContent("");
   });
 
@@ -401,7 +401,7 @@ describe("opening files", () => {
     expect(viewerStore.getState()).toMatchObject({ status: "loading", fileName: "L17 RCP.pdf" });
     expect(screen.queryByTestId("drop-zone")).not.toBeInTheDocument();
     expect(screen.getByTestId("canvas-viewport")).toBeInTheDocument();
-    expect(screen.getByRole("contentinfo")).toHaveTextContent("L17 RCP.pdf");
+    expect(screen.getByTestId("status-bar")).toHaveTextContent("L17 RCP.pdf");
     expect(document.title).toBe("L17 RCP.pdf — Plan Markup");
     expect(toastStore.getState().visible).toHaveLength(0);
   });
@@ -414,7 +414,7 @@ describe("opening files", () => {
       variant: "warning",
     });
     expect(viewerStore.getState().status).toBe("empty");
-    expect(screen.getByRole("contentinfo")).toHaveTextContent("No drawing open");
+    expect(screen.getByTestId("status-bar")).toHaveTextContent("No drawing open");
   });
 
   it("several files open each PDF in its own tab (the last one shown) and skip the others", async () => {
@@ -469,7 +469,7 @@ describe("opening files", () => {
     first.unmount();
     render(<WorkspaceShell user={{ ...USER, id: "user-2", email: "kim@example.com" }} />);
     expect(screen.queryByRole("tablist", { name: "Open drawings" })).not.toBeInTheDocument();
-    expect(screen.getByRole("contentinfo")).toHaveTextContent("No drawing open");
+    expect(screen.getByTestId("status-bar")).toHaveTextContent("No drawing open");
     expect(viewerStore.getState().fileName).toBeNull();
   });
   it("File › Close drawing and Window › Next / Previous drawing name the Alt keys and drive the tabs", async () => {
@@ -490,7 +490,7 @@ describe("opening files", () => {
     setup();
     await drop([new File(["junk"], "bad.pdf", { type: "application/pdf" })]);
     act(() => viewerStore.setState({ status: "error", error: "invalid-pdf" }));
-    expect(screen.getByRole("contentinfo")).toHaveTextContent("No drawing open");
+    expect(screen.getByTestId("status-bar")).toHaveTextContent("No drawing open");
     expect(document.title).not.toContain("bad.pdf");
   });
 
@@ -575,7 +575,7 @@ describe("view navigation (Story 3.2)", () => {
     openDrawing();
     // An A1 sheet, landscape (points).
     act(() => viewerStore.setState({ pages: [{ width: (841 * 72) / 25.4, height: (594 * 72) / 25.4, rotate: 0 }], pageIndex: 0 }));
-    const bar = screen.getByRole("contentinfo");
+    const bar = screen.getByTestId("status-bar");
     expect(bar).toHaveTextContent(/^a\.pdf.*\/ \d+.*A1 841 × 594 mm.*Scale not set.*64%/);
     const order = ["status-file", "status-page-size", "status-scale", "status-snap", "status-cursor", "status-zoom", "status-save"].map((id) =>
       within(bar).getByTestId(id),
@@ -591,7 +591,7 @@ describe("view navigation (Story 3.2)", () => {
 
   it("the status bar holds only the empty item without a drawing", () => {
     setup();
-    const bar = screen.getByRole("contentinfo");
+    const bar = screen.getByTestId("status-bar");
     expect(bar).toHaveTextContent(/^No drawing open$/);
     expect(within(bar).queryByTestId("status-snap")).toBeNull();
     expect(within(bar).queryByTestId("status-cursor")).toBeNull();

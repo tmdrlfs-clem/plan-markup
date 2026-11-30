@@ -34,6 +34,8 @@ export interface PanelProps {
   minSize: number;
   maxSize: number;
   actions?: ReactNode;
+  /** Shown centred in the header (the bottom panel: the drawing's status bar); it stays while collapsed. */
+  center?: ReactNode;
   /** Landmark role chosen by the shell (e.g. "complementary"); defaults to a labelled region. */
   role?: AriaRole;
   children: ReactNode;
@@ -63,6 +65,7 @@ export function Panel({
   minSize,
   maxSize,
   actions,
+  center,
   role,
   children,
   className,
@@ -150,17 +153,26 @@ export function Panel({
       style={collapsed ? undefined : horizontalResize ? { width: size } : { height: size }}
       className={cx("relative z-panel flex min-h-0 min-w-0 flex-col bg-surface-1 text-text", className)}
     >
-      <header className="flex h-8 shrink-0 items-center gap-1 border-b border-border pl-3 pr-1">
+      <header
+        className={
+          center
+            ? "grid h-8 shrink-0 grid-cols-[minmax(4.5rem,1fr)_minmax(0,auto)_minmax(4.5rem,1fr)] items-center gap-1 border-b border-border pl-3 pr-1"
+            : "flex h-8 shrink-0 items-center gap-1 border-b border-border pl-3 pr-1"
+        }
+      >
         <h2 className="min-w-0 flex-1 truncate text-ws-sm font-semibold">{title}</h2>
-        {actions ? <div className="flex items-center gap-1">{actions}</div> : null}
-        <IconButton
-          ref={collapseButtonRef}
-          label={`${collapsed ? "Expand" : "Collapse"} ${title}`}
-          icon={CollapseIcon}
-          aria-controls={bodyId}
-          aria-expanded={!collapsed}
-          onClick={() => onCollapsedChange(!collapsed)}
-        />
+        {center ? <div className="min-w-0 overflow-hidden">{center}</div> : null}
+        <div className={center ? "flex items-center justify-end gap-1" : "contents"}>
+          {actions ? <div className="flex items-center gap-1">{actions}</div> : null}
+          <IconButton
+            ref={collapseButtonRef}
+            label={`${collapsed ? "Expand" : "Collapse"} ${title}`}
+            icon={CollapseIcon}
+            aria-controls={bodyId}
+            aria-expanded={!collapsed}
+            onClick={() => onCollapsedChange(!collapsed)}
+          />
+        </div>
       </header>
       <div id={bodyId} hidden={collapsed} className="min-h-0 flex-1 overflow-auto">
         {children}
