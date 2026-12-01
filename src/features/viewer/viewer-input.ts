@@ -21,7 +21,7 @@ import type { Point, Rect } from "@/core/render/view";
 import { isMacPlatform } from "@/components/ui/shortcut";
 import { straightFrom } from "@/core/markup/ink";
 
-import { hasDocument, isBoxTool, isDrawTool, isInkTool, isTextMarkTool, setTempPan, setTool, viewerStore, type ViewerTool } from "./viewer-store";
+import { hasDocument, isBoxTool, isClosedTool, isDrawTool, isInkTool, isTextMarkTool, setTempPan, setTool, viewerStore, type ViewerTool } from "./viewer-store";
 import { LOCKED_CURSOR, LOCKED_TOOLTIP, type PressBrush, type SelectionCommand } from "./markup-layer";
 
 /** CSS px per wheel "line" (deltaMode 1, e.g. Firefox: 3 lines per notch). */
@@ -30,6 +30,8 @@ export const WHEEL_LINE_PX = 40;
 const WHEEL_PX_PER_STEP = 100;
 /** A Zoom-tool drag smaller than this (CSS px) is a click. */
 export const CLICK_SLOP = 4;
+/** Founder 2026-12-02: holding a closed outline's click this long (ms, still) places the point and closes the outline. */
+export const HOLD_CLOSE_MS = 500;
 
 type WheelLike = Pick<WheelEvent, "deltaX" | "deltaY" | "deltaMode" | "shiftKey">;
 
@@ -274,6 +276,8 @@ export class ViewerInput {
    */
   private keyPointer: { at: Point; moved: boolean } | null = null;
   private altDown = false;
+  /** Founder 2026-12-02: a closed outline's click being held (it closes the outline when the time is up). */
+  private hold: { pointerId: number; start: Point; timer: ReturnType<typeof setTimeout> } | null = null;
   /** Story 5.1 / 5.2: the Select cursor at the pointer (a markup or a handle), null elsewhere. */
   private overCursor: string | null = null;
   private readonly removers: (() => void)[] = [];
@@ -328,6 +332,7 @@ export class ViewerInput {
   }
 
   detach(): void {
+    this.endHold();
     for (const remove of this.removers.splice(0)) remove();
     this.target.setZoomRect(null);
   }
@@ -525,6 +530,8 @@ export class ViewerInput {
       this.target.pointerAt?.(this.point(e), { alt: e.altKey, shift: e.shiftKey });
       this.target.snapClick?.();
       if (e.pointerType === "touch") this.touchPlacedAt = performance.now();
+      // Founder 2026-12-02: held still, the click that placed the last point closes the outline (to the first point).
+      if (isClosedTool(tool) && wasDrawing) this.startHold(e.pointerId, this.point(e));
       // Story 5.5: a box tool's press that placed the first corner: a release elsewhere places the opposite one.
       if (!(isBoxTool(tool) && !wasDrawing && this.target.toolTracking?.())) return;
       this.drag = { kind: "place", pointerId: e.pointerId, start: this.point(e) };
@@ -541,11 +548,28 @@ export class ViewerInput {
     this.updateCursor();
   }
 
+  /** Founder 2026-12-02: starts timing a closed outline's held click. */
+  private startHold(pointerId: number, start: Point): void {
+    this.endHold();
+    const timer = setTimeout(() => {
+      this.hold = null;
+      if (this.active() && isClosedTool(viewerStore.getState().tool)) this.target.finishTool?.();
+    }, HOLD_CLOSE_MS);
+    this.hold = { pointerId, start, timer };
+  }
+
+  private endHold(): void {
+    if (!this.hold) return;
+    clearTimeout(this.hold.timer);
+    this.hold = null;
+  }
+
   private onPointerMove(e: PointerEvent): void {
     if (e.pointerType === "touch" && this.touchMove(e)) return;
     const p = this.point(e);
     this.pointer = p;
     this.keyPointer = null;
+    if (this.hold && this.hold.pointerId === e.pointerId && Math.hypot(p.x - this.hold.start.x, p.y - this.hold.start.y) >= CLICK_SLOP) this.endHold();
     this.target.pointerAt?.(p, { alt: e.altKey, shift: e.shiftKey });
     const drag = this.drag;
     // Story 5.1 / 5.2: the move cursor over a markup, a handle's cursor over a handle, with Select.
@@ -593,6 +617,7 @@ export class ViewerInput {
   }
 
   private cancelDrag(e: PointerEvent): void {
+    if (this.hold?.pointerId === e.pointerId) this.endHold();
     if (e.pointerType === "touch") {
       // A capture let go (the first finger's drag ending as a pinch starts) is not a finger lifted.
       if (e.type === "pointercancel" ? this.touchUp(e) : this.pinchLock) return;
@@ -601,6 +626,7 @@ export class ViewerInput {
   }
 
   private onPointerUp(e: PointerEvent): void {
+    if (this.hold?.pointerId === e.pointerId) this.endHold();
     if (e.pointerType === "touch" && this.touchUp(e)) return;
     if (!this.drag || this.drag.pointerId !== e.pointerId) return;
     this.pointer = this.point(e);

@@ -3,7 +3,8 @@
 // Length: two clicks, the second adds it as one undo step ("Add length").
 // Polylength: each click adds a vertex; a double-click or Enter finishes it
 // ("Add polylength"), Backspace removes the last vertex. Area: the same, at
-// least three vertices, a click on the first vertex also closes it; a polygon
+// least three vertices, a click on the first vertex also closes it (founder
+// 2026-12-02: so does holding a later click still, viewer-input.ts); a polygon
 // that crosses itself is not added. While drawing, a rubber band follows the
 // tool point (snapped, Shift-held or raw: the viewer's snapping rules) with the
 // live value beside the pointer. The tool stays armed after a measurement

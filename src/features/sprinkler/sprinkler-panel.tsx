@@ -203,7 +203,7 @@ export function SprinklerPanel({ emptyText }: { emptyText: string }) {
             variant={polygonOn ? "primary" : "secondary"}
             aria-pressed={polygonOn}
             onClick={() => armZoneDraw("area")}
-            title="Polygon zone: click its corners, close on the first point"
+            title="Polygon zone: click its corners; close on the first point, or hold the last click"
           >
             <Pentagon size={14} aria-hidden="true" />
             Polygon zone

@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   KEY_POINTER_STEP,
   CLICK_SLOP,
+  HOLD_CLOSE_MS,
   ViewerInput,
   WHEEL_LINE_PX,
   cursorFor,
@@ -419,6 +420,45 @@ describe("ViewerInput", () => {
     canvas.dispatchEvent(pointer("pointermove", { x: 5, y: 6 }));
     window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
     expect(escapeTool).toHaveBeenCalledWith(false);
+  });
+
+  it("founder 2026-12-02: holding a closed outline's later click still closes it; a move, a quick release or the first click does not", () => {
+    vi.useFakeTimers();
+    try {
+      const finishTool = vi.fn(() => true);
+      let drawing = false;
+      Object.assign(t, { finishTool, toolTracking: () => drawing, snapClick: () => (drawing = true) });
+      setTool("area");
+      // The first click starts the outline: holding it closes nothing.
+      canvas.dispatchEvent(pointer("pointerdown", { x: 10, y: 10 }));
+      vi.advanceTimersByTime(HOLD_CLOSE_MS + 50);
+      canvas.dispatchEvent(pointer("pointerup", { x: 10, y: 10 }));
+      expect(finishTool).not.toHaveBeenCalled();
+      // A quick click: no close.
+      canvas.dispatchEvent(pointer("pointerdown", { x: 60, y: 10 }));
+      vi.advanceTimersByTime(HOLD_CLOSE_MS - 100);
+      canvas.dispatchEvent(pointer("pointerup", { x: 60, y: 10 }));
+      vi.advanceTimersByTime(200);
+      expect(finishTool).not.toHaveBeenCalled();
+      // Held but moved away: no close.
+      canvas.dispatchEvent(pointer("pointerdown", { x: 60, y: 60 }));
+      canvas.dispatchEvent(pointer("pointermove", { x: 70, y: 60 }));
+      vi.advanceTimersByTime(HOLD_CLOSE_MS + 50);
+      expect(finishTool).not.toHaveBeenCalled();
+      canvas.dispatchEvent(pointer("pointerup", { x: 70, y: 60 }));
+      // Held still: closes once, before the release.
+      canvas.dispatchEvent(pointer("pointerdown", { x: 10, y: 60 }));
+      vi.advanceTimersByTime(HOLD_CLOSE_MS);
+      expect(finishTool).toHaveBeenCalledTimes(1);
+      canvas.dispatchEvent(pointer("pointerup", { x: 10, y: 60 }));
+      // An open tool (Polylength) is not closed by a hold.
+      setTool("polylength");
+      canvas.dispatchEvent(pointer("pointerdown", { x: 30, y: 30 }));
+      vi.advanceTimersByTime(HOLD_CLOSE_MS + 50);
+      expect(finishTool).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("Story 4.6: Enter, Backspace and a double-click go to the measuring tool, only when the keys are the canvas's", () => {

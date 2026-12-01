@@ -94,6 +94,12 @@ export function isBoxTool(tool: ViewerTool): tool is BoxTool {
   return tool === "rectangle" || tool === "ellipse" || tool === "text" || tool === "textcloud" || tool === "whiteout" || tool === "link";
 }
 
+/** The tools whose outline closes (Area, Polygon, Cloud, Cloud+, Whiteout polygon): holding the last click closes it. */
+const CLOSED_TOOLS: ReadonlySet<ViewerTool> = new Set<ViewerTool>(["area", "polygon", "cloud", "cloudplus", "whiteoutpolygon"]);
+export function isClosedTool(tool: ViewerTool): boolean {
+  return CLOSED_TOOLS.has(tool);
+}
+
 /** Story 5.6: the text tools (placed by points, then typed). */
 export type TextTool = "text" | "callout" | "typewriter" | "note" | "cloudplus" | "textcloud";
 const TEXT_TOOLS: ReadonlySet<ViewerTool> = new Set<ViewerTool>(["text", "callout", "typewriter", "note", "cloudplus", "textcloud"]);
