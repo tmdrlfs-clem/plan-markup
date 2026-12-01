@@ -18,6 +18,7 @@ import {
   MOVE_MARKUP,
   MOVE_MARKUPS,
   MOVE_VERTEX,
+  ADD_VERTEX,
   ORDER_LABEL,
   PASTE_MARKUP,
   RESIZE_MARKUP,
@@ -276,6 +277,20 @@ describe("Resize, rotate, vertices, copy and paste (Story 5.2)", () => {
     dragAt({ x: 100, y: 100 }, { x: 350, y: 200 });
     expect(stored()[0].points[0]).toEqual({ x: 100, y: 100 });
     expect(toastStore.getState().visible[0].title).toBe(CROSSING_AREA);
+  });
+
+  it("founder 2026-12-02: an edge's middle adds a vertex (dragged there, or in place on a click); one undo step", () => {
+    // The bottom edge (100, 100)-(300, 100): its middle is (200, 100).
+    expect(measurePainter.cursorAt!({ x: 200, y: 100 }, at({ device: { x: 200, y: -100 } }))).toBe("copy");
+    dragAt({ x: 200, y: 100 }, { x: 200, y: 60 });
+    expect(stored()[0].points).toEqual([{ x: 100, y: 100 }, { x: 300, y: 100 }, { x: 300, y: 250 }, { x: 100, y: 250 }].toSpliced(1, 0, { x: 200, y: 60 }));
+    expect(activeUndoLabels(editorStore.getState(), "t1").undo).toBe(ADD_VERTEX);
+    undoActive();
+    expect(stored()[0].points).toEqual(RECT);
+    // A click adds it at the middle.
+    dragAt({ x: 200, y: 100 }, { x: 200, y: 100 });
+    expect(stored()[0].points[1]).toEqual({ x: 200, y: 100 });
+    expect(stored()[0].points).toHaveLength(5);
   });
 
   it("the preview follows the drag and a cancel puts it back", () => {

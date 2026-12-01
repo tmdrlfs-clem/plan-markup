@@ -1,7 +1,8 @@
 "use client";
 // Story 9.2 (FR70, UX-DR24): the 4541 panel. An uncalibrated page asks for a
-// calibration first; a calibrated one shows the checklist, Fill zone and
-// Polygon zone, and the page's zones (name, use, hazard chip, area). A row
+// calibration first; a calibrated one shows the checklist, Polygon zone
+// (founder 2026-12-02: Fill zone is hidden, clicked corners are surer on real
+// drawings), and the page's zones (name, use, hazard chip, area). A row
 // and the canvas share the selection; a selected zone's holes are tagged here.
 // Story 9.3 (FR71): each row's use dropdown sets the hazard class through the
 // use -> hazard mapping (the company's, else the platform's); the selected
@@ -11,7 +12,7 @@
 // Story 9.9 (FR75): the coverage overlay toggle and its shape (circle or square).
 // Story 9.10 (FR76): Add head; a re-run on zones that hold heads confirms its
 // scope first; each zone row shows the live check of its heads.
-import { Ban, Check, Circle, CircleDot, CirclePlus, Eye, EyeOff, Info, LandPlot, Minus, PaintBucket, Pentagon, Ruler, Square, SquareDashed, TriangleAlert, X } from "lucide-react";
+import { Ban, Check, Circle, CircleDot, CirclePlus, Eye, EyeOff, Info, LandPlot, Minus, Pentagon, Ruler, Square, SquareDashed, TriangleAlert, X } from "lucide-react";
 import { memo, useEffect, useMemo, useRef, useState } from "react";
 import { useStore } from "zustand";
 
@@ -44,7 +45,7 @@ import { loadUseMap, useMapStore } from "./use-map-store";
 
 export const CALIBRATE_FIRST = "Calibrate this page first";
 export const CALIBRATE_FIRST_HINT = "Zones and head spacing are in real units, so the 4541 tools need this page's scale.";
-export const ZONES_TIP = "Fill a room to make a zone, or draw its outline. Each zone takes a use; the use sets its hazard class.";
+export const ZONES_TIP = "Click a room's corners to make a zone; click the first corner again, or hold the last click, to close it. Each zone takes a use; the use sets its hazard class.";
 export const NO_ZONES = "No zones on this page yet.";
 export const CHANGE_HOLE_TAG = "Change hole tag";
 export const CHANGE_USE = "Change use";
@@ -171,7 +172,6 @@ export function SprinklerPanel({ emptyText }: { emptyText: string }) {
   const checklist = zoneChecklist(zones, map, markups.some((m) => isHead(m) && zoneIds.has(m.head.zoneId)));
   const selectedZones = zones.filter((z) => selected.includes(z.id)).length;
   const running = run.status === "running";
-  const fillOn = armed === "fill" && tool === "fill";
   const polygonOn = armed === "area" && tool === "area";
   const current = zones.find((z) => selected.includes(z.id)) ?? null;
   // Story 9.11: a zone the engine could not place is infeasible (until a check of its heads says otherwise).
@@ -188,16 +188,6 @@ export function SprinklerPanel({ emptyText }: { emptyText: string }) {
           <ChecklistItem label="Place heads" done={checklist.heads} />
         </ul>
         <div className="flex flex-wrap gap-2">
-          <Button
-            size="sm"
-            variant={fillOn ? "primary" : "secondary"}
-            aria-pressed={fillOn}
-            onClick={() => armZoneDraw("fill")}
-            title="Fill zone (J): click inside a room, Enter adds it"
-          >
-            <PaintBucket size={14} aria-hidden="true" />
-            Fill zone
-          </Button>
           <Button
             size="sm"
             variant={polygonOn ? "primary" : "secondary"}

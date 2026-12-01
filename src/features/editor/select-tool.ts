@@ -66,11 +66,13 @@ export const RESIZE_MARKUPS = "Resize markups";
 export const ROTATE_MARKUP = "Rotate markup";
 export const ROTATE_MARKUPS = "Rotate markups";
 export const MOVE_VERTEX = "Move vertex";
+export const ADD_VERTEX = "Add vertex";
 export const COPY_MARKUP = "Copy markup";
 export const COPY_MARKUPS = "Copy markups";
 export const PASTE_MARKUP = "Paste markup";
 export const PASTE_MARKUPS = "Paste markups";
 export const CROSSING_AREA = "The area would cross itself, so the vertex went back.";
+export const CROSSING_ZONE = "The zone would cross itself, so the vertex went back.";
 export const GROUP_MARKUPS = "Group markups";
 export const UNGROUP_MARKUPS = "Ungroup markups";
 export const ALIGN_MARKUPS = "Align markups";
@@ -97,6 +99,8 @@ type Edit =
   | { kind: "resize"; at: HandleAt; box: Rect; before: Markup[] }
   | { kind: "rotate"; box: Rect; before: Markup[] }
   | { kind: "vertex"; index: number; before: Markup[] }
+  /** Founder 2026-12-02: a vertex added after `index`, from the middle of its edge. */
+  | { kind: "insert"; index: number; before: Markup[] }
   | { kind: "copy"; before: Markup[]; ids: string[] };
 
 type Gesture = {
@@ -221,6 +225,13 @@ function edited(e: Edit, g: Gesture, point: Point): Markup[] {
       const v = m.points[e.index];
       return [setVertex(m, e.index, { x: v.x + d.x, y: v.y + d.y })];
     }
+    case "insert": {
+      const [m] = e.before;
+      const a = m.points[e.index];
+      const b = m.points[(e.index + 1) % m.points.length];
+      const p = { x: (a.x + b.x) / 2 + d.x, y: (a.y + b.y) / 2 + d.y };
+      return [{ ...m, points: [...m.points.slice(0, e.index + 1), p, ...m.points.slice(e.index + 1)] } as Markup];
+    }
     case "copy": {
       const move = g.at.shift ? constrain45(d) : d;
       let i = 0;
@@ -246,11 +257,11 @@ function commitEdit(e: Edit, g: Gesture, point: Point): void {
     setSelection(after.map((m) => m.id));
     return;
   }
-  if (e.kind === "vertex" && after[0].type === "area" && selfIntersects(after[0].points)) {
-    toast({ title: CROSSING_AREA, variant: "info" });
+  if ((e.kind === "vertex" || e.kind === "insert") && (after[0].type === "area" || after[0].type === "zone") && selfIntersects(after[0].points)) {
+    toast({ title: after[0].type === "zone" ? CROSSING_ZONE : CROSSING_AREA, variant: "info" });
     return;
   }
-  const label = e.kind === "vertex" ? MOVE_VERTEX : e.kind === "resize" ? (many ? RESIZE_MARKUPS : RESIZE_MARKUP) : many ? ROTATE_MARKUPS : ROTATE_MARKUP;
+  const label = e.kind === "insert" ? ADD_VERTEX : e.kind === "vertex" ? MOVE_VERTEX : e.kind === "resize" ? (many ? RESIZE_MARKUPS : RESIZE_MARKUP) : many ? ROTATE_MARKUPS : ROTATE_MARKUP;
   executeOp({ kind: "markups.update", documentId, before: e.before, after }, label);
 }
 
@@ -311,7 +322,9 @@ export function selectGesture(phase: "start" | "move" | "end" | "cancel", point:
           ? { kind: "resize", at: handle.at, box: handles.box, before: selected }
           : handle.kind === "rotate"
             ? { kind: "rotate", box: handles.box, before: selected }
-            : { kind: "vertex", index: handle.index, before: selected };
+            : handle.kind === "insert"
+              ? { kind: "insert", index: handle.index, before: selected }
+              : { kind: "vertex", index: handle.index, before: selected };
       gesture = { at, start: point, hit: null, kind: "edit", points: [point], moved: false, edit };
       return;
     }
@@ -370,9 +383,9 @@ export function selectGesture(phase: "start" | "move" | "end" | "cancel", point:
     setMoveDrag({ ids: editableOnPage(g.at).map((m) => m.id), documentId: g.at.documentId, delta: { x: point.x - g.start.x, y: point.y - g.start.y } });
     commitMove();
   } else if (g.kind === "edit") {
-    // A handle pressed without moving does nothing.
+    // A handle pressed without moving does nothing (an edge's middle: adds the vertex there).
     setPreview(null);
-    if (g.moved && g.edit) commitEdit(g.edit, g, point);
+    if (g.edit && (g.moved || g.edit.kind === "insert")) commitEdit(g.edit, g, g.moved ? point : g.start);
   } else if (g.kind === "press" && g.hit) {
     if (g.at.shift) toggle(grouped(g.at, [g.hit.id]));
     else setSelection(grouped(g.at, [g.hit.id]));
