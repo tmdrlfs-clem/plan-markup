@@ -145,7 +145,7 @@ describe("SprinklerPanel (Story 9.2)", () => {
     expect(calibrateStore.getState().open).toBe(true);
   });
 
-  it("shows the tip, the empty checklist and arms Fill zone / Polygon zone", async () => {
+  it("shows the tip, the empty checklist and arms Polygon zone (Fill zone is hidden)", async () => {
     const user = setup([]);
     expect(screen.getByText(ZONES_TIP)).toBeTruthy();
     expect(screen.getByText(NO_ZONES)).toBeTruthy();
@@ -153,10 +153,7 @@ describe("SprinklerPanel (Story 9.2)", () => {
     expect(screen.getByTestId("advisory-notice").textContent).toMatch(/advisory\. The designer remains responsible for compliance with NZS 4541/);
     const items = within(screen.getByTestId("sprinkler-checklist")).getAllByRole("listitem");
     expect(items.map((li) => li.getAttribute("data-done"))).toEqual(["false", "false", "false"]);
-    await user.click(screen.getByRole("button", { name: /Fill zone/ }));
-    expect(viewerStore.getState().tool).toBe("fill");
-    expect(zoneDrawStore.getState().tool).toBe("fill");
-    expect(screen.getByRole("button", { name: /Fill zone/ }).getAttribute("aria-pressed")).toBe("true");
+    expect(screen.queryByRole("button", { name: /Fill zone/ })).toBeNull();
     await user.click(screen.getByRole("button", { name: /Polygon zone/ }));
     expect(viewerStore.getState().tool).toBe("area");
     expect(zoneDrawStore.getState().tool).toBe("area");

@@ -42,6 +42,19 @@ describe("handles of boxes and clouds (Story 5.5, D3)", () => {
   });
 });
 
+describe("edge handles of closed outlines (founder 2026-12-02)", () => {
+  it("a zone, an area and a polygon have one on each long enough edge; a rectangle and a cloud none", () => {
+    for (const type of ["zone", "area", "polygon"] as const) {
+      expect(kinds({ ...shape("cloud"), type } as Markup).filter((k) => k === "insert")).toHaveLength(4);
+    }
+    expect(kinds(shape("rectangle"))).not.toContain("insert");
+    expect(kinds(shape("cloud"))).not.toContain("insert");
+    // An edge shorter than three handles on screen gets none.
+    const tiny = { ...shape("cloud"), type: "area", points: [{ x: 0, y: 0 }, { x: 10, y: 0 }, { x: 10, y: 100 }] } as Markup;
+    expect(handlesOf([tiny], view)!.handles.filter((h) => h.kind === "insert").map((h) => (h as { index: number }).index)).toEqual([1, 2]);
+  });
+});
+
 describe("vertex handles of text markups (Story 5.6)", () => {
   const box = boxCorners({ x: 0, y: 0 }, { x: 200, y: 100 });
   const text = (type: Markup["type"], points: { x: number; y: number }[]) => ({ ...shape("rectangle"), type, points, text: "x" }) as Markup;

@@ -3,12 +3,14 @@
 // handle above its top edge, and with one markup selected a handle on each
 // vertex (Story 5.5, D3: not a rectangle's or an ellipse's: a corner drag would
 // skew the box; Story 5.6: of a text markup only a callout's tip and a Cloud+'s
-// cloud corners). Laid out and hit in canvas device px, painted on layer 2 with the
+// cloud corners). Founder 2026-12-02: a closed outline (a zone, an area, a
+// polygon) also has a small round handle on each edge's middle: a drag (or a
+// click) there adds a vertex. Laid out and hit in canvas device px, painted on layer 2 with the
 // selection outline.
 
 import { markupBounds, type Point, type Rect } from "@/core/markup/geometry";
 import { boxPoint, type HandleAt } from "@/core/markup/transform";
-import type { Markup } from "@/core/schema/markup";
+import { MAX_POLYLINE_POINTS, type Markup } from "@/core/schema/markup";
 import type { LayerView } from "@/features/viewer";
 
 /** A handle's side, in CSS px (the --canvas-handle-size token's default). */
@@ -23,7 +25,9 @@ const HANDLE_SLOP_PX = 2;
 export type Handle =
   | { kind: "resize"; at: HandleAt; device: Point; cursor: string }
   | { kind: "rotate"; device: Point; cursor: string }
-  | { kind: "vertex"; index: number; device: Point; cursor: string };
+  | { kind: "vertex"; index: number; device: Point; cursor: string }
+  /** Founder 2026-12-02: the middle of the edge from vertex `index` to the next: a new vertex goes in after `index`. */
+  | { kind: "insert"; index: number; device: Point; cursor: string };
 
 export type Handles = { box: Rect; handles: Handle[] };
 
@@ -88,10 +92,24 @@ export function handlesOf(markups: readonly Markup[], view: LayerView): Handles 
   // Review R2: a point (one count marker) has nothing to turn.
   if (box.width > 0 || box.height > 0) handles.push({ kind: "rotate", device: { x: centre.x, y: d.y0 - ROTATE_GAP_PX * view.dpr }, cursor: "crosshair" });
   if (markups.length === 1) {
-    for (const index of vertexIndices(markups[0])) handles.push({ kind: "vertex", index, device: view.toDevice(markups[0].points[index]), cursor: "crosshair" });
+    const m = markups[0];
+    for (const index of vertexIndices(m)) handles.push({ kind: "vertex", index, device: view.toDevice(m.points[index]), cursor: "crosshair" });
+    if (INSERTS.has(m.type) && m.points.length < MAX_POLYLINE_POINTS) {
+      // An edge too short on screen for a handle between its vertices' handles gets none.
+      const room = 3 * HANDLE_PX * view.dpr;
+      for (let index = 0; index < m.points.length; index++) {
+        const a = view.toDevice(m.points[index]);
+        const b = view.toDevice(m.points[(index + 1) % m.points.length]);
+        if (Math.hypot(b.x - a.x, b.y - a.y) < room) continue;
+        handles.push({ kind: "insert", index, device: { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }, cursor: "copy" });
+      }
+    }
   }
   return { box, handles };
 }
+
+/** Founder 2026-12-02: the closed outlines whose edges take a new vertex. */
+const INSERTS: ReadonlySet<Markup["type"]> = new Set<Markup["type"]>(["zone", "area", "polygon"]);
 
 /** The points of `m` that get a vertex handle. */
 export function vertexIndices(m: Markup): number[] {
@@ -124,12 +142,12 @@ export function vertexIndices(m: Markup): number[] {
   }
 }
 
-/** The handle at device point `p`: vertices first, then rotate, then resize; null when none. */
+/** The handle at device point `p`: vertices first, then edge middles, rotate, resize; null when none. */
 export function handleAt(h: Handles | null, p: Point, dpr: number): Handle | null {
   if (!h) return null;
   const reach = (HANDLE_PX / 2 + HANDLE_SLOP_PX) * dpr;
   const near = (x: Handle) => Math.abs(x.device.x - p.x) <= reach && Math.abs(x.device.y - p.y) <= reach;
-  const order: Handle["kind"][] = ["vertex", "rotate", "resize"];
+  const order: Handle["kind"][] = ["vertex", "insert", "rotate", "resize"];
   for (const kind of order) {
     const found = h.handles.find((x) => x.kind === kind && near(x));
     if (found) return found;
@@ -153,9 +171,10 @@ export function paintHandles(c: CanvasRenderingContext2D, h: Handles, view: Laye
     c.stroke();
   }
   for (const x of h.handles) {
-    if (x.kind === "rotate") {
+    if (x.kind === "rotate" || x.kind === "insert") {
+      // An edge's middle: a smaller circle, so it is not taken for a vertex.
       c.beginPath();
-      c.arc(x.device.x, x.device.y, size / 2, 0, 2 * Math.PI);
+      c.arc(x.device.x, x.device.y, x.kind === "insert" ? size / 3 : size / 2, 0, 2 * Math.PI);
       c.fill();
       c.stroke();
     } else {
