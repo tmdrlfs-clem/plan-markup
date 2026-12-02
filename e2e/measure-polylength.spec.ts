@@ -72,6 +72,7 @@ async function clickCorner(page: Page, x: number, y: number) {
 
 async function calibrateRatio(page: Page, ratio: string) {
   await scale(page).click();
+  await calibrate(page).getByRole("tab", { name: "By ratio" }).click();
   await calibrate(page).getByTestId("calibrate-ratio").fill(ratio);
   await calibrate(page).getByRole("button", { name: "Apply" }).click();
   await expect(calibrate(page)).toBeHidden();

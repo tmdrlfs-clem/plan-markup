@@ -96,6 +96,7 @@ test("select, move and delete: click, drag, Shift+click, nudge, Delete with Undo
   await canvas(page).focus();
   await page.keyboard.press("Alt+u");
   await scale(page).click();
+  await calibrate(page).getByRole("tab", { name: "By ratio" }).click();
   await calibrate(page).getByTestId("calibrate-ratio").fill("1:100");
   await calibrate(page).getByRole("button", { name: "Apply" }).click();
   await expect(calibrate(page)).toBeHidden();

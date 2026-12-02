@@ -96,6 +96,7 @@ test("NFR6: one 196 m² zone and a 600 m² floor of 15 zones, timed, with no lon
   await page.keyboard.press("Alt+4");
   await page.getByTestId("sprinkler-calibrate-first").getByRole("button", { name: "Calibrate" }).click();
   const dialog = page.getByRole("dialog", { name: "Calibrate" });
+  await dialog.getByRole("tab", { name: "By ratio" }).click();
   await dialog.getByTestId("calibrate-ratio").fill("1:100");
   await dialog.getByRole("button", { name: "Apply" }).click();
   await expect(dialog).toBeHidden();

@@ -89,6 +89,7 @@ test("4541 panel: calibrate first, polygon zone listed with use, hazard and area
   const first = page.getByTestId("sprinkler-calibrate-first");
   await expect(first).toContainText("Calibrate this page first");
   await first.getByRole("button", { name: "Calibrate" }).click();
+  await calibrate(page).getByRole("tab", { name: "By ratio" }).click();
   await calibrate(page).getByTestId("calibrate-ratio").fill("1:100");
   await calibrate(page).getByRole("button", { name: "Apply" }).click();
   await expect(calibrate(page)).toBeHidden();

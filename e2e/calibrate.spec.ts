@@ -100,6 +100,7 @@ test("calibrate: detected, ratio with a sheet on a range, conflict, undo / redo,
   await page.getByRole("menuitem", { name: "Calibrate…" }).click();
   await expect(dialog(page)).toBeVisible();
   await expect(dialog(page).getByTestId("tip-calibrate")).toHaveCount(0);
+  await dialog(page).getByRole("tab", { name: "By ratio" }).click();
   await dialog(page).getByTestId("calibrate-ratio").fill("1:100 @ A1");
   await choose(page, "Apply to", "Pages…");
   await dialog(page).getByTestId("calibrate-range").fill("2-3");

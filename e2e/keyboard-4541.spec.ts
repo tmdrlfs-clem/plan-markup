@@ -61,6 +61,10 @@ test("keyboard only: zone, use, Place heads, read the report; axe clean", async 
   await page.keyboard.press("Enter");
   const dialog = page.getByRole("dialog", { name: "Calibrate" });
   await expect(dialog).toBeVisible();
+  // It opens on By two points; the arrow key moves to By ratio.
+  await tabTo(page, dialog.getByRole("tab", { name: "By two points" }));
+  await page.keyboard.press("ArrowRight");
+  await expect(dialog.getByRole("tab", { name: "By ratio" })).toHaveAttribute("aria-selected", "true");
   await tabTo(page, dialog.getByTestId("calibrate-ratio"));
   await page.keyboard.type("1:100");
   await tabTo(page, dialog.getByRole("button", { name: "Apply" }));

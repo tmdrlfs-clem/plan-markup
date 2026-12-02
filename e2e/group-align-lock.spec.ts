@@ -113,6 +113,7 @@ test("group, reorder, align and lock: Ctrl+G / Ctrl+Shift+G, Ctrl+Shift+], the c
   await canvas(page).focus();
   await page.keyboard.press("Alt+u");
   await scale(page).click();
+  await calibrate(page).getByRole("tab", { name: "By ratio" }).click();
   await calibrate(page).getByTestId("calibrate-ratio").fill("1:100");
   await calibrate(page).getByRole("button", { name: "Apply" }).click();
   await expect(calibrate(page)).toBeHidden();

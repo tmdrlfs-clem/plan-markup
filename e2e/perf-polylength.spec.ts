@@ -84,6 +84,7 @@ test("Polylength on L17 at 1:75 and L21 from its detected 1:75 @ A1 reads the pr
 
   await open(page, L17);
   await scale(page).click();
+  await calibrate(page).getByRole("tab", { name: "By ratio" }).click();
   await calibrate(page).getByTestId("calibrate-ratio").fill("1:75");
   await calibrate(page).getByRole("button", { name: "Apply" }).click();
   await expect(scale(page)).toHaveText("Scale 1:75");

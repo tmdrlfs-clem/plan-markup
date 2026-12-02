@@ -115,6 +115,7 @@ test("area and count: count without a scale, Esc keeps it; area live, Enter / fi
   await expect(tool(page, "Area")).toBeChecked();
   await expect(prompt(page)).toBeVisible();
   await scale(page).click();
+  await calibrate(page).getByRole("tab", { name: "By ratio" }).click();
   await calibrate(page).getByTestId("calibrate-ratio").fill("1:100");
   await calibrate(page).getByRole("button", { name: "Apply" }).click();
   await expect(calibrate(page)).toBeHidden();

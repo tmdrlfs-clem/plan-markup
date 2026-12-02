@@ -75,6 +75,7 @@ test("dynamic fill: hold inside the rectangle, Enter adds its area; a hold outsi
   await expect(page.getByText(/Dynamic fill: press and hold inside a room/)).toBeVisible();
   await expect(prompt(page)).toBeVisible();
   await scale(page).click();
+  await calibrate(page).getByRole("tab", { name: "By ratio" }).click();
   await calibrate(page).getByTestId("calibrate-ratio").fill("1:100");
   await calibrate(page).getByRole("button", { name: "Apply" }).click();
   await expect(calibrate(page)).toBeHidden();

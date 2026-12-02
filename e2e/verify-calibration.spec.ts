@@ -79,7 +79,9 @@ test("verify a calibration: match, Esc, mismatch, ft-in, Recalibrate as one undo
 
   // Calibrate 1:100 by ratio.
   await (await menu(page, "Calibrate…")).click();
+  await calibrate(page).getByRole("tab", { name: "By ratio" }).click();
   await calibrate(page).getByTestId("calibrate-ratio").fill("1:100");
+  await calibrate(page).getByRole("tab", { name: "By ratio" }).click();
   await calibrate(page).getByTestId("calibrate-ratio").press("Enter");
   await expect(scale(page)).toHaveText("Scale 1:100");
 

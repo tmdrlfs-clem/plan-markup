@@ -97,6 +97,7 @@ test("resize, rotate, vertex, copy and paste: handles, Ctrl+C / V / Shift+V, Ctr
 
   // 1:100; an area around the rectangle; Select; click inside selects it.
   await scale(page).click();
+  await calibrate(page).getByRole("tab", { name: "By ratio" }).click();
   await calibrate(page).getByTestId("calibrate-ratio").fill("1:100");
   await calibrate(page).getByRole("button", { name: "Apply" }).click();
   await expect(calibrate(page)).toBeHidden();

@@ -176,6 +176,7 @@ test("the admin saves edited rule figures as a draft version; nobody uses it unt
     await openPdf(userPage);
     await showPanel(userPage);
     await userPage.getByTestId("sprinkler-calibrate-first").getByRole("button", { name: "Calibrate" }).click();
+    await calibrate(userPage).getByRole("tab", { name: "By ratio" }).click();
     await calibrate(userPage).getByTestId("calibrate-ratio").fill("1:100");
     await calibrate(userPage).getByRole("button", { name: "Apply" }).click();
     await expect(calibrate(userPage)).toBeHidden();
