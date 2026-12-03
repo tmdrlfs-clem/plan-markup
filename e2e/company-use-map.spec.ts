@@ -147,6 +147,7 @@ test("a company admin edits the use → hazard mapping: new zones of the company
     await openPdf(memberPage);
     await showPanel(memberPage);
     await memberPage.getByTestId("sprinkler-calibrate-first").getByRole("button", { name: "Calibrate" }).click();
+    await calibrate(memberPage).getByRole("tab", { name: "By ratio" }).click();
     await calibrate(memberPage).getByTestId("calibrate-ratio").fill("1:100");
     await calibrate(memberPage).getByRole("button", { name: "Apply" }).click();
     await expect(calibrate(memberPage)).toBeHidden();

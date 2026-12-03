@@ -187,8 +187,8 @@ function CalibrateBody() {
 
       <Tabs value={ui.method} onValueChange={(v) => setCalibrateDraft({ method: v as typeof ui.method })}>
         <TabsList aria-label="Calibrate by">
-          <TabsTrigger value="ratio">By ratio</TabsTrigger>
           <TabsTrigger value="points">By two points</TabsTrigger>
+          <TabsTrigger value="ratio">By ratio</TabsTrigger>
         </TabsList>
         <TabsContent value="ratio" className="flex flex-col gap-2">
           <TextInput

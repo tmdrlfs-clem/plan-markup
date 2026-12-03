@@ -69,6 +69,7 @@ test("measurements panel: empty state, groups with totals, units, row selects, E
 
   // 1:100, then two lengths and an area around the rectangle.
   await scale(page).click();
+  await calibrate(page).getByRole("tab", { name: "By ratio" }).click();
   await calibrate(page).getByTestId("calibrate-ratio").fill("1:100");
   await calibrate(page).getByRole("button", { name: "Apply" }).click();
   await expect(calibrate(page)).toBeHidden();

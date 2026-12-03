@@ -50,7 +50,8 @@ const CLOSED: CalibrateState = {
   picking: false,
   pickStep: 1,
   pageIndex: 0,
-  method: "ratio",
+  // Founder 2026-12-02: By two points first, the method most used.
+  method: "points",
   ratioText: "",
   distanceText: "",
   distanceUnit: "mm",

@@ -103,11 +103,21 @@ describe("CalibrateDialog (Story 4.3)", () => {
     expect(within(again).queryByTestId("tip-calibrate")).toBeNull();
   });
 
+  it("founder 2026-12-02: it opens on By two points, the first tab", async () => {
+    wrap();
+    act(() => openCalibrate());
+    const dialog = await screen.findByRole("dialog", { name: "Calibrate" });
+    const tabs = within(dialog).getAllByRole("tab");
+    expect(tabs.map((t) => t.textContent)).toEqual(["By two points", "By ratio"]);
+    expect(tabs[0].getAttribute("aria-selected")).toBe("true");
+  });
+
   it("by ratio with a sheet qualifier, to a page range of mixed sizes, is one undo step; Enter applies", async () => {
     const user = userEvent.setup();
     wrap();
     act(() => openCalibrate());
     const dialog = await screen.findByRole("dialog", { name: "Calibrate" });
+    await user.click(within(dialog).getByRole("tab", { name: "By ratio" }));
     const ratio = within(dialog).getByTestId("calibrate-ratio");
     await user.type(ratio, "1:100 @ A1");
     act(() => calibrateStore.setState({ scope: "range", rangeText: "1-2" }));
@@ -130,6 +140,7 @@ describe("CalibrateDialog (Story 4.3)", () => {
     wrap();
     act(() => openCalibrate());
     const dialog = await screen.findByRole("dialog", { name: "Calibrate" });
+    await user.click(within(dialog).getByRole("tab", { name: "By ratio" }));
     await user.type(within(dialog).getByTestId("calibrate-ratio"), "scale");
     await user.click(within(dialog).getByRole("button", { name: "Apply" }));
     expect(within(dialog).getByText("Enter a ratio like 1:100 or 1:100 @ A1")).toBeInTheDocument();
@@ -176,6 +187,7 @@ describe("CalibrateDialog (Story 4.3)", () => {
     wrap();
     act(() => openCalibrate());
     const dialog = await screen.findByRole("dialog", { name: "Calibrate" });
+    await user.click(within(dialog).getByRole("tab", { name: "By ratio" }));
     await user.type(within(dialog).getByTestId("calibrate-ratio"), "1:100");
     await user.click(within(dialog).getByRole("button", { name: "Different vertical scale" }));
     await user.type(within(dialog).getByTestId("calibrate-y-ratio"), "1:50");
@@ -247,6 +259,7 @@ describe("CalibrateDialog (Story 4.3)", () => {
     act(() => openCalibrate());
     expect(calibrateStore.getState().distanceUnit).toBe("m");
     const dialog = await screen.findByRole("dialog", { name: "Calibrate" });
+    await user.click(within(dialog).getByRole("tab", { name: "By ratio" }));
     act(() => viewerStore.setState({ pageIndex: 0 }));
     await user.type(within(dialog).getByTestId("calibrate-ratio"), "1:100 @ A3");
     await user.click(within(dialog).getByRole("button", { name: "Different vertical scale" }));

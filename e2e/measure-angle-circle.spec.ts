@@ -100,6 +100,7 @@ test("angle, radius and diameter: a right angle without a scale, the circle thro
   await armMeasureTool(page, "Radius");
   await expect(prompt(page)).toBeVisible();
   await scale(page).click();
+  await calibrate(page).getByRole("tab", { name: "By ratio" }).click();
   await calibrate(page).getByTestId("calibrate-ratio").fill("1:100");
   await calibrate(page).getByRole("button", { name: "Apply" }).click();
   await expect(calibrate(page)).toBeHidden();

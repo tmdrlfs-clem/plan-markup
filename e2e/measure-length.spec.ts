@@ -63,6 +63,7 @@ async function clickCorner(page: Page, x: number, y: number) {
 
 async function calibrateRatio(page: Page, ratio: string, units?: string) {
   await scale(page).click();
+  await calibrate(page).getByRole("tab", { name: "By ratio" }).click();
   await calibrate(page).getByTestId("calibrate-ratio").fill(ratio);
   if (units) {
     await calibrate(page).getByRole("combobox", { name: "Units" }).click();
