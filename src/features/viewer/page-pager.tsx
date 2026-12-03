@@ -166,13 +166,16 @@ export function PagePager() {
         disabledReason={single ?? "Already on the last page"}
         onClick={viewerCommands.lastPage}
       />
-      {label ? (
-        <Tooltip content={label.full}>
-          <span data-testid="sheet-label" tabIndex={0} className="num max-w-[160px] truncate rounded-sm px-1 text-ws-xs text-text focus-ring">
-            {label.short}
-          </span>
-        </Tooltip>
-      ) : null}
+      {/* A fixed-width slot, so the buttons do not move when the sheet label changes length. */}
+      <span className="flex w-[160px] shrink-0 items-center">
+        {label ? (
+          <Tooltip content={label.full}>
+            <span data-testid="sheet-label" tabIndex={0} className="num max-w-full truncate rounded-sm px-1 text-ws-xs text-text focus-ring">
+              {label.short}
+            </span>
+          </Tooltip>
+        ) : null}
+      </span>
     </div>
   );
 }
