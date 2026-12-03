@@ -200,6 +200,11 @@ export const COVER_COLOR = "#ffffff";
  * the editor decoded, scaled down and re-encoded (never SVG).
  */
 export const MAX_IMAGE_SRC_LENGTH = 12_000_000;
+/**
+ * What one markup made in the editor may carry (its picture and PDF, data URL characters):
+ * every markup is saved in one request, and the host refuses a request over 4.5 MB.
+ */
+export const MAX_SAVED_MARKUP_LENGTH = 3_800_000;
 export const IMAGE_SRC_PATTERN = /^data:image\/(png|jpeg);base64,[A-Za-z0-9+/]+={0,2}$/;
 /** Story 5.13: a signature stamp is an image of the signature with its caption, and who signed when. */
 export const signatureMetaSchema = z.object({ signer: z.string().max(100), date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/) });

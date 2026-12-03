@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+vi.mock("@/components/ui/toast-store", () => ({ toast: vi.fn() }));
 vi.mock("./actions", () => ({ ensureMarkupSet: vi.fn(), saveSetCalibrations: vi.fn(), applyMarkupOps: vi.fn(), loadMarkupSet: vi.fn(), hasMarkupsOnOtherVersion: vi.fn(), listMyMarkupSets: vi.fn(), loadMarkupSetPages: vi.fn() }));
 
 import type { Calibration } from "@/core/calibration/calibration";
@@ -8,9 +9,10 @@ import type { ApplyMarkupOpsInput, MarkupOpResult, SavedMarkup } from "@/core/ma
 import type { Markup } from "@/core/schema/markup";
 import type { Layer } from "@/core/schema/layer";
 import type { LoadedMarkupSet } from "@/lib/db/markups";
+import { toast } from "@/components/ui/toast-store";
 import { memoryOpQueue, type OpQueueBackend } from "@/lib/idb/op-queue";
 
-import { createMarkupSetSync, FIRST_RETRY_MS, isSaveShortcut, MAX_RETRY_MS, type SnapshotStore } from "./sync";
+import { createMarkupSetSync, FIRST_RETRY_MS, isSaveShortcut, MAX_RETRY_MS, MAX_SENDABLE_OP_BYTES, TOO_LARGE_TO_SAVE, type SnapshotStore } from "./sync";
 
 const SHA = "a".repeat(64);
 const USER = "11111111-1111-4111-8111-111111111111";
@@ -156,6 +158,21 @@ describe("markup ops (Story 6.2)", () => {
     sync.onOp(add(a));
     await sync.flush();
     expect(opsOf(deps, 2)).toEqual([expect.objectContaining({ markupId: M1, kind: "create", baseVersion: 2 })]);
+  });
+
+  it("a markup too large for any request is dropped with a warning, not retried; the edits after it are saved (2026-12-03)", async () => {
+    const { state, deps, sync } = setup();
+    const big = { ...line(M1), type: "text", text: "x".repeat(MAX_SENDABLE_OP_BYTES) } as unknown as Markup;
+    const b = line(M2, 3);
+    state.list = [big];
+    sync.onOp(add(big));
+    await sync.flush();
+    state.list = [big, b];
+    sync.onOp(add(b));
+    await sync.flush();
+    expect(toast).toHaveBeenCalledWith(expect.objectContaining({ title: TOO_LARGE_TO_SAVE }));
+    expect(deps.apply.mock.calls.flatMap(([input]) => (input as ApplyMarkupOpsInput).ops.map((o) => o.markupId))).toEqual([M2]);
+    expect(sync.status().state).toBe("saved");
   });
 
   it("batches changes and sends nothing for an op that changed nothing", async () => {

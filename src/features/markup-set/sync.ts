@@ -26,6 +26,8 @@ import { useEffect } from "react";
 import { createStore } from "zustand/vanilla";
 import { z } from "zod";
 
+import { toast } from "@/components/ui/toast-store";
+
 import type { Calibration } from "@/core/calibration/calibration";
 import { opParts, type DocOp } from "@/core/commands/ops";
 import { uuidv7 } from "@/core/ids/uuid";
@@ -46,6 +48,9 @@ import { markOtherVersion } from "./markup-sets-ui";
 export const SAVE_DELAY_MS = 300;
 /** A request carries ops up to about this many bytes of JSON (one op always goes). */
 export const MAX_REQUEST_BYTES = 4_000_000;
+/** One op larger than this can never be saved (the host refuses requests over 4.5 MB): it is dropped, not retried. */
+export const MAX_SENDABLE_OP_BYTES = 4_300_000;
+export const TOO_LARGE_TO_SAVE = "A markup is too large to save";
 /** Retry delays: 1 s, doubling, at most 30 s. */
 export const FIRST_RETRY_MS = 1_000;
 export const MAX_RETRY_MS = 30_000;
@@ -402,7 +407,19 @@ export function createMarkupSetSync(deps: SyncDeps): MarkupSetSync {
       const head = await queue.head(userId, HEAD).catch(() => [] as QueueEntry[]);
       if (head.length === 0) break;
       setStatus({ state: "saving", pending: Math.max(status.pending, head.length) });
-      const outcome = await send(queue, batchOf(head)).catch(() => ({ failed: true as const, code: "INTERNAL" as ResultCode }));
+      const batch = batchOf(head);
+      const only = batch.length === 1 && batch[0].kind === "markup" ? batch[0] : null;
+      if (only && JSON.stringify(only.op).length > MAX_SENDABLE_OP_BYTES) {
+        // Retrying it would hold back every edit after it, for good.
+        await queue.remove([only.seq!]);
+        toast({
+          title: TOO_LARGE_TO_SAVE,
+          description: "It shows until the drawing is closed but is not kept. Undo it and copy or capture a smaller part.",
+          variant: "danger",
+        });
+        continue;
+      }
+      const outcome = await send(queue, batch).catch(() => ({ failed: true as const, code: "INTERNAL" as ResultCode }));
       if (outcome.failed) {
         setStatus({ state: failureState(outcome.code, online()), pending: await queue.count(userId).catch(() => status.pending) });
         scheduleRetry();

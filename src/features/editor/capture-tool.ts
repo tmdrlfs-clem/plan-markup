@@ -12,7 +12,7 @@ import { pageIdOf } from "@/core/calibration/calibration";
 import { captureMarkups, MAX_CAPTURE_MARKUPS, type Point } from "@/core/capture/capture";
 import { uuidv7 } from "@/core/ids/uuid";
 import { IMAGE_MAX_SIDE_PX } from "@/core/markup/image";
-import { DEFAULT_MARKUP_STYLE, IMAGE_SRC_PATTERN, MAX_IMAGE_SRC_LENGTH, type Markup } from "@/core/schema/markup";
+import { DEFAULT_MARKUP_STYLE, IMAGE_SRC_PATTERN, MAX_SAVED_MARKUP_LENGTH, type Markup } from "@/core/schema/markup";
 import { setCaptureSink, setTool, type CaptureData, type LayerView } from "@/features/viewer";
 
 import { paintMarkupsPreview } from "./measure-tool";
@@ -36,22 +36,32 @@ export function captureOutcome(data: CaptureData, now = new Date().toISOString()
   return { markups: [image], kind: "image", truncated: false };
 }
 
-/** `canvas` as a PNG data URL, scaled down to IMAGE_MAX_SIDE_PX; null when too large or unreadable. */
+/**
+ * `canvas` as a PNG data URL, scaled down to IMAGE_MAX_SIDE_PX and further until it is small
+ * enough to be saved (MAX_SAVED_MARKUP_LENGTH); null when unreadable.
+ */
 function pngDataUrl(canvas: HTMLCanvasElement): string | null {
-  const k = Math.min(1, IMAGE_MAX_SIDE_PX / Math.max(canvas.width, canvas.height));
-  let source = canvas;
-  if (k < 1) {
-    source = document.createElement("canvas");
-    source.width = Math.max(1, Math.round(canvas.width * k));
-    source.height = Math.max(1, Math.round(canvas.height * k));
-    source.getContext("2d")?.drawImage(canvas, 0, 0, source.width, source.height);
+  let k = Math.min(1, IMAGE_MAX_SIDE_PX / Math.max(canvas.width, canvas.height));
+  for (let tries = 0; tries < 6; tries++) {
+    let source = canvas;
+    if (k < 1) {
+      source = document.createElement("canvas");
+      source.width = Math.max(1, Math.round(canvas.width * k));
+      source.height = Math.max(1, Math.round(canvas.height * k));
+      source.getContext("2d")?.drawImage(canvas, 0, 0, source.width, source.height);
+    }
+    let src: string;
+    try {
+      src = source.toDataURL("image/png");
+    } catch {
+      return null;
+    }
+    if (!IMAGE_SRC_PATTERN.test(src)) return null;
+    if (src.length <= MAX_SAVED_MARKUP_LENGTH) return src;
+    // A PNG's size goes with its area: aim a little under the limit.
+    k *= Math.sqrt(MAX_SAVED_MARKUP_LENGTH / src.length) * 0.9;
   }
-  try {
-    const src = source.toDataURL("image/png");
-    return src.length <= MAX_IMAGE_SRC_LENGTH && IMAGE_SRC_PATTERN.test(src) ? src : null;
-  } catch {
-    return null;
-  }
+  return null;
 }
 
 /** The capture drawn upright as it was on screen, on a transparent background, as a PNG. */
