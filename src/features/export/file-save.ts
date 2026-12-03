@@ -185,16 +185,18 @@ export async function saveDrawing({ as = false }: { as?: boolean } = {}): Promis
  * checked against its hash) and the markups to put back when the drawing has
  * none saved in Plan Markup. Null: open the file as it is.
  */
-export async function openSavedPdf(file: File): Promise<{ base: File; record: SaveRecord } | null> {
+export async function openSavedPdf(file: File): Promise<{ base: File; record: SaveRecord } | "changed" | null> {
   try {
     const tail = new Uint8Array(await file.slice(Math.max(0, file.size - 4 * 1024 * 1024)).arrayBuffer());
     if (!mayHoldSaveRecord(tail)) return null;
     const bytes = new Uint8Array(await file.arrayBuffer());
     const record = await readSaveInWorker(bytes.slice());
-    if (!record || !onlyOurUpdate(bytes, record.baseLength)) return null;
+    if (!record) return null;
+    // Saved here, then changed in another app (Revu saved over it): it opens as it is.
+    if (!onlyOurUpdate(bytes, record.baseLength)) return "changed";
     const base = bytes.slice(0, record.baseLength);
     const digest = Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", base)), (b) => b.toString(16).padStart(2, "0")).join("");
-    if (digest !== record.baseSha256) return null;
+    if (digest !== record.baseSha256) return "changed";
     return { base: new File([base], file.name, { type: "application/pdf", lastModified: file.lastModified }), record };
   } catch {
     return null;

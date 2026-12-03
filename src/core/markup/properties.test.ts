@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { DEFAULT_MARKUP_STYLE, markupSchema, type Markup } from "@/core/schema/markup";
 
-import { fieldsOf, formatOf, sharedFields, sharedValue, sizeLabel, subjectOf, withChange, withFormat } from "./properties";
+import { dashFor, fieldsOf, formatOf, lineStyleOf, sharedFields, sharedValue, sizeLabel, subjectOf, withChange, withFormat } from "./properties";
 
 const BOX = [
   { x: 0, y: 0 },
@@ -19,23 +19,54 @@ function make(type: string, extra: Record<string, unknown> = {}): Markup {
 
 describe("markup properties (Story 5.10)", () => {
   it("each type has its fields", () => {
-    expect([...fieldsOf(make("rectangle"))].sort()).toEqual(["color", "fill", "opacity", "subject", "width"]);
+    expect([...fieldsOf(make("rectangle"))].sort()).toEqual(["color", "fill", "lineStyle", "opacity", "status", "subject", "width"]);
     expect(fieldsOf(make("line")).has("fill")).toBe(false);
-    expect([...fieldsOf(make("length"))].sort()).toEqual(["color", "fontSize", "opacity", "subject", "width"]);
-    expect([...fieldsOf(make("text", { text: "A" }))].sort()).toEqual(["color", "fill", "fontSize", "opacity", "subject", "text", "width"]);
+    expect([...fieldsOf(make("length"))].sort()).toEqual(["color", "fontSize", "lineStyle", "opacity", "status", "subject", "width"]);
+    expect([...fieldsOf(make("text", { text: "A" }))].sort()).toEqual(["border", "color", "fill", "fontSize", "lineStyle", "opacity", "status", "subject", "text", "width"]);
+    expect(fieldsOf(make("pen")).has("lineStyle")).toBe(false);
     expect(fieldsOf(make("typewriter", { text: "A" })).has("width")).toBe(false);
-    expect([...fieldsOf(make("image", { src: "data:image/png;base64,AAAA" }))].sort()).toEqual(["opacity", "subject"]);
+    expect([...fieldsOf(make("image", { src: "data:image/png;base64,AAAA" }))].sort()).toEqual(["opacity", "status", "subject"]);
   });
 
   it("a selection shares the fields all have, in the panel's order; text only for one", () => {
     const text = make("text", { text: "A" });
-    expect(sharedFields([make("rectangle"), make("line")])).toEqual(["subject", "color", "width", "opacity"]);
+    expect(sharedFields([make("rectangle"), make("line")])).toEqual(["subject", "status", "color", "width", "lineStyle", "opacity"]);
     expect(sharedFields([text])).toContain("text");
     expect(sharedFields([text, make("text", { text: "B" })])).not.toContain("text");
     expect(sharedFields([])).toEqual([]);
     expect(sizeLabel([text])).toBe("Font size");
     expect(sizeLabel([make("length")])).toBe("Caption size");
     expect(sizeLabel([text, make("length")])).toBe("Text size");
+  });
+
+  it("a line style sets a dash at the line's width, follows width changes and is copied by the format painter", () => {
+    const dashed = withChange(make("rectangle"), { lineStyle: "dashed" });
+    expect(dashed.style.dash).toEqual([4, 2]);
+    expect(lineStyleOf(dashed.style.dash, dashed.style.width)).toBe("dashed");
+    const wide = withChange(dashed, { width: 3 });
+    expect(wide.style.dash).toEqual([12, 6]);
+    expect(lineStyleOf(wide.style.dash, 3)).toBe("dashed");
+    expect(withChange(wide, { lineStyle: "solid" }).style.dash).toBeUndefined();
+    expect(lineStyleOf([3, 1, 7], 1)).toBe("custom");
+    // A hairline's dashes stay visible.
+    expect(dashFor("dotted", 0.25)).toEqual([1, 1.5]);
+    // Format painter: the dash and a text box's cloud border go with the format.
+    const cloud = withChange(make("text", { text: "A" }), { cloud: true, lineStyle: "dashdot" });
+    expect(cloud.style.cloud).toBe(true);
+    const painted = withFormat(make("text", { text: "B" }), formatOf(cloud));
+    expect(painted.style.cloud).toBe(true);
+    expect(painted.style.dash).toEqual(cloud.style.dash);
+    expect(withFormat(cloud, formatOf(make("text", { text: "C" }))).style.cloud).toBeUndefined();
+    // A line style on a markup with none is ignored; a border only on a text box.
+    const pen = make("pen");
+    expect(withChange(pen, { lineStyle: "dashed" })).toBe(pen);
+    const rect = make("rectangle");
+    expect(withChange(rect, { cloud: true })).toBe(rect);
+    expect(markupSchema.safeParse(wide).success).toBe(true);
+  });
+
+  it("an area can be filled", () => {
+    expect(fieldsOf(make("area")).has("fill")).toBe(true);
   });
 
   it("a value shared or mixed; the subject defaults to the type's name", () => {

@@ -13,6 +13,7 @@ import { coverQuads, drawnBox, fontPoints, selectedLines, typewriterBox } from "
 import { matchFace, type PdfTextFace } from "@/core/pdf/font-match";
 import { orientBox } from "@/core/markup/text";
 import { charNear, decorationLines, quadsOf, selectionQuads, selectionText, wordSelection, type PageText } from "@/core/markup/text-select";
+import { withDefaultStyle } from "./tool-defaults";
 import { DEFAULT_COVER_STYLE, DEFAULT_MARKUP_STYLE, type Markup, type MarkupStyle, type TextMarkMarkup, type TextMarkup } from "@/core/schema/markup";
 import { isTextMarkTool, viewerStore, type LayerView, type TextMarkTool } from "@/features/viewer";
 
@@ -110,7 +111,7 @@ export function textMarkDrag(
     return;
   }
   const style = tool === "texthighlight" ? TEXT_HIGHLIGHT_STYLE : DEFAULT_MARKUP_STYLE;
-  const markup: Markup = { id: uuidv7(), pageId, createdAt: new Date().toISOString(), style, type: textMarkKind(tool), points: selected.quads, text: selected.text };
+  const markup: Markup = withDefaultStyle({ id: uuidv7(), pageId, createdAt: new Date().toISOString(), style, type: textMarkKind(tool), points: selected.quads, text: selected.text } as Markup);
   const documentId = at.documentId;
   const tabId = viewerStore.getState().tabId ?? undefined;
   if (tool === "replacetext") {

@@ -23,16 +23,19 @@ import { clipMatrix } from "../markup/clip";
 import { ATTACHMENT_ICON_PT } from "../markup/attachment";
 import { HELVETICA_ASCENT, HELVETICA_DESCENT, helveticaWidth } from "../pdf/helvetica";
 import { faceWidth, pdfFace, type PdfFace } from "../pdf/std-fonts";
+import { TEXT_LINE_HEIGHT, TEXT_PAD_PT, wrapText } from "../markup/text";
+import { AREA_FILL_OPACITY } from "../measure/area";
+import { COUNT_MARKER_PT } from "../markup/geometry";
 import { measureValue, polygonCentroid } from "./measure";
-import type { Calibration, LineEndingStyle, Markup, Rgb, TextStyle } from "./model";
+import type { Calibration, LineEndingStyle, Markup, Quad, Rgb, TextStyle } from "./model";
 
 export const FONT_NAME = "Helv";
 /** Label size for measurement captions, in pt. */
 export const LABEL_SIZE = 7;
 /** Size of a note icon, in pt. */
 export const NOTE_SIZE = 20;
-/** Fill opacity of area and dynamic-fill measurements. */
-export const AREA_FILL_OPACITY = 0.35;
+/** Fill opacity of area and dynamic-fill measurements (under the markup's own opacity). */
+export { AREA_FILL_OPACITY } from "../measure/area";
 /** Padding added around the drawn geometry (beyond half the stroke width). */
 const PAD = 1;
 /** Insert text's caret height, in points. */
@@ -211,20 +214,57 @@ function textCentered(ap: ApBuilder, str: string, c: Pt, size: number, color: Rg
   textAt(ap, str, x, y, size, color, angle);
 }
 
-/** Readable angle for a label along a segment (never upside down). */
-function labelAngle(a: Pt, b: Pt): number {
-  let t = Math.atan2(b[1] - a[1], b[0] - a[0]);
-  if (t > Math.PI / 2) t -= Math.PI;
-  if (t < -Math.PI / 2) t += Math.PI;
-  return t;
+/** The direction text reads upright in, on a page shown turned by its /Rotate (radians, user space). */
+function uprightAngle(m: Markup): number {
+  return (((m.pageRotate ?? 0) % 360) * Math.PI) / 180;
 }
 
-/** Caption above the middle of segment a→b (left side when reading). */
-function segmentCaption(ap: ApBuilder, str: string, a: Pt, b: Pt, color: Rgb, gap = 3): void {
-  const t = labelAngle(a, b);
+/** Readable angle for a label along a segment (never upside down as the page is shown). */
+function labelAngle(a: Pt, b: Pt, upright = 0): number {
+  let t = Math.atan2(b[1] - a[1], b[0] - a[0]) - upright;
+  while (t > Math.PI) t -= 2 * Math.PI;
+  while (t <= -Math.PI) t += 2 * Math.PI;
+  if (t > Math.PI / 2 + 1e-9) t -= Math.PI;
+  if (t < -Math.PI / 2 - 1e-9) t += Math.PI;
+  return t + upright;
+}
+
+/** A measurement caption's size: its Caption size, else LABEL_SIZE. */
+function labelSize(m: Markup): number {
+  return m.labelSize && m.labelSize > 0 ? m.labelSize : LABEL_SIZE;
+}
+
+/** `p` moved by the caption's offset (the user dragged it, Story 4.6). */
+function moved(m: Markup, p: Pt): Pt {
+  return m.labelOffset ? [p[0] + m.labelOffset[0], p[1] + m.labelOffset[1]] : p;
+}
+
+/** Caption above the middle of segment a→b (above as it reads), at the markup's caption size and offset. */
+function segmentCaption(ap: ApBuilder, m: Markup, str: string, a: Pt, b: Pt, color: Rgb, gap = 3): void {
+  const size = labelSize(m);
+  const t = labelAngle(a, b, uprightAngle(m));
   const mid: Pt = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
-  const off = gap + (LABEL_SIZE * 0.5);
-  textCentered(ap, str, [mid[0] - Math.sin(t) * off, mid[1] + Math.cos(t) * off], LABEL_SIZE, color, t);
+  const off = gap + size * 0.5;
+  textCentered(ap, str, moved(m, [mid[0] - Math.sin(t) * off, mid[1] + Math.cos(t) * off]), size, color, t);
+}
+
+/** A caption centred on `c` (moved by its offset), upright as the page is shown. */
+function uprightCaption(ap: ApBuilder, m: Markup, str: string, c: Pt, color: Rgb): void {
+  textCentered(ap, str, moved(m, c), labelSize(m), color, uprightAngle(m));
+}
+
+/** The longest segment of a polyline (where the app puts its caption). */
+function longestSegment(points: Pt[]): [Pt, Pt] {
+  let best = 1;
+  let longest = -1;
+  for (let i = 1; i < points.length; i++) {
+    const d = Math.hypot(points[i]![0] - points[i - 1]![0], points[i]![1] - points[i - 1]![1]);
+    if (d > longest) {
+      longest = d;
+      best = i;
+    }
+  }
+  return [points[best - 1]!, points[best]!];
 }
 
 /** Bézier ops for a circular arc (counter-clockwise from startDeg by sweepDeg), without the moveto. */
@@ -314,31 +354,93 @@ export function cloudPath(points: Pt[], intensity: number): { ops: string; contr
 
 export type TextLayout = { lines: string[]; size: number; lineHeight: number; margin: number };
 
-export function layoutText(str: string, size: number): TextLayout {
-  return { lines: str.split(/\r\n|\r|\n/), size, lineHeight: size * 1.2, margin: 3 };
+/** The padding inside a text box (the app's TEXT_PAD_PT). */
+export const TEXT_MARGIN = TEXT_PAD_PT;
+
+/**
+ * A text's lines at `size` in `face`: its line breaks and, with `maxWidth`, its words wrapped to
+ * that width as the app wraps them on screen (wrapText), so the saved text breaks where it shows.
+ */
+export function layoutText(str: string, size: number, face: PdfFace = pdfFace(), maxWidth: number | null = null): TextLayout {
+  const lines = wrapText(str, maxWidth, (s) => faceWidth(face, s, size));
+  return { lines, size, lineHeight: size * TEXT_LINE_HEIGHT, margin: TEXT_MARGIN };
 }
 
 /** Width/height a text needs at `size` with the standard margin. */
 export function textBlockSize(str: string, size: number, style?: Omit<TextStyle, "fontSize" | "textColor">): [number, number] {
-  const l = layoutText(str, size);
   const f = pdfFace(style?.font, style?.bold, style?.italic);
+  const l = layoutText(str, size, f);
   const w = Math.max(...l.lines.map((s) => faceWidth(f, s, size)));
   return [w + 2 * l.margin, l.lines.length * l.lineHeight + 2 * l.margin - (l.lineHeight - size)];
 }
 
-/** A text's lines in `box` from its top, in its face, aligned, underlined or struck through as its style says. */
-function textBlock(ap: ApBuilder, box: Box, str: string, style: TextStyle): void {
-  const size = style.fontSize;
-  const l = layoutText(str, size);
+/** An upright box's corners as it reads (top left, top right, bottom right, bottom left). */
+export function quadOf(box: Box): Quad {
+  return [
+    [box[0], box[3]],
+    [box[2], box[3]],
+    [box[2], box[1]],
+    [box[0], box[1]],
+  ];
+}
+
+/** The box's width (p0→p1) and height (p0→p3), and the matrix from its own upright space (origin bottom left) to user space. */
+export function quadFrame(q: Quad): { width: number; height: number; matrix: [number, number, number, number, number, number] } {
+  const [p0, p1, , p3] = q;
+  const width = Math.hypot(p1[0] - p0[0], p1[1] - p0[1]);
+  const height = Math.hypot(p3[0] - p0[0], p3[1] - p0[1]);
+  const ux = width > 0 ? (p1[0] - p0[0]) / width : 1;
+  const uy = width > 0 ? (p1[1] - p0[1]) / width : 0;
+  // Up the box: from p3 to p0 (y up in its own space).
+  const vx = height > 0 ? (p0[0] - p3[0]) / height : -uy;
+  const vy = height > 0 ? (p0[1] - p3[1]) / height : ux;
+  return { width, height, matrix: [ux, uy, vx, vy, p3[0], p3[1]] };
+}
+
+/** The smallest share of its size a saved text is set at to fit its box. */
+const FIT_MIN = 0.7;
+
+type TextBlockOptions = {
+  /** Wrap the words to the box (a text box, callout, Cloud+); a typewriter's lines run as typed. */
+  wrap: boolean;
+  /** Padding inside the box. */
+  margin: number;
+  /** Clip the text to the box. */
+  clip: boolean;
+};
+
+/**
+ * A text's lines in the box `q` (as it reads) from its top, in its face, wrapped, aligned,
+ * underlined or struck through as its style says; written in the box's own upright space so
+ * the text runs along it on a rotated sheet or in a turned box.
+ */
+function textBlock(ap: ApBuilder, q: Quad, str: string, style: TextStyle, opts: TextBlockOptions = { wrap: true, margin: TEXT_MARGIN, clip: true }): void {
+  const { width, height, matrix } = quadFrame(q);
   const f = pdfFace(style.font, style.bold, style.italic);
+  const room = width - 2 * opts.margin;
+  // The PDF's face is not the screen's (a standard-14 font): when its lines would run past the
+  // box's bottom, the text is set a little smaller so none of it is clipped (to FIT_MIN of its size).
+  let size = style.fontSize;
+  let l = layoutText(str, size, f, opts.wrap ? Math.max(size, room) : null);
+  const needed = (t: TextLayout) => 2 * opts.margin + (t.lines.length - 1) * t.lineHeight + ((f.ascent - f.descent) / 1000) * t.size;
+  if (opts.clip) {
+    for (let k = 0.95; needed(l) > height + 1e-6 && k >= FIT_MIN - 1e-9; k -= 0.05) {
+      size = style.fontSize * k;
+      l = layoutText(str, size, f, opts.wrap ? Math.max(size, room) : null);
+    }
+  }
   const font = ap.font(f);
-  ap.push("q", `${nums(box[0], box[1], box[2] - box[0], box[3] - box[1])} re W n`);
-  let y = box[3] - l.margin - (f.ascent / 1000) * size;
+  for (const p of q) ap.include(p);
+  ap.push("q", `${nums(...matrix)} cm`);
+  if (opts.clip) ap.push(`${nums(0, 0, width, height)} re W n`);
+  // The first line's top at the margin.
+  let y = height - opts.margin - (f.ascent / 1000) * size;
+  const widths = l.lines.map((line) => faceWidth(f, line, size));
+  const span = opts.wrap ? room : Math.max(0, ...widths);
   const decorations: string[] = [];
-  for (const line of l.lines) {
-    const w = faceWidth(f, line, size);
-    const room = box[2] - box[0] - 2 * l.margin;
-    const x = box[0] + l.margin + (style.align === "center" ? (room - w) / 2 : style.align === "right" ? room - w : 0);
+  l.lines.forEach((line, i) => {
+    const w = widths[i]!;
+    const x = opts.margin + (style.align === "center" ? (span - w) / 2 : style.align === "right" ? span - w : 0);
     if (line !== "") {
       ap.push("BT", colorOp(style.textColor, false)!, `/${font} ${fmt(size)} Tf`, `${nums(1, 0, 0, 1, x, y)} Tm`, `(${literalText(line)}) Tj`, "ET");
       const t = Math.max(0.5, size / 18);
@@ -346,19 +448,28 @@ function textBlock(ap: ApBuilder, box: Box, str: string, style: TextStyle): void
       if (style.strike) decorations.push(`${nums(x, y + size * 0.28 - t / 2, w, t)} re`);
     }
     y -= l.lineHeight;
-  }
+  });
   if (decorations.length > 0) ap.push(colorOp(style.textColor, false)!, ...decorations, "f");
   ap.push("Q");
+  if (!opts.clip) {
+    // Unclipped text may run past its box: its extent is in the bounds too.
+    const right = opts.margin + Math.max(span, ...widths);
+    const bottom = y + l.lineHeight + (f.descent / 1000) * size;
+    const [a, b, c, d, e, g] = matrix;
+    for (const [lx, ly] of [[0, bottom], [right, bottom], [right, height], [0, height]] as Pt[]) ap.include([a * lx + c * ly + e, b * lx + d * ly + g]);
+  }
 }
 
-function frame(ap: ApBuilder, box: Box, s: Stroke, fill: Rgb | undefined): void {
+/** A box's border and fill, along its corners (inset by half the stroke). */
+function frame(ap: ApBuilder, q: Quad, s: Stroke, fill: Rgb | undefined): void {
   const stroke = setStroke(ap, s);
   if (fill) ap.push(colorOp(fill, false)!);
   if (stroke || fill) {
-    const h = stroke ? s.width / 2 : 0;
-    ap.push(`${nums(box[0] + h, box[1] + h, box[2] - box[0] - 2 * h, box[3] - box[1] - 2 * h)} re`, paint(!!fill, stroke));
+    const { width, height, matrix } = quadFrame(q);
+    const h = stroke ? Math.min(s.width / 2, width / 2, height / 2) : 0;
+    ap.push("q", `${nums(...matrix)} cm`, `${nums(h, h, width - 2 * h, height - 2 * h)} re`, paint(!!fill, stroke), "Q");
   }
-  ap.includeBox(box);
+  for (const p of q) ap.include(p);
 }
 
 // ---------------------------------------------------------------- markup types
@@ -394,26 +505,19 @@ function openPath(ap: ApBuilder, m: Markup, pts: Pt[], ends: [LineEndingStyle, L
   includeAll(ap, pts, s.width / 2);
 }
 
-function closedPath(ap: ApBuilder, m: Markup, pts: Pt[], fillOpacity?: number): void {
+/** A closed path (and its holes, left open even-odd), filled at `fillOpacity` of the markup's opacity, then stroked. */
+function closedPath(ap: ApBuilder, m: Markup, pts: Pt[], fillOpacity?: number, holes: Pt[][] = []): void {
   const s = strokeOf(m);
   opacity(ap, m);
+  const rings = [pts, ...holes.filter((h) => h.length >= 3)];
+  const path = rings.map((r) => pathOps(r, true)).join(" ");
   if (m.fill) {
     ap.push("q");
-    if (fillOpacity !== undefined) ap.gs({ ca: fillOpacity });
-    ap.push(colorOp(m.fill, false)!, pathOps(pts, true), "f", "Q");
+    if (fillOpacity !== undefined) ap.gs({ ca: fillOpacity * (m.opacity ?? 1) });
+    ap.push(colorOp(m.fill, false)!, path, rings.length > 1 ? "f*" : "f", "Q");
   }
-  if (setStroke(ap, s)) ap.push(pathOps(pts, true), "S");
+  if (setStroke(ap, s)) ap.push(path, "S");
   includeAll(ap, pts, s.width / 2);
-}
-
-function checkMark(ap: ApBuilder, p: Pt, size: number): void {
-  const pts: Pt[] = [
-    [p[0] - size, p[1]],
-    [p[0] - size * 0.3, p[1] - size * 0.7],
-    [p[0] + size, p[1] + size * 0.8],
-  ];
-  ap.push(pathOps(pts, false), "S");
-  includeAll(ap, pts, 2);
 }
 
 function noteIcon(ap: ApBuilder, at: Pt): void {
@@ -578,33 +682,38 @@ export function markupAppearance(m: Markup, cal: Calibration): MarkupAppearance 
       includeAll(ap, cloud.controls, s.width / 2);
       const form = ap.finish();
       if (m.type === "cloud") return { form };
-      return { form, extra: [calloutAppearance(m, m.textRect, m.leader).form] };
+      return { form, extra: [calloutAppearance(m, m.textRect, m.textFrame, m.leader).form] };
     }
     case "callout":
-      return calloutAppearance(m, m.textRect, m.leader);
+      return calloutAppearance(m, m.textRect, m.textFrame, m.leader);
     case "textBox": {
       opacity(ap, m);
+      const q = m.frame ?? quadOf(m.rect);
       if (m.cloud) {
         // A cloud border around the box (its bumps outside it), then the text in the box.
         const s = strokeOf(m);
-        const [x0, y0, x1, y1] = m.rect;
-        const cloud = cloudPath([[x0, y0], [x1, y0], [x1, y1], [x0, y1]], 1);
+        const cloud = cloudPath(q, 1);
         const stroke = setStroke(ap, s, true);
         if (m.fill) ap.push(colorOp(m.fill, false)!);
         ap.push(cloud.ops, paint(!!m.fill, stroke));
         includeAll(ap, cloud.controls, s.width / 2);
-        textBlock(ap, m.rect, m.text, m);
+        textBlock(ap, q, m.text, m);
         return { form: ap.finish() };
       }
-      frame(ap, m.rect, strokeOf(m), m.fill);
-      textBlock(ap, m.rect, m.text, m);
-      return { form: ap.finish(m.rect) };
+      frame(ap, q, strokeOf(m), m.fill);
+      textBlock(ap, q, m.text, m);
+      return { form: m.frame ? ap.finish() : ap.finish(m.rect) };
     }
     case "typewriter": {
+      opacity(ap, m);
+      if (m.frame) {
+        // As on screen: no padding, lines as typed, never clipped.
+        textBlock(ap, m.frame, m.text, m, { wrap: false, margin: 0, clip: false });
+        return { form: ap.finish() };
+      }
       const [w, h] = textBlockSize(m.text, m.fontSize, m);
       const rect: Box = [m.at[0], m.at[1] - h, m.at[0] + w, m.at[1]];
-      opacity(ap, m);
-      textBlock(ap, rect, m.text, m);
+      textBlock(ap, quadOf(rect), m.text, m, { wrap: false, margin: TEXT_MARGIN, clip: true });
       return { form: ap.finish(rect) };
     }
     case "caret": {
@@ -643,7 +752,8 @@ export function markupAppearance(m: Markup, cal: Calibration): MarkupAppearance 
       return { form: ap.finish() };
     case "pen": {
       const s = strokeOf(m);
-      opacity(ap, m);
+      if (m.multiply) ap.gs({ BM: "Multiply", ...(m.opacity !== undefined && m.opacity < 1 ? { ca: m.opacity, CA: m.opacity } : {}) });
+      else opacity(ap, m);
       if (setStroke(ap, s, true)) {
         for (const stroke of m.strokes) ap.push(pathOps(stroke, false), "S");
       }
@@ -656,8 +766,9 @@ export function markupAppearance(m: Markup, cal: Calibration): MarkupAppearance 
     case "imageStamp": {
       opacity(ap, m);
       const n = ap.image(m.image);
-      const [x0, y0, x1, y1] = m.rect;
-      ap.push("q", `${nums(x1 - x0, 0, 0, y1 - y0, x0, y0)} cm`, `/${n} Do`, "Q");
+      // The image's unit square: its top left at p0, top right at p1, bottom left at p3.
+      const [p0, p1, , p3] = m.corners ?? quadOf(m.rect);
+      ap.push("q", `${nums(p1[0] - p0[0], p1[1] - p0[1], p0[0] - p3[0], p0[1] - p3[1], p3[0], p3[1])} cm`, `/${n} Do`, "Q");
       ap.includeBox(m.rect);
       return { form: ap.finish(m.rect) };
     }
@@ -680,13 +791,13 @@ export function markupAppearance(m: Markup, cal: Calibration): MarkupAppearance 
       return { form: ap.finish() };
     case "hyperlink": {
       const s: Stroke = { color: m.color ?? [0, 0, 1], width: m.width ?? 1, dash: m.dash ?? [3, 2] };
-      frame(ap, m.rect, s, undefined);
+      frame(ap, quadOf(m.rect), s, undefined);
       return { form: ap.finish(m.rect) };
     }
     case "length": {
       const s = strokeOf(m);
       openPath(ap, m, [m.from, m.to], ["Butt", "Butt"]);
-      if (value) segmentCaption(ap, value.text, m.from, m.to, labelColor, s.width + 3);
+      if (value) segmentCaption(ap, m, value.text, m.from, m.to, labelColor, s.width / 2 + 1);
       return { form: ap.finish() };
     }
     case "dimension": {
@@ -700,30 +811,41 @@ export function markupAppearance(m: Markup, cal: Calibration): MarkupAppearance 
       }
       for (const [p, q] of leaders) includeAll(ap, [p, q], s.width / 2);
       includeAll(ap, [a, b], s.width / 2);
-      if (value) segmentCaption(ap, value.text, a, b, labelColor, 2);
+      if (value) segmentCaption(ap, m, value.text, a, b, labelColor, s.width / 2 + 1);
       return { form: ap.finish() };
     }
     case "polylength": {
+      const s = strokeOf(m);
       openPath(ap, m, m.points);
       const n = m.points.length;
-      if (value && n >= 2) segmentCaption(ap, value.text, m.points[n - 2]!, m.points[n - 1]!, labelColor, 3);
+      if (value && n >= 2) segmentCaption(ap, m, value.text, ...longestSegment(m.points), labelColor, s.width / 2 + 1);
       return { form: ap.finish() };
     }
     case "perimeter": {
       openPath(ap, m, [...m.points, m.points[0]!]);
-      if (value) textCentered(ap, value.text, polygonCentroid(m.points), LABEL_SIZE, labelColor);
+      if (value) uprightCaption(ap, m, value.text, polygonCentroid(m.points), labelColor);
       return { form: ap.finish() };
     }
     case "area":
     case "dynamicFill": {
-      closedPath(ap, m, m.points, AREA_FILL_OPACITY);
-      if (value) textCentered(ap, value.text, polygonCentroid(m.points), LABEL_SIZE, labelColor);
+      closedPath(ap, m, m.points, AREA_FILL_OPACITY, m.type === "area" ? m.holes : undefined);
+      if (value) uprightCaption(ap, m, value.text, polygonCentroid(m.points), labelColor);
       return { form: ap.finish() };
     }
     case "count": {
+      // As on screen: a circle at each counted point, the count above the first.
+      const s = strokeOf(m);
       opacity(ap, m);
-      ap.push(colorOp(m.color ?? [0, 0.5, 0], true)!, "1.5 w", "1 J 1 j");
-      for (const p of m.points) checkMark(ap, p, 4);
+      if (setStroke(ap, s)) {
+        for (const p of m.points) ap.push(ellipsePath(p[0] - COUNT_MARKER_PT, p[1] - COUNT_MARKER_PT, p[0] + COUNT_MARKER_PT, p[1] + COUNT_MARKER_PT), "S");
+      }
+      for (const p of m.points) ap.include(p, COUNT_MARKER_PT + s.width / 2);
+      const first = m.points[0];
+      if (value && first) {
+        const up = uprightAngle(m);
+        const reach = COUNT_MARKER_PT + s.width / 2 + labelSize(m) * 0.8;
+        uprightCaption(ap, m, value.text, [first[0] - Math.sin(up) * reach, first[1] + Math.cos(up) * reach], labelColor);
+      }
       return { form: ap.finish() };
     }
     case "angle": {
@@ -741,8 +863,8 @@ export function markupAppearance(m: Markup, cal: Calibration): MarkupAppearance 
       }
       const mid = ((t1 + sweep / 2) * Math.PI) / 180;
       t1 = mid;
-      t2 = r + LABEL_SIZE * 1.6;
-      if (value) textCentered(ap, value.text, [m.vertex[0] + Math.cos(t1) * t2, m.vertex[1] + Math.sin(t1) * t2], LABEL_SIZE, labelColor);
+      t2 = r + labelSize(m) * 1.6;
+      if (value) uprightCaption(ap, m, value.text, [m.vertex[0] + Math.cos(t1) * t2, m.vertex[1] + Math.sin(t1) * t2], labelColor);
       return { form: ap.finish() };
     }
     case "radius":
@@ -760,7 +882,7 @@ export function markupAppearance(m: Markup, cal: Calibration): MarkupAppearance 
         endings(ap, [start, edge], [m.type === "radius" ? "None" : "ClosedArrow", "ClosedArrow"], s, undefined);
       }
       ap.includeBox(box, s.width / 2);
-      if (value) segmentCaption(ap, value.text, m.type === "radius" ? start : m.center, edge, labelColor, 2);
+      if (value) segmentCaption(ap, m, value.text, m.type === "radius" ? start : m.center, edge, labelColor, s.width / 2 + 1);
       const form = ap.finish();
       const b = form.bbox;
       return { form, rd: [box[0] - b[0], b[3] - box[3], b[2] - box[2], box[1] - b[1]] };
@@ -768,7 +890,7 @@ export function markupAppearance(m: Markup, cal: Calibration): MarkupAppearance 
   }
 }
 
-function calloutAppearance(m: Markup & TextStyle & { text: string }, textRect: Box, leader: Pt[]): MarkupAppearance {
+function calloutAppearance(m: Markup & TextStyle & { text: string }, textRect: Box, textFrame: Quad | undefined, leader: Pt[]): MarkupAppearance {
   const ap = new ApBuilder();
   const s = strokeOf(m);
   opacity(ap, m);
@@ -778,8 +900,9 @@ function calloutAppearance(m: Markup & TextStyle & { text: string }, textRect: B
     endings(ap, leader, ["OpenArrow", "None"], s, undefined);
   }
   includeAll(ap, leader, s.width / 2);
-  frame(ap, textRect, s, m.type === "cloudPlus" ? [1, 1, 1] : m.fill);
-  textBlock(ap, textRect, m.text, m);
+  const q = textFrame ?? quadOf(textRect);
+  frame(ap, q, s, m.type === "cloudPlus" ? [1, 1, 1] : m.fill);
+  textBlock(ap, q, m.text, m);
   const form = ap.finish();
   const b = form.bbox;
   return { form, rd: [textRect[0] - b[0], b[3] - textRect[3], b[2] - textRect[2], textRect[1] - b[1]] };

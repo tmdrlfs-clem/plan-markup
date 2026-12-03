@@ -25,7 +25,7 @@ import { lengthCaption } from "@/core/measure/length";
 import type { Layer as AppLayer } from "@/core/schema/layer";
 import type { Markup as AppMarkup, MarkupStyle } from "@/core/schema/markup";
 
-import type { Box, Calibration, ExportDocument, Layer, Markup, MarkupBase, Pt, Rgb, TextStyle } from "./model";
+import type { Box, Calibration, ExportDocument, Layer, Markup, MarkupBase, Pt, Quad, Rgb, TextStyle } from "./model";
 
 type Point = { x: number; y: number };
 
@@ -33,7 +33,14 @@ type Point = { x: number; y: number };
 export type DecodedImage = { width: number; height: number; rgb: Uint8Array; alpha?: Uint8Array };
 
 /** One page to export. */
-export type ExportPageInput = { pageIndex: number; pageId: string; calibration: AppCalibration | null; userUnit: number };
+export type ExportPageInput = {
+  pageIndex: number;
+  pageId: string;
+  calibration: AppCalibration | null;
+  userUnit: number;
+  /** The page's /Rotate: captions are written to read upright as it is shown. */
+  rotate?: number;
+};
 
 /** What the export worker writes: the layers (shared by the pages) and each page's model and covers. */
 export type ExportJob = {
@@ -60,6 +67,8 @@ export function rgbOf(hex: string): Rgb {
 }
 
 const pt = (p: Point): Pt => [p.x, p.y];
+/** A box's four corners as stored (top left, top right, bottom right, bottom left as it reads). */
+const quad = (q: readonly Point[]): Quad => [pt(q[0]), pt(q[1]), pt(q[2]), pt(q[3])];
 
 /** The axis-aligned box around `points`. */
 export function boundsOf(points: readonly Point[]): Box {
@@ -129,6 +138,8 @@ export type ConvertContext = {
   images: ReadonlyMap<string, DecodedImage>;
   /** The document's markups (a legend counts them). */
   documentMarkups: readonly AppMarkup[];
+  /** The page's /Rotate (0 when absent). */
+  rotate?: number;
 };
 
 /** One app markup as export markups (null: nothing to write, such as an image not decoded). */
@@ -158,7 +169,9 @@ export function exportMarkup(m: AppMarkup, ctx: ConvertContext): Markup | null {
     ...(s.align ? { align: s.align } : {}),
   };
   const value = captionText(m, ctx.calibration, u);
-  const measured = value !== undefined ? { ...base, valueText: value } : base;
+  const offset = "captionOffset" in m && m.captionOffset ? { labelOffset: pt(m.captionOffset) } : {};
+  const rotate = ctx.rotate ? { pageRotate: ((ctx.rotate % 360) + 360) % 360 } : {};
+  const measured = value !== undefined ? { ...base, valueText: value, labelSize: s.fontSize / u, ...offset, ...rotate } : base;
   const box = (points: readonly Point[]): Box => boundsOf(points);
   switch (m.type) {
     case "length":
@@ -166,7 +179,7 @@ export function exportMarkup(m: AppMarkup, ctx: ConvertContext): Markup | null {
     case "polylength":
       return { ...measured, type: "polylength", points: m.points.map(pt) };
     case "area":
-      return { ...measured, type: "area", points: m.points.map(pt) };
+      return { ...measured, type: "area", points: m.points.map(pt), ...(m.holes && m.holes.length > 0 ? { holes: m.holes.map((h) => h.map(pt)) } : {}) };
     case "count":
       return { ...measured, type: "count", points: m.points.map(pt) };
     case "angle":
@@ -208,10 +221,10 @@ export function exportMarkup(m: AppMarkup, ctx: ConvertContext): Markup | null {
     case "cloud":
       return { ...base, type: "cloud", points: m.points.map(pt), intensity: 1 };
     case "text":
-      return { ...base, ...text, type: "textBox", rect: box(m.points), text: m.text, ...(s.cloud ? { cloud: true } : {}) };
+      return { ...base, ...text, type: "textBox", rect: box(m.points), frame: quad(m.points), text: m.text, ...(s.cloud ? { cloud: true } : {}) };
     case "typewriter": {
       const [x0, , , y1] = box(m.points);
-      return { ...noStroke(base), ...text, type: "typewriter", at: [x0, y1], text: m.text };
+      return { ...noStroke(base), ...text, type: "typewriter", at: [x0, y1], frame: quad(m.points), text: m.text };
     }
     case "note":
       return { ...base, type: "note", at: pt(m.points[0]), text: m.text };
@@ -224,17 +237,18 @@ export function exportMarkup(m: AppMarkup, ctx: ConvertContext): Markup | null {
     case "callout": {
       const frame = m.points.slice(0, 4);
       const [side, tip] = leaderTo(frame, m.points[4]);
-      return { ...base, ...text, type: "callout", textRect: box(frame), text: m.text, leader: [pt(tip), pt(side)] };
+      return { ...base, ...text, type: "callout", textRect: box(frame), textFrame: quad(frame), text: m.text, leader: [pt(tip), pt(side)] };
     }
     case "cloudplus": {
       const frame = m.points.slice(-4);
       const ring = cloudRingOf(m);
       const [side, corner] = leaderToRing(frame, ring);
-      return { ...base, ...text, type: "cloudPlus", points: ring.map(pt), intensity: 1, textRect: box(frame), text: m.text, leader: [pt(corner), pt(side)] };
+      return { ...base, ...text, type: "cloudPlus", points: ring.map(pt), intensity: 1, textRect: box(frame), textFrame: quad(frame), text: m.text, leader: [pt(corner), pt(side)] };
     }
     case "pen":
-    case "highlight":
       return { ...base, type: "pen", strokes: [m.points.map(pt)] };
+    case "highlight":
+      return { ...base, type: "pen", strokes: [m.points.map(pt)], multiply: true };
     case "eraser":
       return { ...base, color: [1, 1, 1], type: "pen", strokes: [m.points.map(pt)] };
     case "whiteout": {
@@ -259,15 +273,15 @@ export function exportMarkup(m: AppMarkup, ctx: ConvertContext): Markup | null {
       if (pdf) return { ...base, type: "pdfClip", rect: box(m.points), corners: [pt(m.points[0]), pt(m.points[1]), pt(m.points[2]), pt(m.points[3])], pdf };
       const image = ctx.images.get(m.id);
       if (!image) return null;
-      return { ...base, type: "imageStamp", rect: box(m.points), image };
+      return { ...base, type: "imageStamp", rect: box(m.points), corners: quad(m.points), image };
     }
     case "revision": {
       const t = revisionText(m.revision);
-      return { ...base, ...text, type: "textBox", rect: box(m.points), text: [`${t.left} · ${t.right}`, ...t.lines].join("\n") };
+      return { ...base, ...text, type: "textBox", rect: box(m.points), frame: quad(m.points), text: [`${t.left} · ${t.right}`, ...t.lines].join("\n") };
     }
     case "legend": {
       const rows = legendRows(legendScopeMarkups(ctx.documentMarkups, m.legend.scope, m.pageId));
-      return { ...base, ...text, type: "textBox", rect: box(m.points), text: legendText(m.legend.title, rows) };
+      return { ...base, ...text, type: "textBox", rect: box(m.points), frame: quad(m.points), text: legendText(m.legend.title, rows) };
     }
     // Story 9.2: a 4541 zone is design data, never written to the PDF.
     case "zone":
@@ -300,7 +314,7 @@ export function exportJob(input: JobInput): ExportJob {
   const used = new Set(written.flatMap((m) => (m.layerId && known.has(m.layerId) ? [m.layerId] : [])));
   const layers: Layer[] = input.layers.filter((l) => used.has(l.id)).map((l) => ({ id: l.id, name: l.name, visible: !l.hidden }));
   const pages = input.pages.map((page) => {
-    const ctx: ConvertContext = { calibration: page.calibration, userUnit: page.userUnit, author: input.author, images: input.images, documentMarkups: input.markups };
+    const ctx: ConvertContext = { calibration: page.calibration, userUnit: page.userUnit, author: input.author, images: input.images, documentMarkups: input.markups, rotate: page.rotate };
     const markups: Markup[] = [];
     const flatten: string[] = [];
     for (const m of written) {

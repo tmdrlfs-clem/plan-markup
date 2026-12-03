@@ -24,6 +24,7 @@ import {
   Group,
   Lock,
   LockOpen,
+  Minus,
   PackagePlus,
   SendToBack,
   SquareDashedMousePointer,
@@ -41,7 +42,7 @@ import { requestAddTool } from "@/features/tool-chest/add-tool-store";
 import { viewerCommands, viewerStore, type SelectionKey } from "@/features/viewer";
 
 import { editorStore, isLocked, markupsOf, setMarkupMenu } from "./editor-store";
-import { hasClipboard, ORDER_LABEL, selectionKey } from "./select-tool";
+import { deleteVertex, hasClipboard, ORDER_LABEL, selectionKey } from "./select-tool";
 
 /** What the selection on a page allows (the context menu and the Edit menu). */
 export type SelectionState = {
@@ -151,6 +152,11 @@ export function MarkupContextMenu() {
         <MenuItem icon={Trash2} shortcut="Del" disabled={s.editable === 0} onSelect={run({ kind: "delete" })}>
           Delete
         </MenuItem>
+        {menu.vertex ? (
+          <MenuItem icon={Minus} onSelect={() => void deleteVertex(menu.documentId, menu.vertex!.markupId, menu.vertex!.index)}>
+            Delete vertex
+          </MenuItem>
+        ) : null}
         <MenuSeparator />
         <MenuItem icon={Group} shortcut="Ctrl+G" disabled={s.units < 2} onSelect={run({ kind: "group" })}>
           Group

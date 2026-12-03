@@ -13,6 +13,9 @@ import { SCALE_NOT_SET, lengthMm } from "./length";
 
 type Point = { x: number; y: number };
 
+/** An area's fill opacity (screen and PDF), under its own opacity. */
+export const AREA_FILL_OPACITY = 0.35;
+
 const MM2_PER_M2 = 1_000_000;
 const MM2_PER_FT2 = 304.8 * 304.8;
 

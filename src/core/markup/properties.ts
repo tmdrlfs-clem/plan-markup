@@ -4,12 +4,50 @@
 // makes it one undo step).
 
 import { isLink } from "./link";
-import { isMeasureMarkup, isTextMarkup, legendMetaSchema, revisionMetaSchema, type LegendMeta, type Markup, type MarkupStyle, type MarkupType, type RevisionMeta } from "@/core/schema/markup";
+import { isMeasureMarkup, isTextMarkup, legendMetaSchema, type MarkupStatus, revisionMetaSchema, type LegendMeta, type Markup, type MarkupStyle, type MarkupType, type RevisionMeta } from "@/core/schema/markup";
 
-export type PropertyField = "color" | "width" | "fill" | "opacity" | "fontSize" | "text" | "subject" | "revision" | "legend" | "link" | "attachment";
+export type PropertyField = "status" | "color" | "width" | "lineStyle" | "border" | "fill" | "opacity" | "fontSize" | "text" | "subject" | "revision" | "legend" | "link" | "attachment";
 
 /** The panel's order. */
-export const PROPERTY_FIELDS: readonly PropertyField[] = ["subject", "revision", "legend", "link", "attachment", "color", "fill", "width", "opacity", "fontSize", "text"];
+export const PROPERTY_FIELDS: readonly PropertyField[] = ["subject", "status", "revision", "legend", "link", "attachment", "color", "fill", "width", "lineStyle", "border", "opacity", "fontSize", "text"];
+
+/** A line's style: solid, or a dash pattern drawn in multiples of its width. */
+export type LineStyle = "solid" | "dashed" | "dotted" | "dashdot";
+/** The line styles offered, in the panel's order. */
+export const LINE_STYLES: ReadonlyArray<{ value: LineStyle; label: string }> = [
+  { value: "solid", label: "Solid" },
+  { value: "dashed", label: "Dashed" },
+  { value: "dotted", label: "Dotted" },
+  { value: "dashdot", label: "Dash dot" },
+];
+/** Each dashed style's pattern in line widths (on, off, …). */
+const DASH_UNITS: Record<Exclude<LineStyle, "solid">, number[]> = { dashed: [4, 2], dotted: [1, 1.5], dashdot: [5, 2, 1, 2] };
+/** A dash pattern is never shorter than at a 1 pt line (a hairline's dashes stay visible). */
+const MIN_DASH_WIDTH = 1;
+/** The longest dash or gap the schema keeps. */
+const MAX_DASH = 144;
+
+const round3 = (n: number) => Math.round(n * 1000) / 1000;
+
+/** The dash pattern of `style` at a `width` pt line; undefined for solid. */
+export function dashFor(style: LineStyle, width: number): number[] | undefined {
+  if (style === "solid") return undefined;
+  const k = Math.max(MIN_DASH_WIDTH, width);
+  return DASH_UNITS[style].map((u) => Math.min(MAX_DASH, round3(u * k)));
+}
+
+/** The line style a dash pattern is (at `width`), or "custom" for one that is not ours (a Revu import). */
+export function lineStyleOf(dash: readonly number[] | undefined, width: number): LineStyle | "custom" {
+  if (!dash || dash.length === 0) return "solid";
+  for (const s of ["dashed", "dotted", "dashdot"] as const) {
+    const d = dashFor(s, width)!;
+    if (d.length === dash.length && d.every((v, i) => Math.abs(v - dash[i]) < 1e-3)) return s;
+  }
+  return "custom";
+}
+
+/** Types with no line style: strokes drawn by hand, covers, pictures, and the ones with no line. */
+const NO_LINE_STYLE: ReadonlySet<MarkupType> = new Set<MarkupType>(["pen", "highlight", "eraser", "whiteout", "image", "typewriter", "note", "caret", "attachment", "link", "count", "underline", "strikethrough", "texthighlight", "squiggly"]);
 
 /** The default subject: the type's name. */
 export const SUBJECT_NAMES: Record<MarkupType, string> = {
@@ -52,21 +90,24 @@ export const SUBJECT_NAMES: Record<MarkupType, string> = {
 };
 
 /** Closed shapes and the text boxes drawn around text: a fill fills them under their stroke. */
-const FILLED: ReadonlySet<MarkupType> = new Set<MarkupType>(["polygon", "rectangle", "ellipse", "cloud", "text", "callout", "cloudplus", "revision", "legend"]);
+const FILLED: ReadonlySet<MarkupType> = new Set<MarkupType>(["polygon", "rectangle", "ellipse", "cloud", "text", "callout", "cloudplus", "revision", "legend", "area"]);
 
 /** The fields `m` has: an image has only its opacity (and a subject); a typewriter has no frame to give a width. */
 export function fieldsOf(m: Markup): ReadonlySet<PropertyField> {
   // Story 5.11 (D3): a cover stays opaque white; an eraser's brush width can change.
-  if (m.type === "whiteout") return new Set<PropertyField>(["subject"]);
-  if (m.type === "eraser") return new Set<PropertyField>(["subject", "width"]);
+  if (m.type === "whiteout") return new Set<PropertyField>(["subject", "status"]);
+  if (m.type === "eraser") return new Set<PropertyField>(["subject", "status", "width"]);
   // A link: its address (its box is only a hint on screen).
-  if (m.type === "link") return new Set<PropertyField>(["subject", "link"]);
+  if (m.type === "link") return new Set<PropertyField>(["subject", "status", "link"]);
   // A file attachment: its file (name, size, Save file) and its paperclip's colour.
-  if (m.type === "attachment") return new Set<PropertyField>(["subject", "attachment", "color", "opacity"]);
-  const fields = new Set<PropertyField>(["subject", "opacity"]);
+  if (m.type === "attachment") return new Set<PropertyField>(["subject", "status", "attachment", "color", "opacity"]);
+  const fields = new Set<PropertyField>(["subject", "status", "opacity"]);
   if (m.type === "image") return fields;
   fields.add("color");
   if (m.type !== "typewriter") fields.add("width");
+  if (fields.has("width") && !NO_LINE_STYLE.has(m.type)) fields.add("lineStyle");
+  // A text box's border: plain or a cloud.
+  if (m.type === "text") fields.add("border");
   if (FILLED.has(m.type)) fields.add("fill");
   if (isTextMarkup(m) || isMeasureMarkup(m) || m.type === "dimension" || m.type === "revision") fields.add("fontSize");
   // Story 7.7: a revision stamp's revision, description, author and date.
@@ -105,21 +146,37 @@ export function subjectOf(m: Markup): string {
 }
 
 /** A change from the panel: style fields (fill null: none), the subject (empty: the type's name), the text. */
-export type PropertyChange = Partial<Omit<MarkupStyle, "fill" | "font" | "align">> & {
+export type PropertyChange = Partial<Omit<MarkupStyle, "fill" | "font" | "align" | "dash">> & {
+  /** A line style (its dash drawn at the markup's width), or a dash pattern as is (the format painter's); null or "solid": solid. */
+  lineStyle?: LineStyle;
+  dash?: number[] | null;
   /** A link's address (kept only when it is a web or mail link). */
   uri?: string;
   fill?: string | null;
   /** null: the app's own face. */
   font?: MarkupStyle["font"] | null;
   /** null: left. */
-  align?: MarkupStyle["align"] | null; subject?: string; text?: string; revision?: Partial<RevisionMeta>; legend?: Partial<LegendMeta> };
+  align?: MarkupStyle["align"] | null;
+  /** null: no status. */
+  status?: MarkupStatus | null;
+  subject?: string; text?: string; revision?: Partial<RevisionMeta>; legend?: Partial<LegendMeta> };
 
 /** `m` with the change's fields it has (the others are left alone); the same object when nothing changes. */
 export function withChange(m: Markup, change: PropertyChange): Markup {
   const fields = fieldsOf(m);
   const style: MarkupStyle = { ...m.style };
   if (change.color !== undefined && fields.has("color")) style.color = change.color;
-  if (change.width !== undefined && fields.has("width")) style.width = change.width;
+  if (change.width !== undefined && fields.has("width") && change.width !== style.width) {
+    // A line style keeps its look: its dashes scale with the line.
+    const was = lineStyleOf(style.dash, style.width);
+    if (was !== "solid" && was !== "custom") style.dash = dashFor(was, change.width);
+    style.width = change.width;
+  }
+  if (fields.has("lineStyle")) {
+    if (change.lineStyle !== undefined) setOr(style, "dash", dashFor(change.lineStyle, style.width));
+    else if (change.dash !== undefined) setOr(style, "dash", change.dash && change.dash.length > 0 ? change.dash.map((d) => Math.min(MAX_DASH, Math.max(0, d))).slice(0, 8) : undefined);
+  }
+  if (change.cloud !== undefined && fields.has("border")) setOr(style, "cloud", change.cloud || undefined);
   if (change.fontSize !== undefined && fields.has("fontSize")) style.fontSize = change.fontSize;
   if (change.opacity !== undefined) {
     if (change.opacity >= 1) delete style.opacity;
@@ -144,6 +201,11 @@ export function withChange(m: Markup, change: PropertyChange): Markup {
       if (own === undefined) delete next.subject;
       else next.subject = own;
     }
+  }
+  if (change.status !== undefined && fields.has("status") && (change.status ?? undefined) !== next.status) {
+    next = { ...next };
+    if (change.status === null) delete next.status;
+    else next.status = change.status;
   }
   if (change.text !== undefined && isTextMarkup(next) && next.text !== change.text) next = { ...next, text: change.text };
   // Insert text's text; Replace text's replacement (the struck text stays what the PDF says).
@@ -178,7 +240,9 @@ function sameStyle(a: MarkupStyle, b: MarkupStyle): boolean {
     a.italic === b.italic &&
     a.underline === b.underline &&
     a.strike === b.strike &&
-    a.align === b.align
+    a.align === b.align &&
+    a.cloud === b.cloud &&
+    (a.dash ?? []).join() === (b.dash ?? []).join()
   );
 }
 
@@ -212,5 +276,7 @@ export function withFormat(m: Markup, format: MarkupStyle): Markup {
     italic: format.italic ?? false,
     underline: format.underline ?? false,
     strike: format.strike ?? false,
+    dash: format.dash ?? null,
+    cloud: format.cloud ?? false,
   });
 }

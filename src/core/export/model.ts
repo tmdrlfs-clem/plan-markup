@@ -11,6 +11,13 @@ export type { Box, Pt };
 
 export type Rgb = [number, number, number];
 
+/**
+ * A box's four corners as it reads: top left, top right, bottom right, bottom left
+ * (p0→p1 along the text's lines, p0→p3 down them). A box drawn on a sheet shown
+ * rotated, or one the user turned, is not axis-aligned in user space.
+ */
+export type Quad = [Pt, Pt, Pt, Pt];
+
 export type LineEndingStyle =
   | "None"
   | "OpenArrow"
@@ -67,6 +74,12 @@ export type MarkupBase = {
   comment?: string;
   /** Story 8.1: a measurement's value as the app shows it (its unit and precision); overrides the computed text. */
   valueText?: string;
+  /** A measurement caption's size in pt (its Caption size); absent: LABEL_SIZE. */
+  labelSize?: number;
+  /** How far the user moved the caption from its place (Story 4.6), in user space. */
+  labelOffset?: Pt;
+  /** The page's /Rotate (0, 90, 180, 270): captions are written to read upright as the page is shown. */
+  pageRotate?: number;
 };
 
 /** A text's face and its format bar settings (absent: Helvetica, left, plain). */
@@ -96,23 +109,28 @@ export type Markup = MarkupBase &
         points: Pt[];
         intensity: number;
         textRect: Box;
+        /** The text box as it reads (absent: `textRect`, upright). */
+        textFrame?: Quad;
         text: string;
         /** Leader from the cloud edge to the text box: 2 or 3 points, first at the cloud. */
         leader: Pt[];
       } & TextStyle)
-    | ({ type: "callout"; textRect: Box; text: string; leader: Pt[] } & TextStyle)
-    /** `cloud`: a cloud border instead of a plain one. */
-    | ({ type: "textBox"; rect: Box; text: string; cloud?: boolean } & TextStyle)
-    | ({ type: "typewriter"; at: Pt; text: string } & TextStyle)
+    | ({ type: "callout"; textRect: Box; textFrame?: Quad; text: string; leader: Pt[] } & TextStyle)
+    /** `cloud`: a cloud border instead of a plain one. `frame`: the box as it reads (absent: `rect`, upright). */
+    | ({ type: "textBox"; rect: Box; frame?: Quad; text: string; cloud?: boolean } & TextStyle)
+    /** `at`: the top left of the text, upright; `frame`: the text's box as it reads (it wins over `at`). */
+    | ({ type: "typewriter"; at: Pt; frame?: Quad; text: string } & TextStyle)
     | { type: "note"; at: Pt; text: string }
     /** Insert text: a caret, its tip at `at`, and the text to insert. */
     | { type: "caret"; at: Pt; text: string }
     /** A paperclip at `at` (its centre) carrying a file: `data` is its bytes in base64. */
     | { type: "fileAttachment"; at: Pt; name: string; mime: string; data: string }
     | { type: "highlight" | "underline" | "strikeout" | "squiggly"; quads: Box[] }
-    | { type: "pen"; strokes: Pt[][] }
+    /** `multiply`: a freehand highlighter, tinting what is under it instead of covering it. */
+    | { type: "pen"; strokes: Pt[][]; multiply?: boolean }
     | { type: "stamp"; rect: Box; label: string }
-    | { type: "imageStamp"; rect: Box; image: { width: number; height: number; rgb: Uint8Array; alpha?: Uint8Array } }
+    /** `corners`: the picture's top left, top right, bottom right, bottom left (absent: `rect`, upright). */
+    | { type: "imageStamp"; rect: Box; corners?: Quad; image: { width: number; height: number; rgb: Uint8Array; alpha?: Uint8Array } }
     /**
      * Select Area (core/markup/clip.ts): a part of a sheet as a one-page PDF, drawn onto `corners`
      * (top left, top right, bottom right, bottom left as shown). `embedded` is set by the writer.
@@ -126,7 +144,8 @@ export type Markup = MarkupBase &
     | { type: "length"; from: Pt; to: Pt }
     | { type: "polylength"; points: Pt[] }
     | { type: "perimeter"; points: Pt[] }
-    | { type: "area"; points: Pt[] }
+    /** `holes`: cut-outs, not filled (the caption's area is net of them). */
+    | { type: "area"; points: Pt[]; holes?: Pt[][] }
     | { type: "dynamicFill"; points: Pt[] }
     | { type: "count"; points: Pt[] }
     | { type: "angle"; vertex: Pt; a: Pt; b: Pt }

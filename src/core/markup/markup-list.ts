@@ -5,7 +5,7 @@
 import type { Calibration } from "@/core/calibration/calibration";
 import { DEFAULT_PRECISION, formatValue, measurementValue, panelPrecision, type PanelUnits } from "@/core/measure/totals";
 import type { Layer } from "@/core/schema/layer";
-import { isMeasureMarkup, type Markup, type MarkupType } from "@/core/schema/markup";
+import { MARKUP_STATUS_LABELS, isMeasureMarkup, type Markup, type MarkupType } from "@/core/schema/markup";
 
 import { SUBJECT_NAMES, subjectOf } from "./properties";
 
@@ -25,6 +25,8 @@ export type MarkupListRow = {
   device: string;
   /** The measurement value as its caption reads; "" for other markups. */
   value: string;
+  /** Its review status as it reads ("Accepted"); "" without one. */
+  status: string;
   /** Story 6.8: the value as a number for sorting (mm, mm², count or degrees); null without one. */
   measure: number | null;
   markup: Markup;
@@ -70,6 +72,7 @@ export function markupListRows(
       pageIndex,
       page: page.label,
       date: markup.createdAt,
+      status: markup.status ? MARKUP_STATUS_LABELS[markup.status] : "",
       color: markup.style.color,
       layer: markup.layerId ? (layerNames.get(markup.layerId) ?? "") : "",
       device: markup.device ? `${markup.device.group} · ${markup.device.label}` : "",
@@ -91,15 +94,17 @@ export function visibleRange(scrollTop: number, height: number, rowHeight: numbe
 
 // ---- Story 6.8 (FR46, UX-DR28): sort, column filters and the quick filter ----
 
-export type SortKey = "type" | "subject" | "page" | "date" | "color" | "layer" | "device" | "value";
+export type SortKey = "type" | "subject" | "page" | "date" | "status" | "color" | "layer" | "device" | "value";
 export type ListSort = { key: SortKey; dir: "asc" | "desc" } | null;
-export type FilterKey = "type" | "page" | "color" | "layer" | "device";
+export type FilterKey = "type" | "page" | "status" | "color" | "layer" | "device";
 export type ColumnFilters = Partial<Record<FilterKey, readonly string[]>>;
 export type ListView = { sort: ListSort; filters: ColumnFilters; quick: string };
 
 export const EMPTY_VIEW: ListView = { sort: null, filters: {}, quick: "" };
-export const FILTER_KEYS: readonly FilterKey[] = ["type", "page", "color", "layer", "device"];
-export const FILTER_LABELS: Record<FilterKey, string> = { type: "Type", page: "Page", color: "Colour", layer: "Layer", device: "Device" };
+export const FILTER_KEYS: readonly FilterKey[] = ["type", "page", "status", "color", "layer", "device"];
+export const FILTER_LABELS: Record<FilterKey, string> = { type: "Type", page: "Page", status: "Status", color: "Colour", layer: "Layer", device: "Device" };
+/** The status filter's value for markups with no status. */
+export const NO_STATUS = "None";
 /** The layer filter's value for markups on no layer. */
 export const NO_LAYER = "No layer";
 /** Story 7.3: the device filter's value for markups that are not counted. */
@@ -112,6 +117,8 @@ export function filterValue(row: MarkupListRow, key: FilterKey): string {
       return SUBJECT_NAMES[row.type];
     case "page":
       return row.page;
+    case "status":
+      return row.status || NO_STATUS;
     case "color":
       return row.color.toLowerCase();
     case "layer":
@@ -141,6 +148,8 @@ function compare(a: MarkupListRow, b: MarkupListRow, key: SortKey): number {
       return a.pageIndex - b.pageIndex;
     case "date":
       return a.date < b.date ? -1 : a.date > b.date ? 1 : 0;
+    case "status":
+      return collator.compare(a.status, b.status);
     case "color":
       return a.color.toLowerCase().localeCompare(b.color.toLowerCase());
     case "layer":
@@ -155,7 +164,7 @@ function compare(a: MarkupListRow, b: MarkupListRow, key: SortKey): number {
 /** The quick filter: every word must appear in one of the row's texts (case-insensitive). */
 function matchesQuick(row: MarkupListRow, words: readonly string[]): boolean {
   if (words.length === 0) return true;
-  const text = [row.subject, SUBJECT_NAMES[row.type], row.page, row.layer, row.device, row.value, row.color].join("\n").toLocaleLowerCase();
+  const text = [row.subject, SUBJECT_NAMES[row.type], row.page, row.status, row.layer, row.device, row.value, row.color].join("\n").toLocaleLowerCase();
   return words.every((w) => text.includes(w));
 }
 

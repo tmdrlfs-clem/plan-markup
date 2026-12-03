@@ -1,12 +1,12 @@
 // Markup summary (Bluebeam toolbar set, founder 2026-11-21). Framework-free.
 // The Markups list's rows, as shown (its sort and filters), as a CSV file a
-// spreadsheet opens: one row a markup, its page, subject, type, date, author,
+// spreadsheet opens: one row a markup, its page, subject, type, date, author, status,
 // colour, layer, device, measurement and text.
 
 import { SUBJECT_NAMES } from "./properties";
 import type { MarkupListRow } from "./markup-list";
 
-export const SUMMARY_COLUMNS = ["Page", "Subject", "Type", "Date", "Author", "Colour", "Layer", "Device", "Measurement", "Text"] as const;
+export const SUMMARY_COLUMNS = ["Page", "Subject", "Type", "Date", "Author", "Status", "Colour", "Layer", "Device", "Measurement", "Text"] as const;
 
 /** A CSV field: quoted when it holds a comma, quote or line break; a leading =, +, - or @ is defused (spreadsheet formulas). */
 export function csvField(value: string): string {
@@ -27,7 +27,7 @@ export function summaryCsv(rows: readonly MarkupListRow[], author: string): stri
   const lines = [SUMMARY_COLUMNS.join(",")];
   for (const row of rows) {
     lines.push(
-      [row.page, row.subject, SUBJECT_NAMES[row.type], row.date, author, row.color.toLowerCase(), row.layer, row.device, row.value, textOf(row)].map(csvField).join(","),
+      [row.page, row.subject, SUBJECT_NAMES[row.type], row.date, author, row.status, row.color.toLowerCase(), row.layer, row.device, row.value, textOf(row)].map(csvField).join(","),
     );
   }
   return `﻿${lines.join("\r\n")}\r\n`;

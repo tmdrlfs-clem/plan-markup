@@ -59,7 +59,8 @@ export type MoveDrag = { ids: readonly string[]; documentId: string; delta: Poin
 export type Preview = { documentId: string; changed: Readonly<Record<string, Markup>>; added: readonly Markup[] };
 
 /** Story 5.3: the markups' context menu, open: its page as shown, the right-click (user space) and where it opens (client px). */
-export type MarkupMenu = { documentId: string; pageIndex: number; view: LayerView; point: Point; client: Point };
+/** `vertex`: the right-click was on a vertex of the one selected markup that can lose it (Delete vertex). */
+export type MarkupMenu = { documentId: string; pageIndex: number; view: LayerView; point: Point; client: Point; vertex?: { markupId: string; index: number } };
 
 export type EditorState = {
   doc: {

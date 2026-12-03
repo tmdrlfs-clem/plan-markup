@@ -16,6 +16,7 @@ const row = (markup: Partial<Markup> & { type: Markup["type"] }, extra: Partial<
   layer: "",
   device: "",
   value: "",
+  status: "",
   measure: null,
   markup: { id: "1", pageId: "d:0", createdAt: "", style: DEFAULT_MARKUP_STYLE, points: [], ...markup } as Markup,
   ...extra,
@@ -33,10 +34,10 @@ describe("markup summary CSV", () => {
     );
     const lines = csv.slice(1).split("\r\n");
     expect(csv.startsWith("﻿")).toBe(true);
-    expect(lines[0]).toBe("Page,Subject,Type,Date,Author,Colour,Layer,Device,Measurement,Text");
-    expect(lines[1]).toBe('A-101,Text box,Text box,2026-11-21T00:00:00.000Z,Kim,#ff0000,,,,"Say ""hi"", then\nleave"'.split("\r\n")[0]);
+    expect(lines[0]).toBe("Page,Subject,Type,Date,Author,Status,Colour,Layer,Device,Measurement,Text");
+    expect(lines[1]).toBe('A-101,Text box,Text box,2026-11-21T00:00:00.000Z,Kim,,#ff0000,,,,"Say ""hi"", then\nleave"'.split("\r\n")[0]);
     expect(csv).toContain("ROOM 1 → ROOM 2");
-    expect(csv).toContain("Length,Length,2026-11-21T00:00:00.000Z,Kim,#ff0000,,,4 200 mm,");
+    expect(csv).toContain("Length,Length,2026-11-21T00:00:00.000Z,Kim,,#ff0000,,,4 200 mm,");
   });
 
   it("defuses spreadsheet formulas and names the file after the drawing", () => {

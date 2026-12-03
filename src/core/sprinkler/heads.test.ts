@@ -145,6 +145,10 @@ describe("hand edits (Story 9.10)", () => {
     expect(paste.kind === "markups.add" && (paste.markups[0] as HeadMarkup).head).toEqual({ zoneId: b.id, kind: "manual" });
     const restore = { kind: "markups.add" as const, documentId: "doc", markups: [h], at: [2] };
     expect(refineHeadEdits(restore, doc)).toBe(restore);
+    // A zone pasted with its heads: the heads join the pasted zone, not the one they were copied from.
+    const copy = { ...translateMarkup(b, { x: 0, y: 400 }), id: "00000000-0000-7000-8000-0000000000cc" };
+    const withZone = refineHeadEdits({ kind: "markups.add", documentId: "doc", markups: [copy, translateMarkup(at(400, 200, "row"), { x: 0, y: 400 })] }, doc);
+    expect(withZone.kind === "markups.add" && (withZone.markups[1] as HeadMarkup).head.zoneId).toBe(copy.id);
     const compound = refineHeadEdits({ kind: "compound", documentId: "doc", ops: [{ kind: "markups.add", documentId: "doc", markups: [h] }] }, doc);
     expect(compound.kind === "compound" && compound.ops[0].kind === "markups.add" && (compound.ops[0].markups[0] as HeadMarkup).head.kind).toBe("manual");
   });

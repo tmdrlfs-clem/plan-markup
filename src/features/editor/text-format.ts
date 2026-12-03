@@ -8,10 +8,11 @@ import { DEFAULT_MARKUP_STYLE, type MarkupStyle } from "@/core/schema/markup";
 export type TextFormat = Pick<MarkupStyle, "font" | "bold" | "italic" | "underline" | "strike" | "align" | "fontSize" | "color">;
 export const textFormatStore = createStore<TextFormat>(() => ({ fontSize: DEFAULT_MARKUP_STYLE.fontSize, color: DEFAULT_MARKUP_STYLE.color }));
 
-/** The style a new text markup starts with: the markup default with the bar's format. */
-export function newTextStyle(): MarkupStyle {
+/** The style a new text markup starts with: `base` (its type's default) with the bar's face, size, colour and format. */
+export function newTextStyle(base: MarkupStyle = DEFAULT_MARKUP_STYLE): MarkupStyle {
   const f = textFormatStore.getState();
-  const style: MarkupStyle = { ...DEFAULT_MARKUP_STYLE, fontSize: f.fontSize, color: f.color };
+  const style: MarkupStyle = { ...base, fontSize: f.fontSize, color: f.color };
+  for (const k of ["font", "bold", "italic", "underline", "strike", "align"] as const) delete style[k];
   if (f.font) style.font = f.font;
   if (f.bold) style.bold = true;
   if (f.italic) style.italic = true;

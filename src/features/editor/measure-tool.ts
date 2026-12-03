@@ -67,7 +67,7 @@ import { arcFromClicks, arcPoints } from "@/core/markup/arc";
 import { pageIdOf, type Calibration } from "@/core/calibration/calibration";
 import { uuidv7 } from "@/core/ids/uuid";
 import { angleCaption, bisector } from "@/core/measure/angle";
-import { areaCaption, areaCaptionText, formatArea, polygonCentroid, selfIntersects } from "@/core/measure/area";
+import { AREA_FILL_OPACITY, areaCaption, areaCaptionText, formatArea, polygonCentroid, selfIntersects } from "@/core/measure/area";
 import { circleCaption, circleThrough } from "@/core/measure/circle";
 import { SCALE_NOT_SET, captionPlacement, lengthCaption, polylineCaptionAnchor } from "@/core/measure/length";
 import { outlinePoints, translateMarkup } from "@/core/markup/geometry";
@@ -117,6 +117,7 @@ import {
 import { editorStore, gestureMarkups, isLocked, markupsOf, pageMarkups, setCaptionDrag, type EditorState, setDrawing, setMarkupMenu, setMoveDrag, setPreview, setSelection, type Drawing, type MoveDrag } from "./editor-store";
 import { discardFill, fillAreaUser, fillPress, paintFill, takeFillRings, undoFillStroke } from "./fill-tool";
 import { handleAt, handlesOf, paintHandles } from "./handles";
+import { defaultStyleFor, withDefaultStyle } from "./tool-defaults";
 import { ADD_IMAGE, ADD_SIGNATURE, clearPickedImage, forgetDecodedImages, imageMarkupAt, paintImage, pickedImage } from "./image-tool";
 import { dropFormat } from "./properties";
 import { handleCursorAt, selectGestureActive, lockedNote, openMarkupMenu, paintSelectGesture, resetSelectTool, selectCursorAt, selectGesture, selectionKey, toggleSelected } from "./select-tool";
@@ -325,6 +326,16 @@ const LIVE_FONT_PX = 12;
 const LIVE_OFFSET_PX = { x: 14, y: 22 };
 /** Story 4.8: a count marker's radius in points (page units: it scales with the zoom). */
 const COUNT_MARKER_PT = 4;
+/** Runs `paint` at the style's opacity (as the PDF writes it: /CA and /ca over the whole markup). */
+function withOpacity(c: CanvasRenderingContext2D, style: MarkupStyle, paint: () => void): void {
+  const opacity = style.opacity ?? 1;
+  if (opacity >= 1) return paint();
+  c.save();
+  c.globalAlpha = opacity;
+  paint();
+  c.restore();
+}
+
 /** Story 4.11: the selection outline's gap around a markup and its widths, in CSS px. */
 const SELECTION_GAP_PX = 4;
 const SELECTION_PX = 1.5;
@@ -406,6 +417,22 @@ function strokeMeasure(c: CanvasRenderingContext2D, pts: readonly Point[], style
 }
 
 /** Story 4.8: closed rings (an area's outline and its holes), no fill (founder default D6). */
+/** Rings filled even-odd (an area's holes left open) at `alpha` of the current opacity. */
+function fillRings(c: CanvasRenderingContext2D, rings: readonly (readonly Point[])[], fill: string, alpha: number): void {
+  c.save();
+  c.globalAlpha *= alpha;
+  c.beginPath();
+  for (const ring of rings) {
+    if (ring.length < 3) continue;
+    c.moveTo(ring[0].x, ring[0].y);
+    for (let i = 1; i < ring.length; i++) c.lineTo(ring[i].x, ring[i].y);
+    c.closePath();
+  }
+  c.fillStyle = fill;
+  c.fill("evenodd");
+  c.restore();
+}
+
 function strokeRings(c: CanvasRenderingContext2D, rings: readonly (readonly Point[])[], style: MarkupStyle, view: LayerView): void {
   c.beginPath();
   for (const ring of rings) {
@@ -744,7 +771,7 @@ function drawNote(c: CanvasRenderingContext2D, at: Point, style: MarkupStyle, vi
 
 /** Story 5.6: a text markup: its cloud and leader, its box's border (a typewriter has none) and, `withText`, its text. */
 function paintTextMarkup(c: CanvasRenderingContext2D, m: TextMarkup, view: LayerView, withText: boolean): void {
-  if (m.type === "note") return drawNote(c, view.toDevice(m.points[0]), m.style, view);
+  if (m.type === "note") return withOpacity(c, m.style, () => drawNote(c, view.toDevice(m.points[0]), m.style, view));
   const box = devicePoints(textBoxOf(m)!, view);
   if (m.type === "cloudplus") strokeShape(c, "cloud", devicePoints(cloudRingOf(m), view), m.style, view);
   const leader = leaderOf(m);
@@ -1125,7 +1152,7 @@ function paintList(c: CanvasRenderingContext2D, markups: readonly Markup[], view
       const pts = devicePoints(dimensionOutline(any.points), view);
       if (!onCanvas(pts, any.style, view)) continue;
       if (selected.has(any.id)) strokeSelection(c, pts, view);
-      paintDimension(c, any.points, any.style, view, caption);
+      withOpacity(c, any.style, () => paintDimension(c, any.points, any.style, view, caption));
       continue;
     }
     if (any.type === "whiteout") {
@@ -1192,12 +1219,17 @@ function paintList(c: CanvasRenderingContext2D, markups: readonly Markup[], view
       : [];
     if (!onCanvas(pts, m.style, view, [frame, ...extent])) continue;
     if (selected.has(m.id)) strokeSelection(c, circle ? extent : pts, view);
-    if (m.type === "area") strokeRings(c, [pts, ...(m.holes ?? []).map((h) => devicePoints(h, view))], m.style, view);
-    else if (m.type === "count") drawMarkers(c, pts, m.style, view);
-    else if (m.type === "angle") strokeAngle(c, pts, m.style, view);
-    else if (m.type === "radius" || m.type === "diameter") strokeCircle(c, m.type, pts, circle, m.style, view);
-    else strokeMeasure(c, pts, m.style, view);
-    drawCaption(c, frame, caption.lines, caption.scaled, m.style, view);
+    withOpacity(c, m.style, () => {
+      if (m.type === "area") {
+        const rings = [pts, ...(m.holes ?? []).map((h) => devicePoints(h, view))];
+        if (m.style.fill) fillRings(c, rings, m.style.fill, AREA_FILL_OPACITY);
+        strokeRings(c, rings, m.style, view);
+      } else if (m.type === "count") drawMarkers(c, pts, m.style, view);
+      else if (m.type === "angle") strokeAngle(c, pts, m.style, view);
+      else if (m.type === "radius" || m.type === "diameter") strokeCircle(c, m.type, pts, circle, m.style, view);
+      else strokeMeasure(c, pts, m.style, view);
+      drawCaption(c, frame, caption.lines, caption.scaled, m.style, view);
+    });
     if (frame.size >= 1) {
       c.font = `${frame.size}px ${view.colors.fontFamily}`;
       const half = Math.max(...caption.lines.map((line) => c.measureText(line).width || 0)) / 2;
@@ -1334,29 +1366,29 @@ export const measurePainter: MarkupPainter = {
     }
     // Story 5.7: the stroke so far (a highlight's at its opacity, not yet multiplied).
     if (d && isInkTool(d.tool) && d.pageId === pageIdOf(view.documentId, view.pageIndex)) {
-      strokeInk(c, devicePoints(d.points, view), inkStyle(d.tool), view);
+      strokeInk(c, devicePoints(d.points, view), previewStyle(d.tool, inkStyle(d.tool)), view);
       return null;
     }
     if (!d || d.pageId !== pageIdOf(view.documentId, view.pageIndex) || !pointer) return null;
     // Story 5.6: a Cloud+'s closed cloud and a leader to the pointer (where its text goes).
     if (d.ring) {
-      strokeShape(c, "cloud", devicePoints(d.ring, view), DEFAULT_MARKUP_STYLE, view);
-      strokeShape(c, "line", devicePoints(leaderToRing([pointer, pointer, pointer, pointer], d.ring), view), DEFAULT_MARKUP_STYLE, view);
+      strokeShape(c, "cloud", devicePoints(d.ring, view), previewStyle(d.tool, DEFAULT_MARKUP_STYLE), view);
+      strokeShape(c, "line", devicePoints(leaderToRing([pointer, pointer, pointer, pointer], d.ring), view), previewStyle(d.tool, DEFAULT_MARKUP_STYLE), view);
       return null;
     }
     if (d.points.length === 0) return null;
     const points = [...d.points, pointer];
     if (d.tool === "callout") {
       // The leader from the pointer (where the text goes) to the tip.
-      strokeShape(c, "arrow", devicePoints(leaderTo([pointer, pointer, pointer, pointer], d.points[0]), view), DEFAULT_MARKUP_STYLE, view);
+      strokeShape(c, "arrow", devicePoints(leaderTo([pointer, pointer, pointer, pointer], d.points[0]), view), previewStyle(d.tool, DEFAULT_MARKUP_STYLE), view);
       return null;
     }
     // Story 5.8: a dimension: its measured line, then its offset, with the live length.
     if (d.tool === "dimension") {
       const live = lengthCaption(points.slice(0, 2), calibrationOf(view.documentId, view.pageIndex), view.userUnit);
       c.save();
-      if (points.length >= 3) paintDimension(c, points, DEFAULT_MARKUP_STYLE, view, live);
-      else strokeShape(c, "line", devicePoints(points, view), DEFAULT_MARKUP_STYLE, view);
+      if (points.length >= 3) paintDimension(c, points, previewStyle(d.tool, DEFAULT_MARKUP_STYLE), view, live);
+      else strokeShape(c, "line", devicePoints(points, view), previewStyle(d.tool, DEFAULT_MARKUP_STYLE), view);
       c.restore();
       liveLabel(c, view.toDevice(pointer), live.text, live.scaled, view);
       return live.text;
@@ -1364,28 +1396,28 @@ export const measurePainter: MarkupPainter = {
     // An arc: its chord to the pointer, then the arc from start to end through the pointer.
     if (d.tool === "arc") {
       const arc = points.length >= 3 ? arcPoints(points[0], pointer, points[1]) : points;
-      strokeShape(c, "polyline", devicePoints(arc, view), DEFAULT_MARKUP_STYLE, view);
+      strokeShape(c, "polyline", devicePoints(arc, view), previewStyle(d.tool, DEFAULT_MARKUP_STYLE), view);
       return null;
     }
     // Story 5.5: a box from its first corner to the pointer (5.6: a text box's too).
     const pts = devicePoints(isBoxTool(d.tool) ? boxCorners(points[0], pointer) : points, view);
     const live = liveValue(d.tool, points, calibrationOf(view.documentId, view.pageIndex), view.userUnit);
     c.save();
-    if (d.tool === "area") strokeRings(c, [pts], DEFAULT_MEASURE_STYLE, view);
-    else if (d.tool === "count") drawMarkers(c, pts.slice(0, -1), DEFAULT_MEASURE_STYLE, view);
-    else if (d.tool === "angle") strokeAngle(c, pts, DEFAULT_MEASURE_STYLE, view);
-    else if (d.tool === "radius" || d.tool === "diameter") strokeCircle(c, d.tool, pts, deviceCircle(points, view), DEFAULT_MEASURE_STYLE, view);
-    else if (d.tool === "text") strokeShape(c, "rectangle", pts, DEFAULT_MARKUP_STYLE, view);
-    else if (d.tool === "textcloud") strokeShape(c, "cloud", pts, DEFAULT_MARKUP_STYLE, view);
+    if (d.tool === "area") strokeRings(c, [pts], previewStyle(d.tool, DEFAULT_MEASURE_STYLE), view);
+    else if (d.tool === "count") drawMarkers(c, pts.slice(0, -1), previewStyle(d.tool, DEFAULT_MEASURE_STYLE), view);
+    else if (d.tool === "angle") strokeAngle(c, pts, previewStyle(d.tool, DEFAULT_MEASURE_STYLE), view);
+    else if (d.tool === "radius" || d.tool === "diameter") strokeCircle(c, d.tool, pts, deviceCircle(points, view), previewStyle(d.tool, DEFAULT_MEASURE_STYLE), view);
+    else if (d.tool === "text") strokeShape(c, "rectangle", pts, previewStyle(d.tool, DEFAULT_MARKUP_STYLE), view);
+    else if (d.tool === "textcloud") strokeShape(c, "cloud", pts, previewStyle(d.tool, DEFAULT_MARKUP_STYLE), view);
     else if (d.tool === "link") strokeShape(c, "rectangle", pts, LINK_STYLE, view);
-    else if (d.tool === "cloudplus") strokeShape(c, "cloud", pts, DEFAULT_MARKUP_STYLE, view);
+    else if (d.tool === "cloudplus") strokeShape(c, "cloud", pts, previewStyle(d.tool, DEFAULT_MARKUP_STYLE), view);
     else if (d.tool === "whiteout" || d.tool === "whiteoutpolygon") {
       // Story 5.11: the cover so far, outlined (the outline is not kept).
       paintCover(c, pts);
-      strokeShape(c, d.tool === "whiteout" ? "rectangle" : "polyline", pts, DEFAULT_MARKUP_STYLE, view);
+      strokeShape(c, d.tool === "whiteout" ? "rectangle" : "polyline", pts, previewStyle(d.tool, DEFAULT_MARKUP_STYLE), view);
     }
-    else if (isMarkupTool(d.tool) && !isTextTool(d.tool) && !isInkTool(d.tool) && !isCoverTool(d.tool) && d.tool !== "image" && d.tool !== "stamp" && d.tool !== "revision" && d.tool !== "legend" && d.tool !== "inserttext" && d.tool !== "attachment" && !isTextMarkTool(d.tool)) strokeShape(c, d.tool, pts, DEFAULT_MARKUP_STYLE, view);
-    else strokeMeasure(c, pts, DEFAULT_MEASURE_STYLE, view);
+    else if (isMarkupTool(d.tool) && !isTextTool(d.tool) && !isInkTool(d.tool) && !isCoverTool(d.tool) && d.tool !== "image" && d.tool !== "stamp" && d.tool !== "revision" && d.tool !== "legend" && d.tool !== "inserttext" && d.tool !== "attachment" && !isTextMarkTool(d.tool)) strokeShape(c, d.tool, pts, previewStyle(d.tool, DEFAULT_MARKUP_STYLE), view);
+    else strokeMeasure(c, pts, previewStyle(d.tool, DEFAULT_MEASURE_STYLE), view);
     c.restore();
     if (!live) return null;
     liveLabel(c, pts[pts.length - 1], live.text, live.scaled, view);
@@ -1451,7 +1483,7 @@ export const measurePainter: MarkupPainter = {
         title: "Insert text",
         label: "Text to insert here",
         onSubmit: (text) => {
-          const caret: Markup = { id: uuidv7(), pageId, createdAt: new Date().toISOString(), style: DEFAULT_MARKUP_STYLE, type: "caret", points: [point], text };
+          const caret: Markup = withDefaultStyle<Markup>({ id: uuidv7(), pageId, createdAt: new Date().toISOString(), style: DEFAULT_MARKUP_STYLE, type: "caret", points: [point], text });
           executeOp({ kind: "markups.add", documentId, markups: [caret] }, ADD_INSERT_TEXT, tabId);
         },
       });
@@ -1626,7 +1658,7 @@ function addFilledArea(): "done" | "ignored" {
     id: uuidv7(),
     pageId: rings.pageId,
     createdAt: new Date().toISOString(),
-    style: DEFAULT_MEASURE_STYLE,
+    style: defaultStyleFor("area", DEFAULT_MEASURE_STYLE),
     type: "area",
     points: rings.outer,
     ...(rings.holes.length > 0 ? { holes: rings.holes } : {}),
@@ -1647,6 +1679,11 @@ function finishDrawing(documentId: string): "done" | "continue" | "ignored" {
   if (!d || d.points.length < MIN_POINTS[d.tool]) return "ignored";
   if (d.tool === "area" && selfIntersects(d.points)) return "ignored";
   return commit(documentId);
+}
+
+/** A drawing's style while it is drawn: its type's saved default, else `fallback`. */
+function previewStyle(tool: string, fallback: MarkupStyle): MarkupStyle {
+  return defaultStyleFor(tool as Parameters<typeof defaultStyleFor>[0], fallback);
 }
 
 /** Story 5.7: a stroke's style (D1: a pen as the other markups, a highlight yellow, wide, 40 %). */
@@ -1733,7 +1770,7 @@ function inkStroke(phase: "start" | "move" | "end" | "cancel", point: Point, at:
   setDrawing(null);
   // A click, or a press that never moved, draws nothing (D2).
   if (stroke.length < 2 || !strokeHasLength(stroke)) return;
-  const markup: Markup = { id: uuidv7(), pageId, createdAt: new Date().toISOString(), style: inkStyle(d.tool), type: d.tool, points: stroke };
+  const markup: Markup = withDefaultStyle({ id: uuidv7(), pageId, createdAt: new Date().toISOString(), style: inkStyle(d.tool), type: d.tool, points: stroke });
   executeOp({ kind: "markups.add", documentId: at.documentId, markups: [markup] }, ADD_LABEL[d.tool]);
 }
 
@@ -1911,7 +1948,7 @@ function commit(documentId: string, tabId?: string): "done" | "continue" {
     });
     return "done";
   }
-  const markup = markupOf(d);
+  const markup = withDefaultStyle(markupOf(d));
   setDrawing(null);
   // The 4541 panel's Add head line: the Line tool's line is a head line for the engine.
   if (markup.type === "line" && makesGuide()) {
