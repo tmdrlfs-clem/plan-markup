@@ -11,7 +11,7 @@ import { toast } from "@/components/ui/toast-store";
 import { pageIdOf } from "@/core/calibration/calibration";
 import { uuidv7 } from "@/core/ids/uuid";
 import { clipDataUrl, clipPdf, MAX_CLIP_PDF_LENGTH, quarter, type UserBox } from "@/core/markup/clip";
-import { DEFAULT_MARKUP_STYLE, IMAGE_SRC_PATTERN, MAX_IMAGE_SRC_LENGTH, type Markup } from "@/core/schema/markup";
+import { DEFAULT_MARKUP_STYLE, IMAGE_SRC_PATTERN, MAX_IMAGE_SRC_LENGTH, MAX_SAVED_MARKUP_LENGTH, type Markup } from "@/core/schema/markup";
 import { setSelectAreaSink, setTool, viewerStore, type SelectAreaData } from "@/features/viewer";
 import { RenderClient } from "@/workers/rpc";
 
@@ -19,10 +19,10 @@ import { setClipboardMarkups } from "./select-tool";
 
 export const SELECT_AREA_SUBJECT = "Select Area";
 export const SELECT_AREA_FAILED = "Could not copy that part of the drawing";
-/** The picture shown on screen: its longer side in px (it is re-rendered from the PDF, so this is only the screen's). */
-export const PREVIEW_SIDES = [3072, 2048, 1024] as const;
-/** The markup row keeps the picture and the PDF together under the database's limit (16 MB). */
-export const MAX_CLIP_TOTAL_LENGTH = 15_000_000;
+/** The picture shown on screen: its longer side in px, largest first (zoomed in, the PDF is drawn instead). */
+export const PREVIEW_SIDES = [3072, 2048, 1536, 1024, 768, 512] as const;
+/** The picture and the PDF together stay small enough to be saved (one request, under the host's limit). */
+export const MAX_CLIP_TOTAL_LENGTH = MAX_SAVED_MARKUP_LENGTH;
 
 export type SelectAreaDeps = {
   /** The drawing's bytes (the open file). */
@@ -43,12 +43,15 @@ export async function selectAreaMarkup(
   const box: UserBox = area.box;
   const pdf = await clipPdf(source, area.pageIndex, box, quarter(area.rotate));
   const url = clipDataUrl(pdf);
-  const vector = url.length <= MAX_CLIP_PDF_LENGTH;
-  for (const side of PREVIEW_SIDES) {
-    const src = await deps.preview(pdf.slice(), side);
-    if (!src || src.length > MAX_IMAGE_SRC_LENGTH || !IMAGE_SRC_PATTERN.test(src)) continue;
-    const keep = vector && src.length + url.length <= MAX_CLIP_TOTAL_LENGTH;
-    if (vector && !keep && side !== PREVIEW_SIDES[PREVIEW_SIDES.length - 1]) continue;
+  const pictures = new Map<number, string | null>();
+  const pictureOf = async (side: number): Promise<string | null> => {
+    if (!pictures.has(side)) {
+      const src = await deps.preview(pdf.slice(), side);
+      pictures.set(side, src && src.length <= MAX_IMAGE_SRC_LENGTH && IMAGE_SRC_PATTERN.test(src) ? src : null);
+    }
+    return pictures.get(side) ?? null;
+  };
+  const made = (src: string, keep: boolean) => {
     const markup = {
       id: uuid(),
       pageId: pageIdOf(area.documentId, area.pageIndex),
@@ -61,7 +64,26 @@ export async function selectAreaMarkup(
       ...(keep ? { pdf: url } : {}),
     } as Markup;
     return { markup, vector: keep };
+  };
+  // The largest picture within `room`: a picture's size goes with its area, so sides clearly too
+  // large after the first one drawn are not drawn at all.
+  const largestWithin = async (room: number): Promise<string | null> => {
+    let seen: { side: number; length: number } | null = null;
+    for (const side of PREVIEW_SIDES) {
+      if (seen && seen.length * (side / seen.side) ** 2 > room * 1.5) continue;
+      const src = await pictureOf(side);
+      if (src) seen = { side, length: src.length };
+      if (src && src.length <= room) return src;
+    }
+    return null;
+  };
+  // The PDF with the largest picture that fits beside it; else the largest picture alone.
+  if (url.length <= MAX_CLIP_PDF_LENGTH && url.length < MAX_CLIP_TOTAL_LENGTH) {
+    const src = await largestWithin(MAX_CLIP_TOTAL_LENGTH - url.length);
+    if (src) return made(src, true);
   }
+  const src = await largestWithin(MAX_CLIP_TOTAL_LENGTH);
+  if (src) return made(src, false);
   return null;
 }
 
