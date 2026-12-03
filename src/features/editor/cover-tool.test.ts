@@ -122,7 +122,7 @@ describe("White-out and the Eraser (Story 5.11)", () => {
     expect(hitMarkup(erase, { x: 20, y: 4.5 }, 0.5)).toBe(true);
     expect(hitMarkup(erase, { x: 20, y: 7 }, 0.5)).toBe(false);
     // Properties: a cover has only its subject; an eraser its brush width too.
-    expect([...fieldsOf(cover)]).toEqual(["subject"]);
-    expect([...fieldsOf(erase)].sort()).toEqual(["subject", "width"]);
+    expect([...fieldsOf(cover)]).toEqual(["subject", "status"]);
+    expect([...fieldsOf(erase)].sort()).toEqual(["status", "subject", "width"]);
   });
 });

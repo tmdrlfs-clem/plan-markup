@@ -26,7 +26,8 @@ const CHANGE_LABELS: Record<keyof PropertyChange, string> = {
   fill: "Change fill",
   opacity: "Change opacity",
   fontSize: "Change text size",
-  dash: "Change dash",
+  dash: "Change line style",
+  lineStyle: "Change line style",
   font: "Change font",
   bold: "Bold",
   italic: "Italic",
@@ -38,6 +39,7 @@ const CHANGE_LABELS: Record<keyof PropertyChange, string> = {
   revision: "Edit revision stamp",
   legend: "Edit legend",
   subject: "Change subject",
+  status: "Change status",
   text: "Edit text",
 };
 

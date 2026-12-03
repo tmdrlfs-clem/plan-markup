@@ -67,6 +67,9 @@ export const ROTATE_MARKUP = "Rotate markup";
 export const ROTATE_MARKUPS = "Rotate markups";
 export const MOVE_VERTEX = "Move vertex";
 export const ADD_VERTEX = "Add vertex";
+export const DELETE_VERTEX = "Delete vertex";
+export const CROSSING_AREA_DELETE = "Without that vertex the area would cross itself, so it stays.";
+export const CROSSING_ZONE_DELETE = "Without that vertex the zone would cross itself, so it stays.";
 export const COPY_MARKUP = "Copy markup";
 export const COPY_MARKUPS = "Copy markups";
 export const PASTE_MARKUP = "Paste markup";
@@ -607,8 +610,44 @@ export function openMarkupMenu(point: Point, at: SelectContext, client: Point, k
     if (!hit) setSelection([]);
     else if (!editorStore.getState().selection.ids.includes(hit.id)) setSelection(grouped(at, [hit.id]));
   }
-  setMarkupMenu({ documentId: at.documentId, pageIndex: at.pageIndex, view: at.view, point, client });
+  const vertex = keyboard ? null : deletableVertexAt(at, at.view.toDevice(point));
+  setMarkupMenu({ documentId: at.documentId, pageIndex: at.pageIndex, view: at.view, point, client, ...(vertex ? { vertex } : {}) });
   notifyMarkups({ activeOnly: true });
+  return true;
+}
+
+/** The fewest points a markup keeps when a vertex is deleted (a Cloud+: its cloud's); types not listed lose none. */
+const MIN_POINTS_LEFT: Partial<Record<Markup["type"], number>> = { polygon: 3, area: 3, zone: 3, cloud: 3, cloudplus: 3, polyline: 2, polylength: 2 };
+
+/** The points of `m` that a vertex deletion counts (a Cloud+'s cloud, not its text box). */
+function deletablePoints(m: Markup): number {
+  return m.type === "cloudplus" ? m.points.length - 4 : m.points.length;
+}
+
+/** The vertex of the one editable selected markup under device point `device` that can be deleted, else null. */
+export function deletableVertexAt(at: SelectContext, device: Point): { markupId: string; index: number } | null {
+  const editable = editableOnPage(at);
+  if (editable.length !== 1) return null;
+  const m = editable[0];
+  const min = MIN_POINTS_LEFT[m.type];
+  if (min === undefined || deletablePoints(m) <= min) return null;
+  const handle = handleAt(handlesOf(editable, at.view), device, at.view.dpr);
+  if (handle?.kind !== "vertex" || handle.index >= deletablePoints(m)) return null;
+  return { markupId: m.id, index: handle.index };
+}
+
+/** Deletes vertex `index` of the markup (one undo step); refused when an area or zone would cross itself. */
+export function deleteVertex(documentId: string, markupId: string, index: number): boolean {
+  const m = markupsOf(editorStore.getState(), documentId).find((x) => x.id === markupId);
+  if (!m || isLocked(m)) return false;
+  const min = MIN_POINTS_LEFT[m.type];
+  if (min === undefined || deletablePoints(m) <= min || index < 0 || index >= deletablePoints(m)) return false;
+  const after = { ...m, points: m.points.filter((_, i) => i !== index) } as Markup;
+  if ((after.type === "area" || after.type === "zone") && selfIntersects(after.points)) {
+    toast({ title: after.type === "zone" ? CROSSING_ZONE_DELETE : CROSSING_AREA_DELETE, variant: "info" });
+    return false;
+  }
+  executeOp({ kind: "markups.update", documentId, before: [m], after: [after] }, DELETE_VERTEX);
   return true;
 }
 

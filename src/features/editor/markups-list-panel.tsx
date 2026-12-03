@@ -147,9 +147,6 @@ function when(iso: string): string {
   return Number.isNaN(date.getTime()) ? "" : date.toLocaleString([], { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" });
 }
 
-/** Comments and review status arrive with the review epics; until then each reads "—" (D2). */
-const NONE = "—";
-
 export const MARKUP_LIST_COLUMNS: readonly Column[] = [
   {
     key: "type",
@@ -169,10 +166,9 @@ export const MARKUP_LIST_COLUMNS: readonly Column[] = [
   },
   { key: "subject", label: "Subject", width: "minmax(120px, 2fr)", sort: "subject", cell: (row) => row.subject, title: (row) => row.subject },
   { key: "page", label: "Page", width: "minmax(64px, 1fr)", sort: "page", cell: (row) => row.page, title: (row) => row.page },
-  { key: "comments", label: "Comments", width: "80px", cell: () => NONE },
   { key: "date", label: "Date", width: "minmax(132px, 1fr)", sort: "date", cell: (row) => when(row.date) },
   { key: "author", label: "Author", width: "minmax(96px, 1fr)", cell: (_row, ctx) => ctx.author, title: () => "" },
-  { key: "status", label: "Status", width: "72px", cell: () => NONE },
+  { key: "status", label: "Status", width: "84px", sort: "status", cell: (row) => row.status, title: (row) => row.status },
   {
     key: "color",
     label: "Colour",

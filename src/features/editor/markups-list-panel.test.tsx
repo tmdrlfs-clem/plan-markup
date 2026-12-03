@@ -75,16 +75,17 @@ afterEach(() => {
 });
 
 describe("Markups List (Story 6.7)", () => {
-  it("shows each markup's type, subject, page, comments, date, author, status, colour, layer, device (7.3) and value", () => {
-    const a = line(0, { subject: "Check this" });
+  it("shows each markup's type, subject, page, date, author, status, colour, layer, device (7.3) and value", () => {
+    const a = line(0, { subject: "Check this", status: "accepted" });
     setup([a, line(1)]);
     const headers = screen.getAllByRole("columnheader").map((h) => h.textContent);
-    expect(headers).toEqual(["Type", "Subject", "Page", "Comments", "Date", "Author", "Status", "Colour", "Layer", "Device", "Measurement"]);
-    const cells = screen.getAllByRole("gridcell").slice(0, 11).map((c) => c.textContent);
+    expect(headers).toEqual(["Type", "Subject", "Page", "Date", "Author", "Status", "Colour", "Layer", "Device", "Measurement"]);
+    const cells = screen.getAllByRole("gridcell").slice(0, 10).map((c) => c.textContent);
     expect(cells[0]).toBe("Line");
-    expect(cells.slice(1, 4)).toEqual(["Check this", "Page 1", "—"]);
-    expect(cells[5]).toBe("Dana Drafter");
-    expect(cells[7]).toBe("#ff0000");
+    expect(cells.slice(1, 3)).toEqual(["Check this", "Page 1"]);
+    expect(cells[4]).toBe("Dana Drafter");
+    expect(cells[5]).toBe("Accepted");
+    expect(cells[6]).toBe("#ff0000");
     expect(rows()[1].textContent).toContain("A-102");
   });
 
@@ -153,7 +154,7 @@ describe("Markups List (Story 6.7)", () => {
     fireEvent.keyDown(grid, { key: "ArrowRight" });
     expect(activeCell()).toBe("markups-list-cell-2-2");
     fireEvent.keyDown(grid, { key: "End" });
-    expect(activeCell()).toBe("markups-list-cell-2-10");
+    expect(activeCell()).toBe("markups-list-cell-2-9");
     fireEvent.keyDown(grid, { key: "Home" });
     expect(activeCell()).toBe("markups-list-cell-2-0");
     fireEvent.keyDown(grid, { key: "End", ctrlKey: true });
@@ -184,8 +185,8 @@ describe("sort, filter and search (Story 6.8)", () => {
     expect(header()).toHaveAttribute("aria-sort", "descending");
     await user.click(within(header()).getByRole("button"));
     expect(subjects()).toEqual(["b", "a", "c"]);
-    // Columns without data do not sort.
-    expect(screen.getByRole("columnheader", { name: "Comments" })).not.toHaveAttribute("aria-sort");
+    // Columns without a sort do not sort.
+    expect(screen.getByRole("columnheader", { name: "Author" })).not.toHaveAttribute("aria-sort");
     expect(count()).toBe("3 markups");
   });
 

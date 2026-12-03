@@ -30,21 +30,25 @@ import {
   MAX_REVISION_LENGTH,
   MAX_SUBJECT_LENGTH,
   MAX_TEXT_LENGTH,
+  MARKUP_STATUSES,
+  MARKUP_STATUS_LABELS,
   isTextMarkup,
   legendMetaSchema,
   revisionMetaSchema,
   type LegendMarkup,
   type LegendScope,
   type Markup,
+  type MarkupStatus,
   type RevisionMarkup,
   type RevisionMeta,
 } from "@/core/schema/markup";
-import { sharedFields, sharedValue, sizeLabel, subjectOf, type PropertyChange } from "@/core/markup/properties";
+import { LINE_STYLES, SUBJECT_NAMES, lineStyleOf, sharedFields, sharedValue, sizeLabel, subjectOf, type LineStyle, type PropertyChange } from "@/core/markup/properties";
 import { viewerStore } from "@/features/viewer";
 
 import { editorStore, isLocked, layersOf, markupsOf } from "./editor-store";
 import { assignLayer } from "./layers";
 import { changeProperties, copyFormat, dropFormat, formatPainter } from "./properties";
+import { canSetDefault, setDefaultStyle } from "./tool-defaults";
 
 /** D1: the markup colours offered (any other colour can be picked with Custom). */
 export const MARKUP_COLORS: Array<{ value: string; label: string }> = [
@@ -61,9 +65,11 @@ export const MARKUP_COLORS: Array<{ value: string; label: string }> = [
 
 export const PAINTER_HINT = "Click a markup to apply the format. Esc cancels.";
 export const LOCKED_HINT = "Locked markups keep their properties.";
+export const DEFAULT_SET = "Default style set";
 
 const MIXED = Symbol("mixed");
 const NO_LAYER_VALUE = "none";
+const NO_STATUS_VALUE = "none";
 
 /** A colour field: the palette and a custom picker; `none` offers no colour (a fill). */
 function ColorField({ label, value, onChange, none }: { label: string; value: string | null | typeof MIXED; onChange: (color: string | null) => void; none?: boolean }) {
@@ -240,6 +246,18 @@ export function PropertiesPanel({ emptyText }: { emptyText: string }) {
             onCommit={(s) => change({ subject: s })}
           />
         ) : null}
+        {fields.has("status") ? (
+          <Select
+            label="Status"
+            value={(() => {
+              const v = value((m) => m.status ?? NO_STATUS_VALUE);
+              return v === MIXED ? undefined : v;
+            })()}
+            placeholder="Mixed"
+            options={[{ value: NO_STATUS_VALUE, label: "None" }, ...MARKUP_STATUSES.map((st) => ({ value: st, label: MARKUP_STATUS_LABELS[st] }))]}
+            onValueChange={(v) => change({ status: v === NO_STATUS_VALUE ? null : (v as MarkupStatus) })}
+          />
+        ) : null}
         {fields.has("revision") && one?.type === "revision" ? <RevisionFields markup={one} onChange={change} /> : null}
         {fields.has("legend") && one?.type === "legend" ? <LegendFields markup={one} onChange={change} /> : null}
         {fields.has("attachment") && one?.type === "attachment" ? (
@@ -277,6 +295,33 @@ export function PropertiesPanel({ emptyText }: { emptyText: string }) {
         {fields.has("width") ? (
           <NumberField label="Line width" suffix="pt" min={0.25} max={144} step={0.5} value={number(value((m) => m.style.width))} onValueChange={(w) => w > 0 && change({ width: w })} />
         ) : null}
+        {fields.has("lineStyle") ? (
+          <Select
+            label="Line style"
+            value={(() => {
+              const v = value((m) => lineStyleOf(m.style.dash, m.style.width));
+              return v === MIXED ? undefined : v;
+            })()}
+            placeholder="Mixed"
+            options={[...LINE_STYLES, ...(selected.some((m) => lineStyleOf(m.style.dash, m.style.width) === "custom") ? [{ value: "custom", label: "Custom (imported)" }] : [])]}
+            onValueChange={(v) => v !== "custom" && change({ lineStyle: v as LineStyle })}
+          />
+        ) : null}
+        {fields.has("border") ? (
+          <Select
+            label="Border"
+            value={(() => {
+              const v = value((m) => (m.style.cloud ? "cloud" : "plain"));
+              return v === MIXED ? undefined : v;
+            })()}
+            placeholder="Mixed"
+            options={[
+              { value: "plain", label: "Plain" },
+              { value: "cloud", label: "Cloud" },
+            ]}
+            onValueChange={(v) => change({ cloud: v === "cloud" })}
+          />
+        ) : null}
         {fields.has("opacity") ? (
           <NumberField label="Opacity" suffix="%" min={0} max={100} step={5} value={number(opacity)} onValueChange={(o) => change({ opacity: o / 100 })} />
         ) : null}
@@ -292,6 +337,19 @@ export function PropertiesPanel({ emptyText }: { emptyText: string }) {
             options={[{ value: NO_LAYER_VALUE, label: "No layer" }, ...layers.map((l) => ({ value: l.id, label: l.name }))]}
             onValueChange={(v) => void assignLayer(documentId, selected, v === NO_LAYER_VALUE ? null : v)}
           />
+        ) : null}
+        {one && canSetDefault(one) ? (
+          <Button
+            size="sm"
+            variant="secondary"
+            title={`New ${SUBJECT_NAMES[one.type]} markups start in this style`}
+            onClick={() => {
+              setDefaultStyle(one);
+              toast({ title: DEFAULT_SET, description: `New ${SUBJECT_NAMES[one.type]} markups start in this style.` });
+            }}
+          >
+            Set as default
+          </Button>
         ) : null}
         {fields.has("text") && one && isTextMarkup(one) ? (
           <TextValueField key={`text:${one.id}`} label="Text" multiline value={one.text} maxLength={MAX_TEXT_LENGTH} onCommit={(t) => change({ text: t })} />

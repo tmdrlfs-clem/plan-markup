@@ -197,7 +197,8 @@ function refineSimple(op: SimpleDocOp, markups: readonly Markup[]): SimpleDocOp 
   // A restore (an undo of a delete) carries its positions: those heads are put back as they were.
   if (op.kind === "markups.add" && !op.at) {
     if (!op.markups.some(isHead)) return op;
-    const zones = zonesByPage(markups);
+    // A zone pasted with its heads: they join the new zone (it is on top of any it covers).
+    const zones = zonesByPage([...markups, ...op.markups]);
     const added = op.markups.map((m) => (isHead(m) ? edited(m, zones) : m));
     return added.every((m, i) => m === op.markups[i]) ? op : { ...op, markups: added };
   }

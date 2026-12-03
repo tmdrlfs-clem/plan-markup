@@ -101,7 +101,7 @@ export async function prepare(choice: Pick<ExportChoice, "pages" | "includeHidde
     .map((i) => {
       const pageId = pageIdOf(documentId, i);
       const u = v.pages[i]?.userUnit;
-      return { pageIndex: i, pageId, calibration: v.calibrations[pageId] ?? null, userUnit: u && u > 0 ? u : 1 };
+      return { pageIndex: i, pageId, calibration: v.calibrations[pageId] ?? null, userUnit: u && u > 0 ? u : 1, rotate: v.pages[i]?.rotate ?? 0 };
     });
   const chosen = new Set(pages.map((p) => p.pageId));
   const images = new Map<string, DecodedImage>();

@@ -24,13 +24,14 @@ import {
   textBoxOf,
   wrapText,
 } from "@/core/markup/text";
-import { MAX_TEXT_LENGTH, type Markup, type MarkupStyle, type TextMarkup } from "@/core/schema/markup";
+import { DEFAULT_MARKUP_STYLE, MAX_TEXT_LENGTH, type Markup, type MarkupStyle, type TextMarkup } from "@/core/schema/markup";
 import type { LayerView, TextTool } from "@/features/viewer";
 
 import { editorStore, setTextEdit, type TextEdit } from "./editor-store";
 import { executeOp } from "./undo-store";
 import { cssFontOf } from "./fonts";
 import { newTextStyle } from "./text-format";
+import { defaultStyleFor } from "./tool-defaults";
 
 type Point = { x: number; y: number };
 
@@ -125,7 +126,8 @@ function userUnitOf(pageId: string): number {
  */
 export function draftOf(tool: TextTool, pageId: string, points: readonly Point[], ring?: readonly Point[]): TextMarkup {
   // Text format bar: the next text's face, size, colour and format.
-  const style = newTextStyle();
+  const type = tool === "textcloud" ? "text" : tool;
+  const style = newTextStyle(defaultStyleFor(type, DEFAULT_MARKUP_STYLE));
   const base = { id: uuidv7(), pageId, createdAt: new Date().toISOString(), style, text: "" };
   const toScreen = toScreenOf(pageId);
   const unit = userUnitOf(pageId);

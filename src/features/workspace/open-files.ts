@@ -55,6 +55,9 @@ async function maySaved(file: File): Promise<boolean> {
  * Save (2026-11-24): a PDF saved here before opens as its original with the
  * markups editable (export/file-save.ts); any other opens as it is. In the order given.
  */
+export const CHANGED_OUTSIDE = "Changed in another app";
+export const CHANGED_OUTSIDE_DETAIL = "it was saved here, then changed elsewhere, so it opens as it is. Its Plan Markup markups are now part of the drawing.";
+
 async function openPdfs(picked: readonly File[]): Promise<void> {
   const pdfs = await Promise.all(picked.map(inMemory));
   const candidates = await Promise.all(pdfs.map(maySaved));
@@ -64,7 +67,11 @@ async function openPdfs(picked: readonly File[]): Promise<void> {
     return;
   }
   const { openSavedPdf, seedFromRecord } = await import("@/features/export/file-save");
-  const opened = await Promise.all(pdfs.map(async (file, i) => ({ file, saved: candidates[i] ? await openSavedPdf(file) : null })));
+  const results = await Promise.all(pdfs.map(async (file, i) => ({ file, result: candidates[i] ? await openSavedPdf(file) : null })));
+  for (const { file, result } of results) {
+    if (result === "changed") toast({ title: CHANGED_OUTSIDE, description: `${file.name}: ${CHANGED_OUTSIDE_DETAIL}`, variant: "info" });
+  }
+  const opened = results.map(({ file, result }) => ({ file, saved: result === "changed" ? null : result }));
   openDocuments(opened.map(({ file, saved }) => saved?.base ?? file));
   for (const { file, saved } of opened) {
     if (!saved) {

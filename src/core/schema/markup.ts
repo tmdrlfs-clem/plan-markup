@@ -70,6 +70,11 @@ export const headMetaSchema = z.object({
 });
 export type HeadMeta = z.infer<typeof headMetaSchema>;
 
+/** A markup's review status (Bluebeam's Status column); absent: none. */
+export const MARKUP_STATUSES = ["accepted", "rejected", "completed", "cancelled"] as const;
+export type MarkupStatus = (typeof MARKUP_STATUSES)[number];
+export const MARKUP_STATUS_LABELS: Record<MarkupStatus, string> = { accepted: "Accepted", rejected: "Rejected", completed: "Completed", cancelled: "Cancelled" };
+
 const base = {
   id: z.string().regex(UUID_PATTERN),
   /** The stable page id (sha256 + page index until page edits, AR8). */
@@ -85,6 +90,8 @@ const base = {
   layerId: z.string().regex(UUID_PATTERN).optional(),
   /** Story 5.10: the markup's subject (Properties); absent: its type's name. */
   subject: z.string().max(MAX_SUBJECT_LENGTH).optional(),
+  /** Its review status (Properties, Markups list); absent: none. */
+  status: z.enum(MARKUP_STATUSES).optional(),
   /** Story 7.3: a placed device-typed tool counts once, by this markup (absent: not a device). */
   device: markupDeviceSchema.optional(),
   /** Story 9.8: a sprinkler head placed for a 4541 zone (absent: not a placed head). */
