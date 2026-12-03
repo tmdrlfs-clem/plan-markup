@@ -330,7 +330,7 @@ describe("SprinklerPanel Place heads (Story 9.8)", () => {
   it("places heads in every zone, reports the outcome and ticks the checklist", async () => {
     const a = zone();
     const user = setup([a]);
-    expect(screen.getByTestId("place-heads").textContent).toBe("Place heads");
+    expect(screen.getByTestId("place-heads").textContent).toBe("Auto place heads");
     await user.click(screen.getByTestId("place-heads"));
     await screen.findByText(/head(s)? placed in 1 zone\./);
     const heads = (editorStore.getState().doc.markups.doc ?? []).filter((m) => m.type === "ellipse");
@@ -358,7 +358,7 @@ describe("SprinklerPanel Place heads (Story 9.8)", () => {
     const b = withUse({ ...zone(), zone: { ...zone().zone, name: "Store" } }, "Hangar");
     const user = setup([a, b]);
     await user.click(screen.getByRole("button", { name: /Store/ }));
-    expect(screen.getByTestId("place-heads").textContent).toBe("Place heads (1 selected)");
+    expect(screen.getByTestId("place-heads").textContent).toBe("Auto place heads (1 selected)");
     await user.click(screen.getByTestId("place-heads"));
     const card = await screen.findByTestId("place-error");
     expect(card.textContent).toContain("Store: not placed");
@@ -499,7 +499,7 @@ describe("SprinklerPanel Place heads (Story 9.8)", () => {
     expect(figures.textContent).toContain("ELH · NZS 4541 v2");
     expect(within(figures).getByTestId("figure-Amax").textContent).toContain("20 m²");
     expect(screen.getByTestId("zone-placed-with").textContent).toBe(
-      "Heads placed with NZS 4541 v1. The figures in use are now NZS 4541 v2: the check uses them. Place heads again to lay the zone out with them.",
+      "Heads placed with NZS 4541 v1. The figures in use are now NZS 4541 v2: the check uses them. Auto place heads again to lay the zone out with them.",
     );
     await vi.waitFor(() => expect(zoneCheckStore.getState().reports[a.id]?.ruleSet).toEqual({ id: "nzs4541", version: "2", verified: true }));
   });

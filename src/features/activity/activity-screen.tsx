@@ -280,7 +280,7 @@ export function ActivityScreen({ scope, view, basePath, companyName, rows }: Act
               Days active: days this week with a saved markup, an export, a print or a head layout. A company&apos;s row shows how many of
               its people were active.
             </p>
-            <p>Drawings: different drawings the person saved markups on. Head layouts: times Place heads was run.</p>
+            <p>Drawings: different drawings the person saved markups on. Head layouts: times Auto place heads was run.</p>
             <p>Last active also counts signing in.</p>
           </>
         ) : null}

@@ -31,7 +31,7 @@ import { rulesStore } from "./rules-store";
 
 export { setEngineChannelFactory, type EngineChannel } from "./engine-channel";
 
-export const PLACE_HEADS = "Place heads";
+export const PLACE_HEADS = "Auto place heads";
 
 /** What went wrong in one zone, said the way the panel's error card says it. */
 export type ZoneErrorCard = {
