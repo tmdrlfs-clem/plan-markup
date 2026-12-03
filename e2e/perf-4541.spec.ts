@@ -124,7 +124,7 @@ test("NFR6: one 196 m² zone and a 600 m² floor of 15 zones, timed, with no lon
   await page.getByRole("toolbar", { name: "Drawing tools" }).getByRole("radio", { name: "Select", exact: true }).click();
   await canvas(page).focus();
   await page.keyboard.press("Escape");
-  await expect(panel(page).getByTestId("place-heads")).toHaveText("Place heads");
+  await expect(panel(page).getByTestId("place-heads")).toHaveText("Auto place heads");
   const floor = await timedPlace(page, 15);
   const floorHeads = await panel(page).getByTestId("place-status").textContent();
   process.stdout.write(`[m2] floor 15 zones 600 m²: ${floor.ms} ms, long tasks ${JSON.stringify(floor.long)} (${floorHeads})

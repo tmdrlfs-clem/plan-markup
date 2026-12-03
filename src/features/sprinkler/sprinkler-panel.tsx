@@ -52,12 +52,12 @@ export const CHANGE_USE = "Change use";
 export const UNMAPPED_USE = "This use is not in the mapping. Choose a use to set the hazard class.";
 export const DRAFT_MAPPING = "draft, not yet verified";
 export const COVERAGE_HINT = "Show each head's coverage; areas no head covers are hatched";
-export const PLACE_HEADS_HINT = "Place heads in the selected zones, or in every zone on this page when none is selected";
+export const PLACE_HEADS_HINT = "Auto place heads: lays heads out by the rules in the selected zones, or in every zone on this page when none is selected";
 /** Story 9.11: status changes are announced once they have held this long (ms). */
 export const ANNOUNCE_DELAY_MS = 600;
 export const DIMENSIONS_HINT = "Show head-to-head and head-to-wall distances for setting out on site; they are exported and printed while this is on";
 export const ADD_HEAD_LINE_HINT =
-  "Add head line: draw a line in a zone where a row of heads should run (along the lights, say). A line across it marks where heads go along the row. Place heads then follows the lines. Esc to stop.";
+  "Add head line: draw a line in a zone where a row of heads should run (along the lights, say). A line across it marks where heads go along the row. Auto place heads then follows the lines. Esc to stop.";
 export const ADD_HEAD_HINT = "Add head: click inside a zone to add a head there (Esc to stop). Drag a head to move it; Delete removes it.";
 
 /** Story 9.10 (UX-DR24): the re-run confirmation's title, e.g. "Re-place 2 zones, keep 3 edited heads". */
@@ -185,7 +185,7 @@ export function SprinklerPanel({ emptyText }: { emptyText: string }) {
         <ul className="flex gap-3 text-ws-sm" aria-label="4541 checklist" data-testid="sprinkler-checklist">
           <ChecklistItem label="Zones" done={checklist.zones} />
           <ChecklistItem label="Uses" done={checklist.uses} />
-          <ChecklistItem label="Place heads" done={checklist.heads} />
+          <ChecklistItem label="Heads" done={checklist.heads} />
         </ul>
         <div className="flex flex-wrap gap-2">
           <Button
@@ -215,7 +215,7 @@ export function SprinklerPanel({ emptyText }: { emptyText: string }) {
             data-testid="place-heads"
           >
             <CircleDot size={14} aria-hidden="true" />
-            {selectedZones > 0 ? `Place heads (${selectedZones} selected)` : "Place heads"}
+            {selectedZones > 0 ? `Auto place heads (${selectedZones} selected)` : "Auto place heads"}
           </Button>
           <Button
             size="sm"
@@ -659,7 +659,7 @@ export function placedWithText(placed: readonly RuleSetRef[], rules: RuleSetRef)
   const current = placed.every((p) => p.id === rules.id && p.version === rules.version);
   return current
     ? `Heads placed with ${list}.`
-    : `Heads placed with ${list}. The figures in use are now ${rulesetLabel(rules)}: the check uses them. Place heads again to lay the zone out with them.`;
+    : `Heads placed with ${list}. The figures in use are now ${rulesetLabel(rules)}: the check uses them. Auto place heads again to lay the zone out with them.`;
 }
 
 function ZoneFiguresPanel({
