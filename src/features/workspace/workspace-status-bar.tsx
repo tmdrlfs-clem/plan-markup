@@ -25,8 +25,9 @@ export interface WorkspaceStatusBarProps {
 }
 
 /**
- * 24 px status bar in a fixed order (UX-DR7, Story 3.7 AC 1): file name · page
- * pager · page size · scale · snap toggles · cursor X/Y · zoom · save state
+ * 24 px status bar in a fixed order (UX-DR7, Story 3.7 AC 1): file name (left) · page
+ * pager (centred, so it does not move as other items change width) · page size ·
+ * scale · snap toggles · cursor X/Y · zoom · save state (right)
  * (Story 6.3's SaveIndicator). Until a drawing is open only
  * the empty item shows. The file name truncates first; below 1440 px the page
  * size shows as an icon with its size in the tooltip, so the bar fits 1280 px
@@ -46,16 +47,22 @@ export function WorkspaceStatusBar({
 }: WorkspaceStatusBarProps) {
   const open = fileName !== null;
   return (
-    <div className="flex h-6 min-w-0 items-center gap-1 overflow-hidden px-1" data-testid="status-bar">
-      <StatusBarItem
-        label={fileName ?? "No drawing open"}
-        tooltip={fileName ?? undefined}
-        data-testid="status-file"
-        className="min-w-0 shrink"
-      />
+    <div
+      className="grid h-6 min-w-0 grid-cols-[minmax(0,1fr)_auto_1fr] items-center gap-1 overflow-hidden px-1"
+      data-testid="status-bar"
+    >
+      <div className="flex min-w-0 items-center">
+        <StatusBarItem
+          label={fileName ?? "No drawing open"}
+          tooltip={fileName ?? undefined}
+          data-testid="status-file"
+          className="min-w-0 shrink"
+        />
+      </div>
+      {/* The pager sits in its own centre column, so it stays put while the cursor readout changes width. */}
+      <div className="flex items-center justify-center">{open ? pager : null}</div>
       {open ? (
-        <div className="flex shrink-0 items-center gap-1">
-          {pager}
+        <div className="flex min-w-0 items-center justify-end gap-1">
           {page ? <PageSizeItem page={page} /> : null}
           {scale ? <ScaleIndicator state={scale} onCalibrate={onCalibrate} /> : null}
           <SnapToggles />
@@ -64,7 +71,9 @@ export function WorkspaceStatusBar({
           {/* Story 6.3: the SaveIndicator. */}
           <SaveIndicator />
         </div>
-      ) : null}
+      ) : (
+        <div />
+      )}
       <span role="status" aria-live="polite" data-testid="status-announcement" className="sr-only">
         {announcement}
       </span>
