@@ -123,7 +123,8 @@ test("auto legend: lists the page's devices with counts, follows them live, kept
   await expect.poll(() => legendCaption(page)).toBe("LEGEND — 2 devices");
   await expectUndo(page, "Undo Add legend");
 
-  // Select has it: Properties renames it.
+  // Founder 2026-12-05: placed unselected; a click on it selects it, and Properties renames it.
+  await page.mouse.click(at.x, at.y);
   await press(page, "Alt+p");
   const panel = page.getByTestId("properties-panel");
   await expect(panel.getByLabel("Title")).toHaveValue("LEGEND");

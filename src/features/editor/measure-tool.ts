@@ -389,6 +389,8 @@ function strokeSelection(c: CanvasRenderingContext2D, pts: readonly Point[], vie
   c.strokeStyle = view.colors.halo;
   c.lineWidth = SELECTION_HALO_PX * view.dpr;
   c.strokeRect(x, y, w, h);
+  // Founder 2026-12-05: the accent line is dashed, so it reads as a selection, not as part of the drawing.
+  c.setLineDash([4 * view.dpr, 3 * view.dpr]);
   c.strokeStyle = view.colors.selection;
   c.lineWidth = SELECTION_PX * view.dpr;
   c.strokeRect(x, y, w, h);
@@ -1464,7 +1466,7 @@ export const measurePainter: MarkupPainter = {
       executeOp({ kind: "markups.add", documentId: at.documentId, markups: [markup] }, ADD_ATTACHMENT);
       clearPickedAttachment();
       setTool("select");
-      setSelection([markup.id]);
+      setSelection([]); // Founder 2026-12-05: what was just placed is not selected: a click on it shows its outline and handles.
       return "done";
     }
     // Story 7.3: the armed tool, its top-left corner at the click; it stays armed (Esc returns to Select).
@@ -1805,8 +1807,8 @@ function placeStamp(tool: StampTool | null, point: Point, documentId: string, pa
     return false;
   }
   executeOp({ kind: "markups.add", documentId, markups }, PLACE_TOOL);
-  // Founder 2026-11-22: what was placed is selected, so its handles resize it at once (Stamp stays armed).
-  setSelection(markups.map((m) => m.id));
+  // Founder 2026-12-05 (was 2026-11-22: selected at once): placed unselected; a click selects it (Stamp stays armed).
+  setSelection([]);
   return true;
 }
 
@@ -1835,7 +1837,7 @@ function placeImage(point: Point, documentId: string, pageId: string): "done" | 
   executeOp({ kind: "markups.add", documentId, markups: [markup] }, markup.signature ? ADD_SIGNATURE : ADD_IMAGE);
   clearPickedImage();
   setTool("select");
-  setSelection([markup.id]);
+  setSelection([]); // Founder 2026-12-05: what was just placed is not selected: a click on it shows its outline and handles.
   return "done";
 }
 

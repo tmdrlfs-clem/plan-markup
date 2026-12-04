@@ -29,11 +29,11 @@ export function revisionAt(point: Point, documentId: string, pageId: string, now
   return revisionMarkupAt(meta, point, pageId, view?.toDevice ?? ((p) => ({ x: p.x, y: -p.y })), view?.userUnit ?? 1, uuidv7(), now.toISOString());
 }
 
-/** Places a stamp at `point` (one undo step); Select then has it. */
+/** Places a stamp at `point` (one undo step); Select then has it, unselected. */
 export function placeRevision(point: Point, documentId: string, pageId: string): "done" {
   const markup = revisionAt(point, documentId, pageId);
   executeOp({ kind: "markups.add", documentId, markups: [markup] }, ADD_REVISION);
   setTool("select");
-  setSelection([markup.id]);
+  setSelection([]); // Founder 2026-12-05: what was just placed is not selected: a click on it shows its outline and handles.
   return "done";
 }

@@ -35,7 +35,7 @@ export interface CanvasTokens {
   fontFamily: string;
 }
 
-const DEFAULT_HANDLE_SIZE = 8;
+const DEFAULT_HANDLE_SIZE = 5;
 
 function readVar(style: CSSStyleDeclaration, name: string): string {
   return style.getPropertyValue(name).trim();

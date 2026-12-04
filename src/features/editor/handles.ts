@@ -13,14 +13,14 @@ import { boxPoint, type HandleAt } from "@/core/markup/transform";
 import { MAX_POLYLINE_POINTS, type Markup } from "@/core/schema/markup";
 import type { LayerView } from "@/features/viewer";
 
-/** A handle's side, in CSS px (the --canvas-handle-size token's default). */
-export const HANDLE_PX = 8;
+/** A handle's side, in CSS px (the --canvas-handle-size token's default; founder 2026-12-05: 8 was too big). */
+export const HANDLE_PX = 5;
 /** The resize handles sit this far outside the selection's box (CSS px). */
 const HANDLE_GAP_PX = 8;
 /** The rotate handle sits this far above the box's top edge (CSS px). */
 const ROTATE_GAP_PX = 24;
 /** A pointer this far from a handle's edge still hits it (CSS px). */
-const HANDLE_SLOP_PX = 2;
+const HANDLE_SLOP_PX = 4;
 
 export type Handle =
   | { kind: "resize"; at: HandleAt; device: Point; cursor: string }
