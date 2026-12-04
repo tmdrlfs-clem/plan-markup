@@ -54,14 +54,14 @@ afterEach(() => {
 });
 
 describe("Revision stamp tool (Story 7.7)", () => {
-  it("a click places a stamp (the next revision, today, the author), one undo step; then Select has it", () => {
+  it("a click places a stamp (the next revision, today, the author), one undo step; then Select has it (unselected)", () => {
     setTool("revision");
     expect(measurePainter.place({ x: 300, y: 200 }, AT)).toBe("done");
     const [a] = added();
     expect(a).toMatchObject({ type: "revision", pageId: pageIdOf(SHA, 0), revision: { rev: "A", description: "As-built", author: "Kim Lee" } });
     expect(a.revision.date).toMatch(/^\d{4}-\d{2}-\d{2}$/);
     expect(viewerStore.getState().tool).toBe("select");
-    expect(editorStore.getState().selection.ids).toEqual([a.id]);
+    expect(editorStore.getState().selection.ids).toEqual([]); // founder 2026-12-05: placed unselected
     expect(activeUndoLabels(editorStore.getState(), "t1").undo).toBe(ADD_REVISION);
 
     setTool("revision");

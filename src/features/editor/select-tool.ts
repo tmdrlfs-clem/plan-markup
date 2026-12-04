@@ -257,7 +257,7 @@ function commitEdit(e: Edit, g: Gesture, point: Point): void {
   const documentId = g.at.documentId;
   if (e.kind === "copy") {
     executeOp({ kind: "markups.add", documentId, markups: after }, many ? COPY_MARKUPS : COPY_MARKUP);
-    setSelection(after.map((m) => m.id));
+    setSelection([]); // Founder 2026-12-05: what was just placed is not selected: a click on it shows its outline and handles.
     return;
   }
   if ((e.kind === "vertex" || e.kind === "insert") && (after[0].type === "area" || after[0].type === "zone") && selfIntersects(after[0].points)) {
@@ -456,7 +456,7 @@ export function selectionKey(key: SelectionKey, at: { documentId: string; pageIn
       const d = key.inPlace ? { x: 0, y: 0 } : { x: key.at.x - (box.x + box.width / 2), y: key.at.y - (box.y + box.height / 2) };
       const copies = copiesOf(clipboard, d, pageIdOf(at.documentId, at.pageIndex), uuidv7, new Date().toISOString());
       executeOp({ kind: "markups.add", documentId: at.documentId, markups: copies }, copies.length === 1 ? PASTE_MARKUP : PASTE_MARKUPS);
-      setSelection(copies.map((m) => m.id));
+      setSelection([]); // Founder 2026-12-05: what was just placed is not selected: a click on it shows its outline and handles.
       return true;
     }
     case "delete": {

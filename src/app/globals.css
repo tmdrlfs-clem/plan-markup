@@ -45,7 +45,7 @@
   --canvas-zoom-rect: #c24e00;
   --canvas-failed-fill: #f3f4f6;
   --canvas-failed-stroke: #6b7280;
-  --canvas-handle-size: 8px;
+  --canvas-handle-size: 5px;
 }
 
 [data-theme="daylight"] {
@@ -86,7 +86,7 @@
   --canvas-zoom-rect: #c24e00;
   --canvas-failed-fill: #f3f4f6;
   --canvas-failed-stroke: #6b7280;
-  --canvas-handle-size: 8px;
+  --canvas-handle-size: 5px;
 }
 
 [data-theme="contrast"] {
@@ -127,7 +127,7 @@
   --canvas-zoom-rect: #b34700;
   --canvas-failed-fill: #ffffff;
   --canvas-failed-stroke: #000000;
-  --canvas-handle-size: 8px;
+  --canvas-handle-size: 5px;
 }
 
 @theme inline {

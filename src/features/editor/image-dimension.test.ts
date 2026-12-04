@@ -69,7 +69,7 @@ afterEach(() => {
 });
 
 describe("Image (Story 5.8)", () => {
-  it("a picked file arms Image; a click places it centred, upright, at its natural size, then Select has it", async () => {
+  it("a picked file arms Image; a click places it centred, upright, at its natural size, then Select has it (unselected)", async () => {
     const decode = vi.fn<ImageDecoder>(async () => ({ src: PNG_1PX, width: 200, height: 100 }));
     expect(await pickImageFile(pngFile(200, 100), decode)).toBe(true);
     expect(decode).toHaveBeenCalledWith(expect.any(File), "png", 2048);
@@ -81,7 +81,7 @@ describe("Image (Story 5.8)", () => {
     expect(markupSchema.safeParse(m).success).toBe(true);
     expect(undoLabel()).toBe(ADD_IMAGE);
     expect(viewerStore.getState().tool).toBe("select");
-    expect(editorStore.getState().selection.ids).toEqual([m.id]);
+    expect(editorStore.getState().selection.ids).toEqual([]); // founder 2026-12-05: placed unselected
     expect(pickedImage()).toBeNull();
     expect(measurePainter.paintStatic(recorder().ctx, view)).toEqual(["Image"]);
   });

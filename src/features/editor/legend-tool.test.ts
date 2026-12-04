@@ -76,14 +76,14 @@ afterEach(() => {
 });
 
 describe("Legend tool (Story 7.8)", () => {
-  it("a click places a legend of this page's devices, one undo step; then Select has it", () => {
+  it("a click places a legend of this page's devices, one undo step; then Select has it (unselected)", () => {
     add(device("Pendant"), device("Pendant"), device("Sidewall", 1));
     setTool("legend");
     expect(measurePainter.place({ x: 300, y: 300 }, AT)).toBe("done");
     const [legend] = legends();
     expect(legend).toMatchObject({ type: "legend", pageId: pageIdOf(SHA, 0), legend: { title: "LEGEND", scope: "page" } });
     expect(viewerStore.getState().tool).toBe("select");
-    expect(editorStore.getState().selection.ids).toEqual([legend.id]);
+    expect(editorStore.getState().selection.ids).toEqual([]); // founder 2026-12-05: placed unselected
     expect(activeUndoLabels(editorStore.getState(), "t1").undo).toBe(ADD_LEGEND);
     expect(painted()).toEqual(["LEGEND", "QTY", "Pendant", "2", "Total", "2"]);
   });

@@ -303,12 +303,12 @@ describe("Resize, rotate, vertices, copy and paste (Story 5.2)", () => {
     expect(stored()[0].points).toEqual(RECT);
   });
 
-  it("Ctrl + drag copies (Shift: along 45° steps) and selects the copy", () => {
+  it("Ctrl + drag copies (Shift: along 45° steps); the copy is not selected (founder 2026-12-05)", () => {
     dragAt({ x: 150, y: 175 }, { x: 200, y: 180 }, { ctrl: true, shift: true });
     expect(stored()).toHaveLength(2);
     expect(stored()[1].points[0]).toEqual({ x: 150, y: 100 });
     expect(stored()[1].id).not.toBe(area.id);
-    expect(ids()).toEqual([stored()[1].id]);
+    expect(ids()).toEqual([]);
     expect(activeUndoLabels(editorStore.getState(), "t1").undo).toBe(COPY_MARKUP);
   });
 
@@ -322,7 +322,8 @@ describe("Resize, rotate, vertices, copy and paste (Story 5.2)", () => {
     expect(activeUndoLabels(editorStore.getState(), "t1").undo).toBe(PASTE_MARKUP);
     key({ kind: "paste", inPlace: true, at: { x: 0, y: 0 } }, { documentId: SHA, pageIndex: 1 });
     expect(stored()[2]).toMatchObject({ pageId: pageIdOf(SHA, 1), points: RECT });
-    expect(ids()).toEqual([stored()[2].id]);
+    // Founder 2026-12-05: what was pasted is not selected (a click on it shows its handles).
+    expect(ids()).toEqual([]);
   });
 });
 
@@ -420,7 +421,7 @@ describe("Group, align, reorder and lock (Story 5.3)", () => {
     setSelection([a.id]);
     key({ kind: "copy" });
     key({ kind: "paste", inPlace: true, at: { x: 0, y: 0 } });
-    expect(stored(ids()[0]).locked).toBeUndefined();
+    expect(markupsOf(editorStore.getState(), SHA).at(-1)!.locked).toBeUndefined();
     setSelection([a.id]);
     expect(key({ kind: "lock", locked: false })).toBe(true);
     expect(undoLabel()).toBe(UNLOCK_MARKUP);

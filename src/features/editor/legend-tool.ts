@@ -30,11 +30,11 @@ export function legendAt(point: Point, documentId: string, pageId: string, now: 
   return legendMarkupAt(NEW_LEGEND, rows, point, pageId, view?.toDevice ?? ((p) => ({ x: p.x, y: -p.y })), view?.userUnit ?? 1, uuidv7(), now.toISOString());
 }
 
-/** Places a legend at `point` (one undo step); Select then has it. */
+/** Places a legend at `point` (one undo step); Select then has it, unselected. */
 export function placeLegend(point: Point, documentId: string, pageId: string): "done" {
   const markup = legendAt(point, documentId, pageId);
   executeOp({ kind: "markups.add", documentId, markups: [markup] }, ADD_LEGEND);
   setTool("select");
-  setSelection([markup.id]);
+  setSelection([]); // Founder 2026-12-05: what was just placed is not selected: a click on it shows its outline and handles.
   return "done";
 }

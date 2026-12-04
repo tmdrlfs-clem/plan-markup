@@ -7,7 +7,7 @@ import { toolContentOf } from "@/core/tools/tool";
 import { resetStamps, setArmedStamp, setDraggedStamp, type StampTool } from "@/features/tool-chest/stamp-store";
 import { setTool, viewerStore, type LayerView, type SelectContext } from "@/features/viewer";
 
-import { editorStore, markupsOf, resetEditor } from "./editor-store";
+import { editorStore, markupsOf, resetEditor, setSelection } from "./editor-store";
 import { handlesOf } from "./handles";
 import { NO_STAMP, PLACE_TOOL, installMeasureTools, measurePainter } from "./measure-tool";
 import { activeUndoLabels, clearUndo } from "./undo-store";
@@ -91,12 +91,13 @@ describe("Stamp: placing Tool Chest tools (Story 7.3)", () => {
     expect(activeUndoLabels(editorStore.getState(), "t1").undo).toBe(PLACE_TOOL);
   });
 
-  it("what was placed is selected, and its handles resize it while Stamp stays armed (founder 2026-11-22)", () => {
+  it("what was placed is not selected (founder 2026-12-05); once selected, its handles resize it while Stamp stays armed (founder 2026-11-22)", () => {
     setArmedStamp(stamp(null));
     setTool("stamp");
     expect(measurePainter.place({ x: 300, y: 200 }, AT)).toBe("done");
     const [placed] = added();
-    expect(editorStore.getState().selection.ids).toEqual([placed.id]);
+    expect(editorStore.getState().selection.ids).toEqual([]);
+    setSelection([placed.id]);
     const handles = handlesOf([placed], view)!;
     const corner = handles.handles.find((h) => h.kind === "resize" && h.at.u === 1 && h.at.v === 1)!;
     const ctx = (device: { x: number; y: number }): SelectContext => ({ ...AT, view, device, px: 1, tolerance: 5, shift: false, alt: false, ctrl: false });

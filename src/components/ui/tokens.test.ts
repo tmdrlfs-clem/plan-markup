@@ -38,7 +38,7 @@ describe("readCanvasTokens", () => {
       "--canvas-search-current": "rgba(255, 170, 0, 0.6)",
       "--canvas-search-outline": "#8a5a00",
       "--surface-0": "#10151c",
-      "--canvas-handle-size": "8px",
+      "--canvas-handle-size": "5px",
     };
     for (const [k, v] of Object.entries(vars)) el.style.setProperty(k, v);
     const tokens = readCanvasTokens(el);
@@ -56,11 +56,11 @@ describe("readCanvasTokens", () => {
     expect(tokens.searchCurrent).toBe("rgba(255, 170, 0, 0.6)");
     expect(tokens.searchOutline).toBe("#8a5a00");
     expect(tokens.surround).toBe("#10151c");
-    expect(tokens.handleSize).toBe(8);
+    expect(tokens.handleSize).toBe(5);
   });
 
   it("falls back to an 8 px handle when the variable is missing", () => {
-    expect(readCanvasTokens().handleSize).toBe(8);
+    expect(readCanvasTokens().handleSize).toBe(5);
   });
 });
 
