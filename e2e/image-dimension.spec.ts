@@ -107,6 +107,8 @@ test("image and dimension: pick, place, resize an image; a dimension reads Scale
   // 150 × 75 pt: red inside, nothing past its right edge.
   await expect.poll(() => pixel(page, 560, 320)).toBe("255,0,0,255");
   expect(await pixel(page, 600, 320)).toBe("0,0,0,0");
+  // Founder 2026-12-05: placed unselected; a click on it shows its handles.
+  await page.mouse.click(centre.x, centre.y);
 
   // Its top right handle with Shift to twice the size (from the bottom left corner).
   await stable(page);

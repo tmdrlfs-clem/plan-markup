@@ -73,7 +73,8 @@ test("revision stamp: placed by a click, edited in Properties, numbered on, kept
   await expect(markups(page)).toHaveAttribute("data-captions", "Revision A — As-built");
   await expectUndo(page, "Undo Add revision stamp");
 
-  // Select has it: Properties shows its fields.
+  // Founder 2026-12-05: placed unselected; a click on it selects it, and Properties shows its fields.
+  await page.mouse.click(at.x + 12, at.y + 12);
   await press(page, "Alt+p");
   const panel = page.getByTestId("properties-panel");
   await expect(panel.getByLabel("Revision")).toHaveValue("A");
