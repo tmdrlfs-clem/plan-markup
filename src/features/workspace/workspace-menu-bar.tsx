@@ -23,7 +23,7 @@ import { calibrationOf, openCalibrate, openVerify } from "@/features/calibration
 import { activeUndoLabels, hasClipboard, redoActive, undoActive, editorStore, useSelectionState } from "@/features/editor";
 import { hasDocument, tabsStore, viewerCommands, viewerStore, viewerTabs, type SelectionCommand, type ViewerCommand } from "@/features/viewer";
 import { openMarkupSetList } from "@/features/markup-set/markup-sets-ui";
-import { openExport, openFlatten, openPrint, unflatten } from "@/features/export";
+import { openExport, openFlatten, openPageEdit, openPrint, unflatten } from "@/features/export";
 import { openShortcuts } from "./shortcuts-dialog";
 import { openCustomizeTools, startRearranging } from "./tool-layout-store";
 import { saveDrawing } from "@/features/export/file-save";
@@ -119,6 +119,30 @@ function FlattenItem() {
       </MenuBarItem>
       <MenuBarItem disabled={!open} onSelect={() => void unflatten()}>
         Unflatten
+      </MenuBarItem>
+    </>
+  );
+}
+
+/** Page editing (founder 2026-12-05): from the pages picked in Thumbnails, else the current page. */
+function PageEditItems() {
+  const open = useStore(viewerStore, (s) => hasDocument(s) && !s.standIn);
+  return (
+    <>
+      <MenuBarItem disabled={!open} onSelect={() => openPageEdit("insert")}>
+        Insert pages…
+      </MenuBarItem>
+      <MenuBarItem disabled={!open} onSelect={() => openPageEdit("delete")}>
+        Delete pages…
+      </MenuBarItem>
+      <MenuBarItem disabled={!open} onSelect={() => openPageEdit("extract")}>
+        Extract pages…
+      </MenuBarItem>
+      <MenuBarItem disabled={!open} onSelect={() => openPageEdit("split")}>
+        Split drawing…
+      </MenuBarItem>
+      <MenuBarItem disabled={!open} onSelect={() => openPageEdit("combine")}>
+        Combine drawings…
       </MenuBarItem>
     </>
   );
@@ -293,9 +317,9 @@ export function WorkspaceMenuBar({ onOpen, onSignOut, theme, onThemeChange, onAc
           <CalibrateItem />
           <VerifyItem />
           <MenuBarSeparator />
+          <PageEditItems />
+          <MenuBarSeparator />
           <Disabled label="Rotate pages…" />
-          <Disabled label="Insert pages…" />
-          <Disabled label="Delete pages…" />
           <Disabled label="Page labels…" />
         </MenuBarContent>
       </MenuBarMenu>

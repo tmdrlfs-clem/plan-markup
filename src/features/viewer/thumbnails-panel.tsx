@@ -4,10 +4,12 @@ import { ImageOff } from "lucide-react";
 import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent } from "react";
 import { useStore } from "zustand";
 
+import { ContextMenu, ContextMenuContent, ContextMenuTrigger } from "@/components/ui/context-menu";
 import { cx } from "@/components/ui/cx";
 import { sheetLabelOf } from "@/core/pdf/sheet-label";
 import type { PageInfo } from "@/workers/render-protocol";
 
+import { isPicked, pageMenuStore, pageSelectionStore, pickForMenu, pickPage } from "./page-selection";
 import { thumbnailScroll } from "./thumbnail-scroll";
 import { fitInBox, revealRow, rowForKey, thumbnailLayout, visibleRows, ROW_PADDING_X, type Box } from "./thumbnail-layout";
 import { viewerCommands, viewerThumbnails } from "./viewer-commands";
@@ -53,6 +55,9 @@ function ThumbnailList({ pages, memoryKey }: { pages: PageInfo[]; memoryKey: str
   const pageIndex = useStore(viewerStore, (s) => s.pageIndex);
   const pageLabels = useStore(viewerStore, (s) => s.pageLabels);
   const sheetLabels = useStore(viewerStore, (s) => s.sheetLabels);
+  const documentId = useStore(viewerStore, (s) => s.documentId);
+  const picks = useStore(pageSelectionStore);
+  const pageMenu = useStore(pageMenuStore, (s) => s.render);
   const listRef = useRef<HTMLDivElement>(null);
   const idBase = useId();
   const [size, setSize] = useState<Box>({ width: 280, height: 600 });
@@ -132,7 +137,9 @@ function ThumbnailList({ pages, memoryKey }: { pages: PageInfo[]; memoryKey: str
   }, [moved, rowHeight, size.height]);
 
   // Navigates and hands the keyboard to the canvas, as Revu does (founder decision 2026-10-23).
-  const go = (index: number) => {
+  const go = (index: number, keys: { ctrl: boolean; shift: boolean } = { ctrl: false, shift: false }) => {
+    // Founder 2026-12-05: Ctrl / Shift + click picks pages for the page commands.
+    if (pickPage(index, keys)) return;
     setMoved({ forPage: pageIndex, index });
     if (index !== pageIndex) viewerCommands.goToPage(index);
     viewerCommands.focusCanvas();
@@ -174,11 +181,13 @@ function ThumbnailList({ pages, memoryKey }: { pages: PageInfo[]; memoryKey: str
         needsLabel={label === null && !(i in sheetLabels)}
         current={i === pageIndex}
         active={i === active}
+        picked={isPicked(picks, documentId, i)}
         onSelect={go}
+        onMenu={pickForMenu}
       />,
     );
   }
-  return (
+  const list = (
     <div
       ref={listRef}
       role="listbox"
@@ -199,6 +208,18 @@ function ThumbnailList({ pages, memoryKey }: { pages: PageInfo[]; memoryKey: str
       </div>
     </div>
   );
+  if (!pageMenu) return list;
+  return (
+    <ContextMenu>
+      <ContextMenuTrigger asChild>{list}</ContextMenuTrigger>
+      <ContextMenuContent>{pageMenu(selectedForMenu(picks, documentId, pageIndex))}</ContextMenuContent>
+    </ContextMenu>
+  );
+}
+
+/** The pages the right-click menu acts on: the picked ones, else the current page. */
+function selectedForMenu(picks: { documentId: string | null; pages: readonly number[] }, documentId: string | null, pageIndex: number): number[] {
+  return picks.documentId === documentId && picks.pages.length > 0 ? [...picks.pages].sort((a, b) => a - b) : [pageIndex];
 }
 
 type RowProps = {
@@ -217,12 +238,15 @@ type RowProps = {
   needsLabel: boolean;
   current: boolean;
   active: boolean;
-  onSelect: (index: number) => void;
+  /** Founder 2026-12-05: picked for the page commands (Ctrl / Shift + click, right-click). */
+  picked: boolean;
+  onSelect: (index: number, keys: { ctrl: boolean; shift: boolean }) => void;
+  onMenu: (index: number) => void;
 };
 
 type RasterState = "pending" | "ready" | "failed";
 
-function ThumbnailRow({ id, index, count, visible, page, top, rowHeight, box, deviceBox, dpr, label, needsLabel, current, active, onSelect }: RowProps) {
+function ThumbnailRow({ id, index, count, visible, page, top, rowHeight, box, deviceBox, dpr, label, needsLabel, current, active, picked, onSelect, onMenu }: RowProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [raster, setRaster] = useState<{ key: string; state: RasterState }>({ key: "", state: "pending" });
   const fit = fitInBox(page, box);
@@ -279,14 +303,17 @@ function ThumbnailRow({ id, index, count, visible, page, top, rowHeight, box, de
       role="option"
       aria-setsize={count}
       aria-posinset={index + 1}
-      aria-selected={current}
+      aria-selected={current || picked}
       aria-current={current ? "page" : undefined}
       aria-label={thumbnailName(index, label)}
       data-page={index + 1}
       data-state={state}
-      onClick={() => onSelect(index)}
+      data-picked={picked || undefined}
+      onClick={(e) => onSelect(index, { ctrl: e.ctrlKey || e.metaKey, shift: e.shiftKey })}
+      onContextMenu={() => onMenu(index)}
       className={cx(
         "absolute inset-x-0 flex cursor-pointer flex-col items-center gap-1 py-1.5 hover:bg-surface-2",
+        picked && "bg-surface-2",
         active && "group-focus-visible:bg-surface-2",
       )}
       style={{ top, height: rowHeight, paddingLeft: ROW_PADDING_X, paddingRight: ROW_PADDING_X }}
@@ -297,6 +324,7 @@ function ThumbnailRow({ id, index, count, visible, page, top, rowHeight, box, de
             "relative flex items-center justify-center rounded-sm border border-border bg-surface-2",
             // The current page: an accent border drawn as a ring (no layout shift).
             current && "border-accent ring-2 ring-accent",
+            picked && !current && "border-accent ring-1 ring-accent",
             active && "group-focus-visible:outline-2 group-focus-visible:outline-offset-2 group-focus-visible:outline-accent",
           )}
           style={{ width: fit.width, height: fit.height, boxSizing: "content-box" }}

@@ -16,6 +16,10 @@
 // Save (2026-11-24): "export" with a `save` record writes the markups as an incremental
 // update (core/export/save-record.ts); { type: "read-save", reqId, bytes } replies
 // { type: "save-read", reqId, bytes: null, record } with the record a saved PDF carries.
+//
+// Page editing (Story 12.1 / 12.3, founder 2026-12-05): { type: "assemble", reqId, bytes, more, picks }
+// builds a new PDF from the pages `picks` names of `bytes` (source 0) and `more` (sources 1…)
+// (core/pdf/page-edit.ts); reply { type: "assembled", reqId, bytes, sourcePages }.
 
 import { exportJobPdf, unflattenPdf } from "@/core/export/export";
 import type { FlattenRecord } from "@/core/export/flatten-record";
@@ -23,19 +27,22 @@ import { readSaveRecord, type SaveRecord } from "@/core/export/save-record";
 import { PDFDocument } from "@cantoo/pdf-lib";
 import type { ExportJob } from "@/core/export/from-app";
 import { PAPER_NAMES, printJobPdf, type PrintOptions } from "@/core/export/print";
+import { assemblePdf, type PagePick } from "@/core/pdf/page-edit";
 import { serializeWorkerError, type SerializedWorkerError } from "@/core/worker/error";
 
 export type ExportWorkerRequest =
   | { type: "export"; reqId: number; bytes: Uint8Array | ArrayBuffer; job: ExportJob; date: string; flatten?: boolean; notice?: boolean; record?: FlattenRecord; save?: SaveRecord }
   | { type: "print"; reqId: number; bytes: Uint8Array | ArrayBuffer; job: ExportJob | null; date: string; print: PrintOptions }
   | { type: "unflatten"; reqId: number; bytes: Uint8Array | ArrayBuffer }
-  | { type: "read-save"; reqId: number; bytes: Uint8Array | ArrayBuffer };
+  | { type: "read-save"; reqId: number; bytes: Uint8Array | ArrayBuffer }
+  | { type: "assemble"; reqId: number; bytes: Uint8Array | ArrayBuffer; more: Uint8Array[]; picks: PagePick[] };
 
 export type ExportWorkerReply =
   | { type: "exported"; reqId: number; bytes: Uint8Array; annotations: number; flattened: number; pages: number }
   | { type: "printed"; reqId: number; bytes: Uint8Array; sheets: number; clipped: number }
   | { type: "unflattened"; reqId: number; bytes: Uint8Array | null; record: FlattenRecord | null }
   | { type: "save-read"; reqId: number; bytes: null; record: SaveRecord | null }
+  | { type: "assembled"; reqId: number; bytes: Uint8Array; sourcePages: number[] }
   | { type: "error"; reqId: number | null; error: SerializedWorkerError };
 
 function printOptions(value: unknown): PrintOptions {
@@ -47,17 +54,23 @@ function printOptions(value: unknown): PrintOptions {
 
 /** Handles one message; exported so tests can call it without a real Worker. Always replies. */
 export async function handleExportMessage(data: unknown): Promise<ExportWorkerReply> {
-  const msg = (typeof data === "object" && data !== null ? data : {}) as Partial<Record<"type" | "reqId" | "bytes" | "job" | "date" | "flatten" | "notice" | "print" | "record" | "save", unknown>>;
+  const msg = (typeof data === "object" && data !== null ? data : {}) as Partial<Record<"type" | "reqId" | "bytes" | "job" | "date" | "flatten" | "notice" | "print" | "record" | "save" | "more" | "picks", unknown>>;
   const reqId = typeof msg.reqId === "number" && Number.isFinite(msg.reqId) ? msg.reqId : null;
   const fail = (e: unknown): ExportWorkerReply => ({ type: "error", reqId, error: serializeWorkerError(e) });
   if (reqId === null) return fail(new TypeError("reqId must be a finite number"));
-  if (msg.type !== "export" && msg.type !== "print" && msg.type !== "unflatten" && msg.type !== "read-save") return fail(new TypeError("Unknown request type"));
+  if (msg.type !== "export" && msg.type !== "print" && msg.type !== "unflatten" && msg.type !== "read-save" && msg.type !== "assemble") return fail(new TypeError("Unknown request type"));
   try {
     const bytes =
       msg.bytes instanceof Uint8Array ? msg.bytes
       : msg.bytes instanceof ArrayBuffer ? new Uint8Array(msg.bytes)
       : undefined;
     if (!bytes) throw new TypeError("bytes must be a Uint8Array or an ArrayBuffer");
+    if (msg.type === "assemble") {
+      const more = Array.isArray(msg.more) ? msg.more : [];
+      if (!more.every((b) => b instanceof Uint8Array)) throw new TypeError("more must be Uint8Arrays");
+      if (!Array.isArray(msg.picks)) throw new TypeError("picks must be an array");
+      return { type: "assembled", reqId, ...(await assemblePdf([bytes, ...(more as Uint8Array[])], msg.picks as PagePick[])) };
+    }
     if (msg.type === "read-save") {
       // Save (save-record.ts): the record a saved PDF carries, if any.
       const doc = await PDFDocument.load(bytes, { updateMetadata: false, ignoreEncryption: true });

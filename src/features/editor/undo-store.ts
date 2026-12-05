@@ -111,14 +111,24 @@ let drawingUndo: (() => boolean) | null = null;
 
 /** What Undo does in a tab with no step left (Flatten in place: Unflatten), and its menu label. */
 export type FallbackUndo = { label: (tabId: string) => string | null; run: (tabId: string) => boolean };
-let fallbackUndo: FallbackUndo | null = null;
+/** Founder 2026-12-05: several (Flatten, page editing); the last registered is asked first. */
+let fallbacks: FallbackUndo[] = [];
 
-/** Registers the fallback undo (one at a time). */
+/** Registers a fallback undo. */
 export function registerFallbackUndo(fallback: FallbackUndo): () => void {
-  fallbackUndo = fallback;
+  fallbacks = [fallback, ...fallbacks.filter((f) => f !== fallback)];
   return () => {
-    if (fallbackUndo === fallback) fallbackUndo = null;
+    fallbacks = fallbacks.filter((f) => f !== fallback);
   };
+}
+
+/** The fallback with something to undo in `tabId`, and its label. */
+function fallbackFor(tabId: string): { fallback: FallbackUndo; label: string } | null {
+  for (const fallback of fallbacks) {
+    const label = fallback.label(tabId);
+    if (label !== null) return { fallback, label };
+  }
+  return null;
 }
 
 /** The drawing tool's undo while drawing (removes the last point; false when nothing is drawn). */
@@ -134,7 +144,7 @@ export function undoActive(): boolean {
   if (drawingUndo?.()) return true;
   const key = activeKey();
   const before = historyOf(key);
-  if (before.past.length === 0) return fallbackUndo?.run(key) ?? false;
+  if (before.past.length === 0) return fallbackFor(key)?.fallback.run(key) ?? false;
   setHistory(key, undo(before));
   return true;
 }
@@ -211,7 +221,7 @@ export function activeUndoLabels(state: EditorState, tabId: string | null): { un
   const labels = nextLabels(state.history.histories[tabId ?? ""] ?? EMPTY_HISTORY);
   if (state.tools.drawing) return { ...labels, undo: DRAWING_POINT_LABEL[state.tools.drawing.tool] };
   // A tab with no step left: what the fallback undoes (Flatten).
-  return labels.undo === null && tabId && fallbackUndo ? { ...labels, undo: fallbackUndo.label(tabId) } : labels;
+  return labels.undo === null && tabId ? { ...labels, undo: fallbackFor(tabId)?.label ?? null } : labels;
 }
 
 /** Forgets every history (tests, another user's workspace). */
