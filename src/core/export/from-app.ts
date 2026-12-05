@@ -161,7 +161,8 @@ export function exportMarkup(m: AppMarkup, ctx: ConvertContext): Markup | null {
   const text: TextStyle = {
     fontSize: s.fontSize / u,
     textColor: rgbOf(s.color),
-    ...(s.font === "serif" || s.font === "mono" ? { font: s.font } : {}),
+    // Founder 2026-12-05: every face goes to the PDF (a bundled one embedded); Carlito was written as Helvetica.
+    ...(s.font ? { font: s.font } : {}),
     ...(s.bold ? { bold: true } : {}),
     ...(s.italic ? { italic: true } : {}),
     ...(s.underline ? { underline: true } : {}),

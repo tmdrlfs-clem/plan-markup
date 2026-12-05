@@ -15,6 +15,7 @@ import type { PDFDocument, PDFPage, PDFRef } from "@cantoo/pdf-lib";
 import { PDFArray, PDFDict, PDFName } from "@cantoo/pdf-lib";
 
 import type { Box, Pt } from "../pdf/content";
+import { EMBEDDED_FONTS, isEmbeddedFont } from "../pdf/font-families";
 import { FormWriter, type FormContent } from "../pdf/form";
 import { name, text, toPdfDict, toPdfObject, type PdfDictValue, type PdfValue } from "../pdf/value";
 import { AREA_FILL_OPACITY, arcVertices, markupAppearance } from "./appearance";
@@ -90,7 +91,7 @@ function defaultAppearance(size: number, textColor: Rgb, borderColor: Rgb | unde
 
 function defaultStyle(m: TextStyle): string {
   const hex = m.textColor.map((x) => Math.round(x * 255).toString(16).padStart(2, "0")).join("");
-  const family = m.font === "serif" ? "Times" : m.font === "mono" ? "Courier" : "Helvetica";
+  const family = m.font === "serif" ? "Times" : m.font === "mono" ? "Courier" : isEmbeddedFont(m.font) ? EMBEDDED_FONTS[m.font].name : "Helvetica";
   const decoration = [m.underline ? "underline" : "", m.strike ? "line-through" : ""].filter(Boolean).join(" ");
   return [
     `font: ${m.italic ? "italic " : ""}${m.bold ? "bold " : ""}${m.fontSize}pt ${family}`,

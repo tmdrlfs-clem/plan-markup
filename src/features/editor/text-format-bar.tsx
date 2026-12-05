@@ -11,6 +11,7 @@ import { useStore } from "zustand";
 
 import { Toolbar, ToolbarSeparator, ToolbarToggleGroup, ToolbarToggleItem } from "@/components/ui/toolbar";
 import { hasTextFormat, sharedValue, type PropertyChange } from "@/core/markup/properties";
+import { EMBEDDED_FONT_IDS, EMBEDDED_FONTS } from "@/core/pdf/font-families";
 import type { Markup, MarkupStyle } from "@/core/schema/markup";
 import { hasDocument, viewerStore } from "@/features/viewer";
 
@@ -20,9 +21,10 @@ import { textFormatStore, type TextFormat } from "./text-format";
 
 export const FONT_OPTIONS: readonly { value: "" | NonNullable<MarkupStyle["font"]>; label: string }[] = [
   { value: "", label: "Sans (Helvetica)" },
-  { value: "carlito", label: "Carlito (Calibri)" },
   { value: "serif", label: "Serif (Times)" },
   { value: "mono", label: "Mono (Courier)" },
+  // Founder 2026-12-05: the bundled free faces (saved into the PDF as they show).
+  ...EMBEDDED_FONT_IDS.map((value) => ({ value, label: EMBEDDED_FONTS[value].label })),
 ];
 const SIZES = [6, 8, 9, 10, 11, 12, 14, 16, 18, 20, 24, 28, 32, 36, 48, 72];
 const MIXED = "mixed";

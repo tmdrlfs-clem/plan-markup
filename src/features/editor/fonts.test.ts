@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { DEFAULT_MARKUP_STYLE, type Markup } from "@/core/schema/markup";
 import { previewView } from "@/features/tool-chest/tool-preview";
 
-import { CARLITO_FAMILY, fontFamilyOf, loadMarkupFonts } from "./fonts";
+import { CARLITO_FAMILY, cssFontOf, fontFamilyOf, loadMarkupFonts } from "./fonts";
 import { paintMarkupsPreview } from "./measure-tool";
 
 /** A context that records calls (with their arguments) and the font in use when text is drawn. */
@@ -42,7 +42,11 @@ describe("Story 7.5: imported dash and Carlito text", () => {
   });
 
   it("text asking for Carlito draws in it, with the app's face behind it", async () => {
-    expect(fontFamilyOf({ font: "carlito" }, "Inter")).toBe(`${CARLITO_FAMILY}, Inter`);
+    expect(fontFamilyOf({ font: "carlito" }, "Inter")).toBe(`"${CARLITO_FAMILY}", Inter`);
+    // Founder 2026-12-05: every bundled face under its own name; one with no bold or italic draws plain.
+    expect(fontFamilyOf({ font: "roboto-condensed" }, "Inter")).toBe(`"PM Roboto Condensed", Inter`);
+    expect(cssFontOf({ font: "roboto", bold: true, italic: true }, 12, "Inter")).toBe(`italic bold 12px "PM Roboto", Inter`);
+    expect(cssFontOf({ font: "architects-daughter", bold: true, italic: true }, 12, "Inter")).toBe(`12px "PM Architects Daughter", Inter`);
     // Sans: Arial on screen (Helvetica in the PDF), the app's face behind it.
     expect(fontFamilyOf({}, "Inter")).toBe(`Arial, Helvetica, "Liberation Sans", Arimo, Inter`);
     const m = { ...base, type: "typewriter", text: "UD", points: box, style: { ...DEFAULT_MARKUP_STYLE, fontSize: 12, font: "carlito" } } as Markup;
