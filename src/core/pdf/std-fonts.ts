@@ -4,8 +4,18 @@
 // text without a font program. Other characters count as the face's "n".
 // Oblique faces share their upright widths (Helvetica, Courier).
 
-export type FontFamily = "sans" | "serif" | "mono";
-export type PdfFace = { baseFont: string; widths: readonly number[]; ascent: number; descent: number };
+import { isEmbeddedFont, type EmbeddedFontId } from "./font-families";
+import { EMBEDDED_FACES } from "./font-metrics";
+
+export type FontFamily = "sans" | "serif" | "mono" | EmbeddedFontId;
+/** A face; `embedded`: a bundled TrueType face (font-families.ts) the PDF carries, its file and descriptor. */
+export type PdfFace = {
+  baseFont: string;
+  widths: readonly number[];
+  ascent: number;
+  descent: number;
+  embedded?: { file: string; capHeight: number; bbox: readonly [number, number, number, number]; italicAngle: number; fixedPitch: boolean; fallback: string };
+};
 
 const HELVETICA = [278, 278, 355, 556, 556, 889, 667, 191, 333, 333, 389, 584, 278, 333, 278, 278, 556, 556, 556, 556, 556, 556, 556, 556, 556, 556, 278, 278, 584, 584, 584, 556, 1015, 667, 667, 722, 722, 667, 611, 778, 722, 278, 500, 667, 556, 833, 722, 778, 667, 778, 722, 667, 611, 722, 667, 944, 667, 667, 611, 278, 278, 278, 469, 556, 333, 556, 556, 500, 556, 556, 278, 556, 556, 222, 222, 500, 222, 833, 556, 556, 556, 556, 333, 500, 278, 556, 500, 722, 500, 500, 500, 334, 260, 334, 584];
 const HELVETICA_BOLD = [278, 333, 474, 556, 556, 889, 722, 238, 333, 333, 389, 584, 278, 333, 278, 278, 556, 556, 556, 556, 556, 556, 556, 556, 556, 556, 333, 333, 584, 584, 584, 611, 975, 722, 722, 722, 722, 667, 611, 778, 722, 278, 556, 722, 611, 833, 722, 778, 667, 778, 722, 667, 611, 722, 667, 944, 667, 667, 611, 333, 278, 333, 584, 556, 333, 556, 611, 556, 611, 556, 333, 611, 611, 278, 278, 556, 278, 889, 611, 611, 611, 611, 389, 556, 333, 611, 556, 778, 556, 556, 500, 389, 280, 389, 584];
@@ -17,16 +27,49 @@ const COURIER = new Array<number>(95).fill(600);
 
 const face = (baseFont: string, widths: readonly number[], ascent: number, descent: number): PdfFace => ({ baseFont, widths, ascent, descent });
 
-const FACES: Record<FontFamily, [PdfFace, PdfFace, PdfFace, PdfFace]> = {
+const FACES: Record<"sans" | "serif" | "mono", [PdfFace, PdfFace, PdfFace, PdfFace]> = {
   // regular, bold, italic, bold italic
   sans: [face("Helvetica", HELVETICA, 718, -207), face("Helvetica-Bold", HELVETICA_BOLD, 718, -207), face("Helvetica-Oblique", HELVETICA, 718, -207), face("Helvetica-BoldOblique", HELVETICA_BOLD, 718, -207)],
   serif: [face("Times-Roman", TIMES, 683, -217), face("Times-Bold", TIMES_BOLD, 683, -217), face("Times-Italic", TIMES_ITALIC, 683, -217), face("Times-BoldItalic", TIMES_BOLD_ITALIC, 683, -217)],
   mono: [face("Courier", COURIER, 629, -157), face("Courier-Bold", COURIER, 629, -157), face("Courier-Oblique", COURIER, 629, -157), face("Courier-BoldOblique", COURIER, 629, -157)],
 };
 
+/** The standard face a bundled one stands in for when its file cannot be had (its look: serif, mono or sans). */
+const FALLBACK: Partial<Record<EmbeddedFontId, "serif" | "mono">> = { tinos: "serif", cousine: "mono" };
+
+const embeddedFaces = new Map<string, PdfFace>();
+
+function embeddedFace(family: EmbeddedFontId, i: number): PdfFace {
+  const key = `${family}:${i}`;
+  const known = embeddedFaces.get(key);
+  if (known) return known;
+  const m = EMBEDDED_FACES[family][i];
+  const std = FACES[FALLBACK[family] ?? "sans"][i];
+  const f: PdfFace = {
+    baseFont: m.baseFont,
+    widths: m.widths,
+    ascent: m.ascent,
+    descent: m.descent,
+    embedded: { file: m.file, capHeight: m.capHeight, bbox: m.bbox, italicAngle: m.italicAngle, fixedPitch: family === "cousine", fallback: std.baseFont },
+  };
+  embeddedFaces.set(key, f);
+  return f;
+}
+
 /** The face for a family, bold and italic. */
 export function pdfFace(family: FontFamily = "sans", bold = false, italic = false): PdfFace {
-  return FACES[family][(bold ? 1 : 0) + (italic ? 2 : 0)];
+  const i = (bold ? 1 : 0) + (italic ? 2 : 0);
+  if (isEmbeddedFont(family)) return embeddedFace(family, i);
+  return FACES[family][i];
+}
+
+/** The bundled face named `baseFont`, or undefined (a standard face). */
+export function embeddedFaceNamed(baseFont: string): PdfFace | undefined {
+  for (const family of Object.keys(EMBEDDED_FACES) as EmbeddedFontId[]) {
+    const i = EMBEDDED_FACES[family].findIndex((m) => m.baseFont === baseFont);
+    if (i >= 0) return embeddedFace(family, i);
+  }
+  return undefined;
 }
 
 /** Width of `text` in `f` at `size` pt. */

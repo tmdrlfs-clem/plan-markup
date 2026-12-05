@@ -4,6 +4,8 @@
 import { PDFDict, PDFName, PDFNumber, type PDFContext, type PDFRef } from "@cantoo/pdf-lib";
 
 import type { Box } from "./content";
+import { embeddedFontRef } from "./embedded-fonts";
+import { embeddedFaceNamed } from "./std-fonts";
 
 /** Raw 8-bit RGB image (width × height × 3 bytes), with an optional 8-bit alpha (width × height bytes, an /SMask). */
 export type ImageResource = { width: number; height: number; rgb: Uint8Array; alpha?: Uint8Array };
@@ -15,7 +17,7 @@ export type FormContent = {
   /** Optional form matrix; identity when absent. */
   matrix?: [number, number, number, number, number, number];
   content: string;
-  /** Resource name → standard-14 base font (WinAnsi). */
+  /** Resource name → standard-14 base font (WinAnsi), or a bundled face's (embedded-fonts.ts). */
   fonts: Record<string, string>;
   extGStates: Record<string, ExtGStateResource>;
   images: Record<string, ImageResource>;
@@ -62,9 +64,14 @@ export class FormWriter {
   private font(baseFont: string): PDFRef {
     const known = this.fonts.get(baseFont);
     if (known) return known;
-    const ref = this.context.register(
-      this.context.obj({ Type: "Font", Subtype: "Type1", BaseFont: baseFont, Encoding: "WinAnsiEncoding" }),
-    );
+    // A bundled face: its TrueType font when its file was loaded, else the standard face it stands in for.
+    const face = embeddedFaceNamed(baseFont);
+    const embedded = face ? embeddedFontRef(this.context, face) : null;
+    const ref =
+      embedded ??
+      this.context.register(
+        this.context.obj({ Type: "Font", Subtype: "Type1", BaseFont: face?.embedded?.fallback ?? baseFont, Encoding: "WinAnsiEncoding" }),
+      );
     this.fonts.set(baseFont, ref);
     return ref;
   }

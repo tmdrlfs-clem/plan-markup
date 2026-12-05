@@ -13,6 +13,7 @@ import { ATTACHMENT_DATA_PATTERN, MAX_ATTACHMENT_DATA, MAX_ATTACHMENT_NAME, MIME
 import { z } from "zod";
 
 import { UUID_PATTERN } from "@/core/ids/uuid";
+import { EMBEDDED_FONT_IDS } from "@/core/pdf/font-families";
 
 const coordinate = z.number().finite().min(-1e7).max(1e7);
 export const pointSchema = z.object({ x: coordinate, y: coordinate });
@@ -33,8 +34,8 @@ export const markupStyleSchema = z.object({
   opacity: z.number().finite().min(0).max(1).optional(),
   /** Story 7.5: a dash pattern in points (on, off, …; a Revu import's /BS /D); absent: solid. */
   dash: z.array(z.number().finite().min(0).max(144)).min(1).max(8).optional(),
-  /** Story 7.5: the text's face when not the app's own: Carlito (bundled, metric-compatible with Calibri). */
-  font: z.enum(["carlito", "serif", "mono"]).optional(),
+  /** Story 7.5: the text's face when not the app's own sans (Helvetica): a bundled free face (founder 2026-12-05: core/pdf/font-families.ts), serif (Times) or mono (Courier). */
+  font: z.enum([...EMBEDDED_FONT_IDS, "serif", "mono"]).optional(),
   /** Text format bar (founder 2026-11-21): bold, italic, underlined, struck through, centred or right-aligned text; absent: plain, left. */
   bold: z.boolean().optional(),
   italic: z.boolean().optional(),

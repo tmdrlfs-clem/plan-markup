@@ -6,6 +6,8 @@
 import { PDFDocument, PDFRawStream, PDFStream, type PDFRef } from "@cantoo/pdf-lib";
 
 import { quarter } from "../markup/clip";
+import { prepareFonts } from "../pdf/embedded-fonts";
+import { pdfFace } from "../pdf/std-fonts";
 
 import { addLayers, writeAnnotations } from "./annotations";
 import type { ExportJob } from "./from-app";
@@ -30,6 +32,7 @@ export type ExportPdfResult = { bytes: Uint8Array; annotations: number; flatten?
 export async function exportPdf(base: Uint8Array, model: ExportDocument, options: ExportPdfOptions): Promise<ExportPdfResult> {
   const doc = await PDFDocument.load(base, { updateMetadata: false });
   const pageIndex = options.pageIndex ?? 0;
+  await prepareFonts(doc.context, facesOf(model.markups));
   const written = writeAnnotations(doc, { ...model, markups: await withClips(doc, model.markups) }, {
     mode: options.kind === "appearance-only" ? "appearance-only" : "native",
     revuKeys: options.revuKeys,
@@ -68,6 +71,7 @@ export async function exportJobPdf(
   // Flatten in place: what the flatten adds is recorded, so Unflatten can take it out again.
   const record = options.flatten ? options.record : undefined;
   const added: AddedStreams[] = [];
+  await prepareFonts(doc.context, job.pages.flatMap((p) => facesOf(p.model.markups)));
   for (const page of job.pages) {
     if (page.pageIndex < 0 || page.pageIndex >= doc.getPageCount() || page.model.markups.length === 0) continue;
     const written = writeAnnotations(doc, { ...page.model, markups: await withClips(doc, page.model.markups) }, { mode: "native", date, pageIndex: page.pageIndex, ocgs });
@@ -110,6 +114,11 @@ export async function unflattenPdf(base: Uint8Array): Promise<{ bytes: Uint8Arra
  * the markup, for its appearance; the input is left as it is). A clip that cannot be read is left
  * out of the export rather than failing it.
  */
+/** The faces the markups' text is set in (founder 2026-12-05: a bundled one goes into the PDF). */
+function facesOf(markups: ExportDocument["markups"]) {
+  return markups.flatMap((m) => ("font" in m && m.font ? [pdfFace(m.font, m.bold, m.italic)] : []));
+}
+
 export async function withClips(doc: PDFDocument, markups: ExportDocument["markups"]): Promise<ExportDocument["markups"]> {
   if (!markups.some((m) => m.type === "pdfClip")) return markups;
   const out: ExportDocument["markups"] = [];

@@ -3,7 +3,8 @@
 // the name and pdf.js's bold / italic / serif / monospace flags pick the
 // nearest face the app writes. Exported text uses the standard faces, whose
 // letter widths match the common ones: Helvetica = Arial, Times = Times New
-// Roman, Courier = Courier New; Carlito (bundled) = Calibri.
+// Roman, Courier = Courier New; Carlito (bundled) = Calibri; a bundled free
+// face (founder 2026-12-05) by its own name.
 
 import type { MarkupStyle } from "@/core/schema/markup";
 
@@ -18,6 +19,19 @@ const CALIBRI = /calibri|carlito/;
 const SERIF = /times|georgia|garamond|cambria|palatino|antiqua|minion|tinos|schoolbook|bodoni|baskerville|didot/;
 const SANS = /sans|arial|helvetica|verdana|tahoma|segoe|calibri|gothic|frutiger|univers|futura|roboto|arimo|liberation/;
 const BOLD = /bold|black|heavy|semibold|demi/;
+/** Founder 2026-12-05: a bundled free face by its name (the condensed ones before their families). */
+const BUNDLED: readonly [RegExp, NonNullable<MarkupStyle["font"]>][] = [
+  [/robotocondensed/, "roboto-condensed"],
+  [/barlowcondensed/, "barlow-condensed"],
+  [/architectsdaughter/, "architects-daughter"],
+  [/opensans/, "open-sans"],
+  [/roboto/, "roboto"],
+  [/lato/, "lato"],
+  [/^inter|inter(regular|bold|italic|medium)/, "inter"],
+  [/arimo/, "arimo"],
+  [/tinos/, "tinos"],
+  [/cousine/, "cousine"],
+];
 const ITALIC = /italic|oblique/;
 
 /** The PDF font's name without its subset tag, lower case, without spaces, hyphens or commas. */
@@ -30,7 +44,9 @@ export function matchFace(face: PdfTextFace | undefined): MatchedFace {
   if (!face) return {};
   const name = plainName(face.name);
   const out: MatchedFace = {};
-  if (MONO.test(name) || (face.mono && !SANS.test(name) && !SERIF.test(name))) out.font = "mono";
+  const bundled = BUNDLED.find(([re]) => re.test(name));
+  if (bundled) out.font = bundled[1];
+  else if (MONO.test(name) || (face.mono && !SANS.test(name) && !SERIF.test(name))) out.font = "mono";
   else if (CALIBRI.test(name)) out.font = "carlito";
   else if (SERIF.test(name) || (face.serif && !SANS.test(name))) out.font = "serif";
   if (face.bold || BOLD.test(name)) out.bold = true;
