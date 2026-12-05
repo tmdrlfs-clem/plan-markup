@@ -126,6 +126,8 @@ test("page editing: delete picked pages (markups follow), undo, insert a blank p
   // Split the combined drawing every 3 pages: two more tabs.
   await documentMenu(page, "Split drawing…");
   await dialog(page).getByRole("spinbutton", { name: "Pages per part" }).fill("3");
+  // A number field takes its value on leaving it.
+  await page.keyboard.press("Tab");
   await expect(page.getByTestId("split-summary")).toContainText("2 parts");
   await dialog(page).getByRole("button", { name: "Split" }).click();
   await expect(dialog(page)).toBeHidden();
