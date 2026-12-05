@@ -60,7 +60,8 @@ test("page editing: delete picked pages (markups follow), undo, insert a blank p
   await page.keyboard.press("Escape");
   await page.keyboard.press("Alt+l");
   await expect(rows(page)).toHaveCount(1);
-  await expect(rows(page).first()).toContainText("Page 3");
+  // The list names the page by its sheet number: page 3 is FP-202.
+  await expect(rows(page).first()).toContainText("FP-202");
 
   // Ctrl+click picks page 1 and page 2 (the current page, 3, is not kept: the first Ctrl+click picks it too, so unpick it).
   await options(page).nth(0).click({ modifiers: ["Control"] });
@@ -75,16 +76,22 @@ test("page editing: delete picked pages (markups follow), undo, insert a blank p
   await dialog(page).getByRole("button", { name: "Delete 2 pages" }).click();
   await expect(dialog(page)).toBeHidden();
   await expect(options(page)).toHaveCount(2);
-  // The rectangle went with its page: now page 1.
+  // The rectangle went with its page (FP-202), now page 1.
+  await expect(options(page).nth(0)).toHaveAttribute("aria-label", "Page 1, FP-202", { timeout: 15_000 });
   await expect(rows(page)).toHaveCount(1);
-  await expect(rows(page).first()).toContainText("Page 1");
+  await expect(rows(page).first()).toContainText("FP-202");
+  await options(page).nth(0).click();
+  await expect(markups(page)).toHaveAttribute("data-captions", "Rectangle");
+  await options(page).nth(1).click();
+  await expect(markups(page)).not.toHaveAttribute("data-captions", "Rectangle");
 
   // Ctrl+Z with no step left puts the pages back, the rectangle on page 3 again.
   await focusCanvas(page);
   await page.keyboard.press("Control+z");
   await expect(options(page)).toHaveCount(4);
   await expect(rows(page)).toHaveCount(1);
-  await expect(rows(page).first()).toContainText("Page 3");
+  await options(page).nth(2).click();
+  await expect(markups(page)).toHaveAttribute("data-captions", "Rectangle");
 
   // Document → Insert pages: one blank page after page 4.
   await options(page).nth(3).click();
