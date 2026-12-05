@@ -104,6 +104,17 @@ class ViewerTabs {
     return this.activeId;
   }
 
+  /**
+   * Page editing (founder 2026-12-05): each open drawing that is ready, its file, document and
+   * scales (Combine takes their pages and markups).
+   */
+  readyDrawings(): { tabId: string; file: File; documentId: string; pageCount: number; calibrations: ViewerState["calibrations"] }[] {
+    return this.entries.flatMap((e) => {
+      const s = e.id === this.activeId ? viewerStore.getState() : e.snapshot;
+      return s.status === "ready" && s.documentId && !s.standIn ? [{ tabId: e.id, file: e.file, documentId: s.documentId, pageCount: s.pageCount, calibrations: s.calibrations }] : [];
+    });
+  }
+
   /** The engine of a tab (tests, diagnostics). */
   engineOf(id: string): ViewerEngine | null {
     return this.find(id)?.engine ?? null;

@@ -20,13 +20,12 @@ import { useStore } from "zustand";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogFooter, DialogPrimary } from "@/components/ui/dialog";
 import { toast } from "@/components/ui/toast-store";
-import { pageIdOf, type Calibration } from "@/core/calibration/calibration";
 import type { FlattenRecord } from "@/core/export/flatten-record";
-import type { Layer } from "@/core/schema/layer";
 import type { Markup } from "@/core/schema/markup";
-import { applyOp, editorStore, layersOf, markTabUnsaved, markupsOf, registerFallbackUndo } from "@/features/editor";
-import { tabsStore, viewerStore, viewerTabs } from "@/features/viewer";
+import { editorStore, layersOf, markupsOf, registerFallbackUndo } from "@/features/editor";
+import { tabsStore, viewerStore } from "@/features/viewer";
 
+import { carried, swapIn } from "./carry";
 import { decodeImage, exportBlocked, flattenInWorker, prepare, unflattenInWorker } from "./run-export";
 
 export const NOTHING_TO_FLATTEN = "There are no markups to flatten on this drawing.";
@@ -57,52 +56,6 @@ export function openFlatten(): void {
   const count = flattenCount();
   if (count === 0) return void toast({ title: "Nothing to flatten", description: NOTHING_TO_FLATTEN, variant: "info" });
   flattenStore.setState({ open: true, count });
-}
-
-const pageIndexOf = (documentId: string, pageId: string): number | null => {
-  const prefix = `${documentId}:`;
-  if (!pageId.startsWith(prefix)) return null;
-  const i = Number(pageId.slice(prefix.length));
-  return Number.isInteger(i) && i >= 0 ? i : null;
-};
-
-/** The shown document's markups, layers and scales, by page index (what moves to the new document). */
-function carried(documentId: string, markups: readonly Markup[]) {
-  const v = viewerStore.getState();
-  const byIndex = markups.flatMap((markup) => {
-    const pageIndex = pageIndexOf(documentId, markup.pageId);
-    return pageIndex === null ? [] : [{ pageIndex, markup }];
-  });
-  const calibrations = Object.entries(v.calibrations).flatMap(([pageId, calibration]) => {
-    const pageIndex = pageIndexOf(documentId, pageId);
-    return pageIndex === null || !calibration ? [] : [{ pageIndex, calibration }];
-  });
-  return { markups: byIndex, calibrations };
-}
-
-/**
- * Shows `file` in tab `tabId` instead, then puts `markups`, `layers` and `calibrations` on the
- * new document as soon as it is known (before its saved set would be looked for). Not undo steps.
- */
-function swapIn(tabId: string, file: File, seed: { markups: FlattenRecord["markups"]; layers: readonly Layer[]; calibrations: FlattenRecord["calibrations"] }): void {
-  const seq = { open: -1 };
-  const unsubscribe = viewerStore.subscribe((s) => {
-    if (s.tabId !== tabId) return;
-    if (seq.open < 0) seq.open = s.openSeq;
-    if (s.openSeq !== seq.open) return unsubscribe();
-    if (s.status === "error") return unsubscribe();
-    if (s.status !== "ready" || !s.documentId) return;
-    unsubscribe();
-    const documentId = s.documentId;
-    if (seed.layers.length > 0) applyOp({ kind: "layers.set", documentId, before: [...layersOf(editorStore.getState(), documentId)], after: [...seed.layers] });
-    const cals = Object.fromEntries(seed.calibrations.filter((c) => c.pageIndex < s.pageCount).map((c) => [pageIdOf(documentId, c.pageIndex), c.calibration as Calibration | null]));
-    if (Object.keys(cals).length > 0) applyOp({ kind: "calibrations.set", documentId, before: {}, after: cals });
-    const markups = seed.markups.filter((m) => m.pageIndex < s.pageCount).map(({ pageIndex, markup }) => ({ ...markup, pageId: pageIdOf(documentId, pageIndex) }) as Markup);
-    if (markups.length > 0) applyOp({ kind: "markups.add", documentId, markups });
-  });
-  viewerTabs.replaceFile(tabId, file);
-  // The new document's history is empty; it is not on the computer yet.
-  markTabUnsaved(tabId);
 }
 
 const stemOf = (name: string) => name.replace(/\.pdf$/i, "").trim() || "drawing";

@@ -35,7 +35,7 @@ import {
 
 import { AccountMenu, displayName, type WorkspaceUser } from "./account-menu";
 import { AddToolDialog } from "@/features/tool-chest/add-tool-dialog";
-import { ExportDialog, FlattenDialog, PrintDialog, SavePrompt, setExportAuthor } from "@/features/export";
+import { ExportDialog, FlattenDialog, PageEditDialog, PrintDialog, SavePrompt, setExportAuthor } from "@/features/export";
 import { pickPdfFiles, rememberDropHandles, saveDrawing } from "@/features/export/file-save";
 import { setFileSave } from "@/features/markup-set/sync";
 import { ImportReportDialog } from "@/features/tool-chest/import-btx-ui";
@@ -325,6 +325,7 @@ function ShellBody({ user, initialTheme }: { user: WorkspaceUser; initialTheme: 
           <TextPrompt />
           <NewDocumentDialog />
           <FlattenDialog />
+          <PageEditDialog />
           <PrintDialog />
           <ShortcutsDialog />
           <CustomizeToolsDialog />

@@ -30,6 +30,7 @@ import { viewerStore } from "@/features/viewer";
 import type { FlattenRecord } from "@/core/export/flatten-record";
 import type { SaveRecord } from "@/core/export/save-record";
 import type { ExportWorkerReply } from "@/workers/export.worker";
+import type { PagePick } from "@/core/pdf/page-edit";
 
 /** An export longer than this is given up (a fresh worker each time). */
 export const EXPORT_TIMEOUT_MS = 120_000;
@@ -301,6 +302,12 @@ export function saveInWorker(bytes: Uint8Array, job: ExportJob, record: SaveReco
   return inWorker({ type: "export", job, date: new Date().toISOString(), flatten: false, notice: false, save: record }, bytes).then((reply) =>
     reply?.type === "exported" ? { bytes: reply.bytes, annotations: reply.annotations } : null,
   );
+}
+
+/** Page editing: a new PDF of `picks` from `sources`, and each source's page count (null: it failed). */
+export function assembleInWorker(sources: readonly Uint8Array[], picks: readonly PagePick[]): Promise<{ bytes: Uint8Array; sourcePages: number[] } | null> {
+  const [first, ...more] = sources;
+  return inWorker({ type: "assemble", more, picks }, first.slice()).then((reply) => (reply?.type === "assembled" ? { bytes: reply.bytes, sourcePages: reply.sourcePages } : null));
 }
 
 /** Save: the record a saved PDF carries (null: none, or it could not be read). */

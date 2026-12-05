@@ -55,3 +55,4 @@ export {
   type ViewerTool,
 } from "./viewer-store";
 export { openDocument, openDocumentAs, openDocuments, resetViewer, tabTitle, tabsStore, viewerTabs, type DocumentTab } from "./viewer-tabs";
+export { clearPickedPages, pageMenuStore, pageSelectionStore, selectedPages } from "./page-selection";
