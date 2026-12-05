@@ -50,7 +50,7 @@ describe("page editing (Story 12.1 / 12.3, founder 2026-12-05)", () => {
     const before = pageLabels(await PDFDocument.load(multi));
     const { bytes } = await assemblePdf([multi], [{ source: 0, pageIndex: 2 }, { blankLike: { source: 0, pageIndex: 0 } }, { source: 0, pageIndex: 1 }]);
     const after = pageLabels(await PDFDocument.load(bytes));
-    expect(after).toEqual([before![2], "2", before![1]]);
+    expect(after).toEqual([before![2], null, before![1]]);
   });
 
   it("reads numbered and prefixed label ranges", async () => {
@@ -59,6 +59,9 @@ describe("page editing (Story 12.1 / 12.3, founder 2026-12-05)", () => {
     const c = doc.context;
     doc.catalog.set(PDFName.of("PageLabels"), c.obj({ Nums: [0, c.obj({ S: "r" }), 2, c.obj({ S: "D", P: PDFString.of("A-"), St: 7 })] }));
     expect(pageLabels(doc)).toEqual(["i", "ii", "A-7", "A-8", "A-9"]);
+    // Plain numbers are not names.
+    doc.catalog.set(PDFName.of("PageLabels"), c.obj({ Nums: [0, c.obj({ S: "D" }), 3, c.obj({ P: PDFString.of("FP-1") })] }));
+    expect(pageLabels(doc)).toEqual([null, null, null, "FP-1", "FP-1"]);
   });
 
   it("writes page lists as ranges and splits every N pages", () => {

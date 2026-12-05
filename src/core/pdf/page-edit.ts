@@ -99,7 +99,7 @@ const letters = (n: number): string => String.fromCharCode(97 + ((n - 1) % 26)).
 
 const textOf = (o: unknown): string | null => (o instanceof PDFString || o instanceof PDFHexString ? o.decodeText() : null);
 
-/** Each page's label in `doc` (ISO 32000 12.4.2), or null when it has none. */
+/** Each page's label in `doc` (ISO 32000 12.4.2); null for a page with none or a plain page number (and for a document with none). */
 export function pageLabels(doc: PDFDocument): (string | null)[] | null {
   const root = doc.catalog.lookup(PDFName.of("PageLabels"));
   if (!(root instanceof PDFDict)) return null;
@@ -133,6 +133,8 @@ export function pageLabels(doc: PDFDocument): (string | null)[] | null {
     const n = (st instanceof PDFNumber ? st.asNumber() : 1) + i - r.start;
     const s = style instanceof PDFName ? style.decodeText() : null;
     const num = s === "D" ? String(n) : s === "r" ? roman(n) : s === "R" ? roman(n).toUpperCase() : s === "a" ? letters(n) : s === "A" ? letters(n).toUpperCase() : "";
+    // Plain page numbers are not a name: the page takes its new number where it goes.
+    if (s === "D" && prefix === "") return null;
     const label = prefix + num;
     return label === "" ? null : label;
   });

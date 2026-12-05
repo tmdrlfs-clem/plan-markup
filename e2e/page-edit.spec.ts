@@ -119,8 +119,9 @@ test("page editing: delete picked pages (markups follow), undo, insert a blank p
   await dialog(page).getByRole("button", { name: "Combine 2" }).click();
   await expect(dialog(page)).toBeHidden();
   await expect(tabs(page)).toHaveCount(3);
-  await expect(canvas(page)).toHaveAttribute("data-state", "ready");
-  await expect(options(page)).toHaveCount(6);
+  await expect(tabs(page).nth(2)).toHaveAttribute("aria-selected", "true");
+  // Thumbnails draws only the rows near the view: count the pages from the status bar.
+  await expect(page.getByTestId("status-announcement")).toContainText(/Page \d+ of 6/);
 
   // Split the combined drawing every 3 pages: two more tabs.
   await documentMenu(page, "Split drawing…");
