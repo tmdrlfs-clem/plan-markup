@@ -4,7 +4,7 @@
 // then moves each page's markups and scale with it (features/page-edit).
 // Framework-free; runs in the export worker.
 
-import { PDFDocument, degrees } from "@cantoo/pdf-lib";
+import { PDFArray, PDFDict, PDFDocument, PDFName, PDFNumber, PDFString, PDFHexString, degrees } from "@cantoo/pdf-lib";
 
 /** Pages of the result: a source's page, every page of a source, or a blank page the size (and turn) of one. */
 export type PagePick = { source: number; pageIndex: number } | { allOf: number } | { blankLike: { source: number; pageIndex: number } };
@@ -39,8 +39,11 @@ export async function assemblePdf(sources: readonly Uint8Array[], given: readonl
       return new Map(indices.map((i, k) => [i, pages[k]]));
     }),
   );
+  const labels = docs.map(pageLabels);
+  const placed: (string | null)[] = [];
   for (const p of picks) {
     if ("allOf" in p) continue;
+    placed.push("source" in p ? (labels[p.source]?.[p.pageIndex] ?? null) : null);
     if ("source" in p) {
       out.addPage(copied[p.source].get(p.pageIndex)!);
       continue;
@@ -52,6 +55,8 @@ export async function assemblePdf(sources: readonly Uint8Array[], given: readonl
     const turn = like.getRotation().angle;
     if (turn) page.setRotation(degrees(turn));
   }
+  // The pages keep their names (sheet numbers in /PageLabels), each page its own.
+  if (placed.some((l) => l !== null)) writePageLabels(out, placed);
   return { bytes: await out.save({ useObjectStreams: false, updateFieldAppearances: false }), sourcePages };
 }
 
@@ -74,4 +79,74 @@ export function splitEvery(pageCount: number, size: number): number[][] {
   const parts: number[][] = [];
   for (let i = 0; i < pageCount; i += n) parts.push(Array.from({ length: Math.min(n, pageCount - i) }, (_, k) => i + k));
   return parts;
+}
+
+// ---------------------------------------------------------------- page labels
+
+const ROMAN: [number, string][] = [[1000, "m"], [900, "cm"], [500, "d"], [400, "cd"], [100, "c"], [90, "xc"], [50, "l"], [40, "xl"], [10, "x"], [9, "ix"], [5, "v"], [4, "iv"], [1, "i"]];
+const roman = (value: number): string => {
+  let out = "";
+  let n = value;
+  for (const [v, r] of ROMAN) {
+    while (n >= v) {
+      out += r;
+      n -= v;
+    }
+  }
+  return out;
+};
+const letters = (n: number): string => String.fromCharCode(97 + ((n - 1) % 26)).repeat(Math.floor((n - 1) / 26) + 1);
+
+const textOf = (o: unknown): string | null => (o instanceof PDFString || o instanceof PDFHexString ? o.decodeText() : null);
+
+/** Each page's label in `doc` (ISO 32000 12.4.2), or null when it has none. */
+export function pageLabels(doc: PDFDocument): (string | null)[] | null {
+  const root = doc.catalog.lookup(PDFName.of("PageLabels"));
+  if (!(root instanceof PDFDict)) return null;
+  const ranges: { start: number; dict: PDFDict }[] = [];
+  const walk = (node: PDFDict, depth: number) => {
+    if (depth > 32) return;
+    const nums = node.lookup(PDFName.of("Nums"));
+    if (nums instanceof PDFArray) {
+      for (let i = 0; i + 1 < nums.size(); i += 2) {
+        const start = nums.lookup(i);
+        const dict = nums.lookup(i + 1);
+        if (start instanceof PDFNumber && dict instanceof PDFDict) ranges.push({ start: start.asNumber(), dict });
+      }
+    }
+    const kids = node.lookup(PDFName.of("Kids"));
+    if (kids instanceof PDFArray) for (let i = 0; i < kids.size(); i++) {
+      const kid = kids.lookup(i);
+      if (kid instanceof PDFDict) walk(kid, depth + 1);
+    }
+  };
+  walk(root, 0);
+  if (ranges.length === 0) return null;
+  ranges.sort((a, b) => a.start - b.start);
+  const count = doc.getPageCount();
+  return Array.from({ length: count }, (_, i) => {
+    const r = [...ranges].reverse().find((x) => x.start <= i);
+    if (!r) return null;
+    const style = r.dict.lookup(PDFName.of("S"));
+    const prefix = textOf(r.dict.lookup(PDFName.of("P"))) ?? "";
+    const st = r.dict.lookup(PDFName.of("St"));
+    const n = (st instanceof PDFNumber ? st.asNumber() : 1) + i - r.start;
+    const s = style instanceof PDFName ? style.decodeText() : null;
+    const num = s === "D" ? String(n) : s === "r" ? roman(n) : s === "R" ? roman(n).toUpperCase() : s === "a" ? letters(n) : s === "A" ? letters(n).toUpperCase() : "";
+    const label = prefix + num;
+    return label === "" ? null : label;
+  });
+}
+
+/** Gives each page of `doc` its own label (`null`: its page number). */
+function writePageLabels(doc: PDFDocument, labels: readonly (string | null)[]): void {
+  const c = doc.context;
+  const nums: unknown[] = [];
+  labels.forEach((label, i) => {
+    nums.push(PDFNumber.of(i));
+    nums.push(label === null ? c.obj({ S: "D", St: i + 1 }) : c.obj({ P: PDFHexString.fromText(label) }));
+  });
+  const tree = c.obj({});
+  tree.set(PDFName.of("Nums"), c.obj(nums as never));
+  doc.catalog.set(PDFName.of("PageLabels"), c.register(tree));
 }

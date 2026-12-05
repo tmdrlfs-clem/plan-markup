@@ -1,7 +1,10 @@
-import { PDFDocument, degrees } from "@cantoo/pdf-lib";
+import { PDFDocument, PDFName, PDFString, degrees } from "@cantoo/pdf-lib";
 import { describe, expect, it } from "vitest";
 
-import { assemblePdf, formatPageRanges, splitEvery } from "./page-edit";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+
+import { assemblePdf, formatPageRanges, pageLabels, splitEvery } from "./page-edit";
 
 /** A PDF whose pages are `widths` wide (page i is i + 1 in its title text), 200 high. */
 async function pdf(widths: number[], rotate?: number): Promise<Uint8Array> {
@@ -40,6 +43,22 @@ describe("page editing (Story 12.1 / 12.3, founder 2026-12-05)", () => {
     const a = await pdf([100]);
     await expect(assemblePdf([a], [])).rejects.toThrow();
     await expect(assemblePdf([a], [{ source: 0, pageIndex: 1 }])).rejects.toThrow();
+  });
+
+  it("pages keep their labels (sheet numbers) wherever they go", async () => {
+    const multi = new Uint8Array(readFileSync(join(__dirname, "../../../fixtures/pdf/multi-page.pdf")));
+    const before = pageLabels(await PDFDocument.load(multi));
+    const { bytes } = await assemblePdf([multi], [{ source: 0, pageIndex: 2 }, { blankLike: { source: 0, pageIndex: 0 } }, { source: 0, pageIndex: 1 }]);
+    const after = pageLabels(await PDFDocument.load(bytes));
+    expect(after).toEqual([before![2], "2", before![1]]);
+  });
+
+  it("reads numbered and prefixed label ranges", async () => {
+    const doc = await PDFDocument.create();
+    for (let i = 0; i < 5; i++) doc.addPage([100, 100]);
+    const c = doc.context;
+    doc.catalog.set(PDFName.of("PageLabels"), c.obj({ Nums: [0, c.obj({ S: "r" }), 2, c.obj({ S: "D", P: PDFString.of("A-"), St: 7 })] }));
+    expect(pageLabels(doc)).toEqual(["i", "ii", "A-7", "A-8", "A-9"]);
   });
 
   it("writes page lists as ranges and splits every N pages", () => {
