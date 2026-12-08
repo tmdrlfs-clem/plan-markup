@@ -8,6 +8,7 @@
 import { createStore } from "zustand/vanilla";
 
 import { withGroups } from "@/core/markup/arrange";
+import { withLayout, type LayoutBox, type LayoutPage } from "@/core/markup/layout";
 import { formatOf, withChange, withFormat, type PropertyChange } from "@/core/markup/properties";
 import type { Markup, MarkupStyle } from "@/core/schema/markup";
 import { viewerStore } from "@/features/viewer";
@@ -35,6 +36,13 @@ const CHANGE_LABELS: Record<keyof PropertyChange, string> = {
   strike: "Strike through text",
   align: "Align text",
   cloud: "Cloud border",
+  lineStart: "Change line start",
+  lineEnd: "Change line end",
+  textColor: "Change text colour",
+  highlight: "Highlight",
+  hideCaption: "Show caption",
+  label: "Change label",
+  comment: "Change comment",
   uri: "Change link",
   revision: "Edit revision stamp",
   legend: "Edit legend",
@@ -67,6 +75,41 @@ export function changeProperties(documentId: string, markups: readonly Markup[],
   if (before.length === 0) return false;
   const keys = Object.keys(change) as (keyof PropertyChange)[];
   executeOp({ kind: "markups.update", documentId, before, after }, keys.length === 1 ? CHANGE_LABELS[keys[0]] : CHANGE_PROPERTIES);
+  return true;
+}
+
+export const CHANGE_LAYOUT = "Move or resize";
+export const LOCK = "Lock";
+export const UNLOCK = "Unlock";
+
+/**
+ * Founder 2026-12-09 (Revu's Layout): moves and scales `markups` so their box on the sheet (`from`)
+ * becomes `to`, one undo step; locked ones stay (a locked selection says why). False when nothing moved.
+ */
+export function changeLayout(documentId: string, markups: readonly Markup[], page: LayoutPage, from: LayoutBox, to: LayoutBox): boolean {
+  const free = markups.filter((m) => !isLocked(m));
+  if (free.length === 0) {
+    if (markups.length > 0) lockedNote();
+    return false;
+  }
+  const after = free.map((m) => withLayout(m, page, from, to));
+  const changed = after.filter((m, i) => m !== free[i]);
+  if (changed.length === 0) return false;
+  executeOp({ kind: "markups.update", documentId, before: free.filter((m, i) => after[i] !== m), after: changed }, CHANGE_LAYOUT);
+  return true;
+}
+
+/** Founder 2026-12-09 (Revu's General > Lock): locks or unlocks `markups`, one undo step; false when none changes. */
+export function setLocked(documentId: string, markups: readonly Markup[], locked: boolean): boolean {
+  const before = markups.filter((m) => !!m.locked !== locked);
+  if (before.length === 0) return false;
+  const after = before.map((m) => {
+    if (locked) return { ...m, locked: true };
+    const out = { ...m };
+    delete out.locked;
+    return out;
+  });
+  executeOp({ kind: "markups.update", documentId, before, after }, locked ? LOCK : UNLOCK);
   return true;
 }
 

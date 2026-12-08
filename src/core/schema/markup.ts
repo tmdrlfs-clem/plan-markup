@@ -21,6 +21,11 @@ export const pointSchema = z.object({ x: coordinate, y: coordinate });
 /** A colour as #rrggbb. */
 const color = z.string().regex(/^#[0-9a-f]{6}$/i);
 
+/** Properties (founder 2026-12-09): a line end's shape, by its PDF /LE name. */
+export const LINE_ENDINGS = ["None", "ClosedArrow", "OpenArrow", "Circle", "Square", "Diamond", "Slash", "Butt"] as const;
+export type LineEnding = (typeof LINE_ENDINGS)[number];
+const lineEnding = z.enum(LINE_ENDINGS);
+
 export const markupStyleSchema = z.object({
   /** Stroke colour. */
   color,
@@ -44,11 +49,23 @@ export const markupStyleSchema = z.object({
   align: z.enum(["center", "right"]).optional(),
   /** A text box with a cloud border (founder 2026-11-21); absent: a plain border. */
   cloud: z.boolean().optional(),
+  /** Properties (founder 2026-12-09): a line's start and end shapes; absent: the type's own (an arrow's head, a dimension's arrows, else none). */
+  lineStart: lineEnding.optional(),
+  lineEnd: lineEnding.optional(),
+  /** Properties: the text's colour when not the line colour; absent: the line colour. */
+  textColor: color.optional(),
+  /** Properties: Highlight, the markup tints what is under it (multiply) instead of covering it. */
+  highlight: z.boolean().optional(),
+  /** Properties: a measurement's or dimension's caption hidden. */
+  hideCaption: z.boolean().optional(),
 });
 export type MarkupStyle = z.infer<typeof markupStyleSchema>;
 
 /** Story 5.10: the longest subject. */
 export const MAX_SUBJECT_LENGTH = 200;
+/** Properties (founder 2026-12-09): the longest label and comment. */
+export const MAX_LABEL_LENGTH = 100;
+export const MAX_COMMENT_LENGTH = 2_000;
 
 /** Story 7.3: the device type a placed tool counts as (on the placement's first markup only). */
 export const markupDeviceSchema = z.object({
@@ -93,6 +110,9 @@ const base = {
   subject: z.string().max(MAX_SUBJECT_LENGTH).optional(),
   /** Its review status (Properties, Markups list); absent: none. */
   status: z.enum(MARKUP_STATUSES).optional(),
+  /** Properties (founder 2026-12-09): a short label (a takeoff's material code) and a free comment; absent: none. */
+  label: z.string().max(MAX_LABEL_LENGTH).optional(),
+  comment: z.string().max(MAX_COMMENT_LENGTH).optional(),
   /** Story 7.3: a placed device-typed tool counts once, by this markup (absent: not a device). */
   device: markupDeviceSchema.optional(),
   /** Story 9.8: a sprinkler head placed for a 4541 zone (absent: not a placed head). */

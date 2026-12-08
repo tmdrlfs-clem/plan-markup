@@ -25,7 +25,7 @@ import { lengthCaption } from "@/core/measure/length";
 import type { Layer as AppLayer } from "@/core/schema/layer";
 import type { Markup as AppMarkup, MarkupStyle } from "@/core/schema/markup";
 
-import type { Box, Calibration, ExportDocument, Layer, Markup, MarkupBase, Pt, Quad, Rgb, TextStyle } from "./model";
+import type { Box, Calibration, ExportDocument, Layer, LineEndingStyle, Markup, MarkupBase, Pt, Quad, Rgb, TextStyle } from "./model";
 
 type Point = { x: number; y: number };
 
@@ -157,10 +157,16 @@ export function exportMarkup(m: AppMarkup, ctx: ConvertContext): Markup | null {
     ...(s.dash ? { dash: s.dash.map((d) => d / u) } : {}),
     ...(m.layerId ? { layer: m.layerId } : {}),
     ...(m.groupId ? { group: m.groupId } : {}),
+    // Founder 2026-12-09 (Revu's Properties): its comment, Highlight, caption colour and ends.
+    ...(m.comment ? { comment: m.comment } : {}),
+    ...(s.highlight ? { multiply: true } : {}),
+    ...(s.textColor ? { labelColor: rgbOf(s.textColor) } : {}),
+    ...(s.hideCaption ? { hideLabel: true } : {}),
+    ...(s.lineStart || s.lineEnd ? { ends: [s.lineStart ?? "None", s.lineEnd ?? "None"] as [LineEndingStyle, LineEndingStyle] } : {}),
   };
   const text: TextStyle = {
     fontSize: s.fontSize / u,
-    textColor: rgbOf(s.color),
+    textColor: rgbOf(s.textColor ?? s.color),
     // Founder 2026-12-05: every face goes to the PDF (a bundled one embedded); Carlito was written as Helvetica.
     ...(s.font ? { font: s.font } : {}),
     ...(s.bold ? { bold: true } : {}),
@@ -199,14 +205,17 @@ export function exportMarkup(m: AppMarkup, ctx: ConvertContext): Markup | null {
       const dy = m.points[1].y - m.points[0].y;
       // /LL is positive counter-clockwise from the from→to direction (its left).
       const left = line.normal.x * -dy + line.normal.y * dx >= 0;
-      return { ...measured, type: "dimension", from: pt(m.points[0]), to: pt(m.points[1]), leader: left ? line.offset : -line.offset, leaderExtension: 4 / u };
+      const ends: [LineEndingStyle, LineEndingStyle] = [s.lineStart ?? "ClosedArrow", s.lineEnd ?? "ClosedArrow"];
+      return { ...measured, ends, type: "dimension", from: pt(m.points[0]), to: pt(m.points[1]), leader: left ? line.offset : -line.offset, leaderExtension: 4 / u };
     }
+    // A line with end shapes is written as an arrow (a Line with /LE), its closed shapes filled in its colour.
     case "line":
+      if (base.ends) return { ...base, fill: rgbOf(s.color), type: "arrow", from: pt(m.points[0]), to: pt(m.points[1]), endings: base.ends };
       return { ...base, type: "line", from: pt(m.points[0]), to: pt(m.points[1]) };
     case "arrow":
-      return { ...base, fill: rgbOf(s.color), type: "arrow", from: pt(m.points[0]), to: pt(m.points[1]), endings: ["None", "ClosedArrow"] };
+      return { ...base, fill: rgbOf(s.color), type: "arrow", from: pt(m.points[0]), to: pt(m.points[1]), endings: [s.lineStart ?? "None", s.lineEnd ?? "ClosedArrow"] };
     case "polyline":
-      return { ...base, type: "polyline", points: m.points.map(pt) };
+      return { ...base, ...(base.ends ? { fill: rgbOf(s.color) } : {}), type: "polyline", points: m.points.map(pt) };
     case "polygon":
       return { ...base, type: "polygon", points: m.points.map(pt) };
     // An arc (three points in a line: the straight line).

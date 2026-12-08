@@ -22,6 +22,11 @@ export function setRevisionAuthor(name: string): void {
   author = name;
 }
 
+/** The signed-in user's name (Properties' Author: markups are this user's, as the Markups list shows). */
+export function signedInAuthor(): string {
+  return author;
+}
+
 /** The stamp a click at `point` would place on page `pageId` of `documentId`. */
 export function revisionAt(point: Point, documentId: string, pageId: string, now: Date = new Date()): RevisionMarkup {
   const view = lastViewOf(pageId);

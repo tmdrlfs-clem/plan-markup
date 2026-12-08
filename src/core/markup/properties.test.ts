@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { DEFAULT_MARKUP_STYLE, markupSchema, type Markup } from "@/core/schema/markup";
 
-import { dashFor, fieldsOf, formatOf, lineStyleOf, sharedFields, sharedValue, sizeLabel, subjectOf, withChange, withFormat } from "./properties";
+import { dashFor, endsOf, fieldsOf, formatOf, lineStyleOf, sharedFields, sharedValue, sizeLabel, subjectOf, withChange, withFormat } from "./properties";
 
 const BOX = [
   { x: 0, y: 0 },
@@ -19,18 +19,18 @@ function make(type: string, extra: Record<string, unknown> = {}): Markup {
 
 describe("markup properties (Story 5.10)", () => {
   it("each type has its fields", () => {
-    expect([...fieldsOf(make("rectangle"))].sort()).toEqual(["color", "fill", "lineStyle", "opacity", "status", "subject", "width"]);
+    expect([...fieldsOf(make("rectangle"))].sort()).toEqual(["color", "comment", "fill", "highlight", "label", "lineStyle", "opacity", "status", "subject", "width"]);
     expect(fieldsOf(make("line")).has("fill")).toBe(false);
-    expect([...fieldsOf(make("length"))].sort()).toEqual(["color", "fontSize", "lineStyle", "opacity", "status", "subject", "width"]);
-    expect([...fieldsOf(make("text", { text: "A" }))].sort()).toEqual(["border", "color", "fill", "fontSize", "lineStyle", "opacity", "status", "subject", "text", "width"]);
+    expect([...fieldsOf(make("length"))].sort()).toEqual(["caption", "color", "comment", "fontSize", "highlight", "label", "lineStyle", "opacity", "status", "subject", "textColor", "width"]);
+    expect([...fieldsOf(make("text", { text: "A" }))].sort()).toEqual(["border", "color", "comment", "fill", "fontSize", "highlight", "label", "lineStyle", "opacity", "status", "subject", "text", "textColor", "textFormat", "width"]);
     expect(fieldsOf(make("pen")).has("lineStyle")).toBe(false);
     expect(fieldsOf(make("typewriter", { text: "A" })).has("width")).toBe(false);
-    expect([...fieldsOf(make("image", { src: "data:image/png;base64,AAAA" }))].sort()).toEqual(["opacity", "status", "subject"]);
+    expect([...fieldsOf(make("image", { src: "data:image/png;base64,AAAA" }))].sort()).toEqual(["comment", "highlight", "label", "opacity", "status", "subject"]);
   });
 
   it("a selection shares the fields all have, in the panel's order; text only for one", () => {
     const text = make("text", { text: "A" });
-    expect(sharedFields([make("rectangle"), make("line")])).toEqual(["subject", "status", "color", "width", "lineStyle", "opacity"]);
+    expect(sharedFields([make("rectangle"), make("line")])).toEqual(["subject", "label", "status", "comment", "color", "width", "lineStyle", "opacity", "highlight"]);
     expect(sharedFields([text])).toContain("text");
     expect(sharedFields([text, make("text", { text: "B" })])).not.toContain("text");
     expect(sharedFields([])).toEqual([]);
@@ -120,5 +120,41 @@ describe("text format bar (founder 2026-11-21)", () => {
     const from = withChange(make("text", { text: "A" }), { italic: true, strike: true, font: "mono" });
     const to = withFormat(make("callout", { text: "B", points: [...BOX, { x: -20, y: -20 }] }), formatOf(from));
     expect(to.style).toMatchObject({ italic: true, strike: true, font: "mono" });
+  });
+
+  // Founder 2026-12-09 (Revu's Properties).
+  it("line ends: an arrow keeps its head unless changed, a shape like the type's own is not stored", () => {
+    const arrow = make("arrow", { points: BOX.slice(0, 2) });
+    expect(endsOf(arrow)).toEqual(["None", "ClosedArrow"]);
+    const both = withChange(arrow, { lineStart: "Circle" });
+    expect(both.style.lineStart).toBe("Circle");
+    expect(endsOf(both)).toEqual(["Circle", "ClosedArrow"]);
+    expect(withChange(both, { lineEnd: "ClosedArrow" })).toBe(both);
+    expect(withChange(both, { lineStart: null }).style.lineStart).toBeUndefined();
+    expect(endsOf(make("dimension", { points: [BOX[0], BOX[1], BOX[2]] }))).toEqual(["ClosedArrow", "ClosedArrow"]);
+    // A rectangle has no ends: the change leaves it alone.
+    const rect = make("rectangle");
+    expect(withChange(rect, { lineEnd: "Diamond" })).toBe(rect);
+  });
+
+  it("label and comment: trimmed, empty removes; text colour, highlight and a hidden caption", () => {
+    const m = withChange(make("length"), { label: "  P1 ", comment: "check on site", textColor: "#0000ff", highlight: true, hideCaption: true });
+    expect(m).toMatchObject({ label: "P1", comment: "check on site" });
+    expect(m.style).toMatchObject({ textColor: "#0000ff", highlight: true, hideCaption: true });
+    expect(markupSchema.safeParse(m).success).toBe(true);
+    const cleared = withChange(m, { label: "", comment: " ", textColor: null, highlight: false, hideCaption: false });
+    expect(cleared.label).toBeUndefined();
+    expect(cleared.comment).toBeUndefined();
+    expect(cleared.style.textColor).toBeUndefined();
+    expect(cleared.style.highlight).toBeUndefined();
+    expect(cleared.style.hideCaption).toBeUndefined();
+    // A rectangle has no caption or text.
+    expect(withChange(make("rectangle"), { textColor: "#0000ff", hideCaption: true }).style).toEqual(DEFAULT_MARKUP_STYLE);
+  });
+
+  it("the format painter copies the ends, text colour and highlight", () => {
+    const from = withChange(make("line"), { lineEnd: "OpenArrow", highlight: true });
+    const to = withFormat(make("polyline", { points: BOX.slice(0, 3) }), formatOf(from));
+    expect(to.style).toMatchObject({ lineEnd: "OpenArrow", highlight: true });
   });
 });

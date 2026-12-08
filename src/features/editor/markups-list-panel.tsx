@@ -165,7 +165,10 @@ export const MARKUP_LIST_COLUMNS: readonly Column[] = [
     sort: "type",
   },
   { key: "subject", label: "Subject", width: "minmax(120px, 2fr)", sort: "subject", cell: (row) => row.subject, title: (row) => row.subject },
+  // Founder 2026-12-09 (Properties): the markup's label and comment.
+  { key: "label", label: "Label", width: "minmax(72px, 1fr)", cell: (row) => row.markup.label ?? "", title: (row) => row.markup.label ?? "" },
   { key: "page", label: "Page", width: "minmax(64px, 1fr)", sort: "page", cell: (row) => row.page, title: (row) => row.page },
+  { key: "comments", label: "Comments", width: "minmax(120px, 2fr)", cell: (row) => row.markup.comment ?? "", title: (row) => row.markup.comment ?? "" },
   { key: "date", label: "Date", width: "minmax(132px, 1fr)", sort: "date", cell: (row) => when(row.date) },
   { key: "author", label: "Author", width: "minmax(96px, 1fr)", cell: (_row, ctx) => ctx.author, title: () => "" },
   { key: "status", label: "Status", width: "84px", sort: "status", cell: (row) => row.status, title: (row) => row.status },
