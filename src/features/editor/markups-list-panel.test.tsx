@@ -79,13 +79,13 @@ describe("Markups List (Story 6.7)", () => {
     const a = line(0, { subject: "Check this", status: "accepted" });
     setup([a, line(1)]);
     const headers = screen.getAllByRole("columnheader").map((h) => h.textContent);
-    expect(headers).toEqual(["Type", "Subject", "Page", "Date", "Author", "Status", "Colour", "Layer", "Device", "Measurement"]);
-    const cells = screen.getAllByRole("gridcell").slice(0, 10).map((c) => c.textContent);
+    expect(headers).toEqual(["Type", "Subject", "Label", "Page", "Comments", "Date", "Author", "Status", "Colour", "Layer", "Device", "Measurement"]);
+    const cells = screen.getAllByRole("gridcell").slice(0, 12).map((c) => c.textContent);
     expect(cells[0]).toBe("Line");
-    expect(cells.slice(1, 3)).toEqual(["Check this", "Page 1"]);
-    expect(cells[4]).toBe("Dana Drafter");
-    expect(cells[5]).toBe("Accepted");
-    expect(cells[6]).toBe("#ff0000");
+    expect(cells.slice(1, 5)).toEqual(["Check this", "", "Page 1", ""]);
+    expect(cells[6]).toBe("Dana Drafter");
+    expect(cells[7]).toBe("Accepted");
+    expect(cells[8]).toBe("#ff0000");
     expect(rows()[1].textContent).toContain("A-102");
   });
 
@@ -154,7 +154,7 @@ describe("Markups List (Story 6.7)", () => {
     fireEvent.keyDown(grid, { key: "ArrowRight" });
     expect(activeCell()).toBe("markups-list-cell-2-2");
     fireEvent.keyDown(grid, { key: "End" });
-    expect(activeCell()).toBe("markups-list-cell-2-9");
+    expect(activeCell()).toBe("markups-list-cell-2-11");
     fireEvent.keyDown(grid, { key: "Home" });
     expect(activeCell()).toBe("markups-list-cell-2-0");
     fireEvent.keyDown(grid, { key: "End", ctrlKey: true });

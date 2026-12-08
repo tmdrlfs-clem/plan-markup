@@ -4,12 +4,55 @@
 // makes it one undo step).
 
 import { isLink } from "./link";
-import { isMeasureMarkup, isTextMarkup, legendMetaSchema, type MarkupStatus, revisionMetaSchema, type LegendMeta, type Markup, type MarkupStyle, type MarkupType, type RevisionMeta } from "@/core/schema/markup";
+import { MAX_COMMENT_LENGTH, MAX_LABEL_LENGTH, isMeasureMarkup, isTextMarkup, legendMetaSchema, type LineEnding, type MarkupStatus, revisionMetaSchema, type LegendMeta, type Markup, type MarkupStyle, type MarkupType, type RevisionMeta } from "@/core/schema/markup";
 
-export type PropertyField = "status" | "color" | "width" | "lineStyle" | "border" | "fill" | "opacity" | "fontSize" | "text" | "subject" | "revision" | "legend" | "link" | "attachment";
+export type PropertyField =
+  | "status"
+  | "color"
+  | "width"
+  | "lineStyle"
+  | "border"
+  | "fill"
+  | "opacity"
+  | "fontSize"
+  | "text"
+  | "subject"
+  | "revision"
+  | "legend"
+  | "link"
+  | "attachment"
+  // Founder 2026-12-09 (Revu's Properties): label, comment, line ends, text colour and face, highlight, caption.
+  | "label"
+  | "comment"
+  | "ends"
+  | "textColor"
+  | "textFormat"
+  | "highlight"
+  | "caption";
 
 /** The panel's order. */
-export const PROPERTY_FIELDS: readonly PropertyField[] = ["subject", "status", "revision", "legend", "link", "attachment", "color", "fill", "width", "lineStyle", "border", "opacity", "fontSize", "text"];
+export const PROPERTY_FIELDS: readonly PropertyField[] = ["subject", "label", "status", "comment", "revision", "legend", "link", "attachment", "color", "fill", "width", "lineStyle", "ends", "border", "opacity", "highlight", "caption", "fontSize", "textColor", "textFormat", "text"];
+
+/** Revu's line end shapes, in the panel's order. */
+export const LINE_ENDING_LABELS: Record<LineEnding, string> = {
+  None: "None",
+  ClosedArrow: "Arrow",
+  OpenArrow: "Open arrow",
+  Circle: "Circle",
+  Square: "Square",
+  Diamond: "Diamond",
+  Slash: "Slash",
+  Butt: "Bar",
+};
+
+/** Types whose two ends can take a shape: a line, an arrow, a polyline and a dimension. */
+const WITH_ENDS: ReadonlySet<MarkupType> = new Set<MarkupType>(["line", "arrow", "polyline", "dimension"]);
+
+/** A line's start and end shapes as drawn: its own, else its type's (an arrow's head, a dimension's two arrows). */
+export function endsOf(m: Markup): [LineEnding, LineEnding] {
+  const own: [LineEnding, LineEnding] = m.type === "arrow" ? ["None", "ClosedArrow"] : m.type === "dimension" ? ["ClosedArrow", "ClosedArrow"] : ["None", "None"];
+  return [m.style.lineStart ?? own[0], m.style.lineEnd ?? own[1]];
+}
 
 /** A line's style: solid, or a dash pattern drawn in multiples of its width. */
 export type LineStyle = "solid" | "dashed" | "dotted" | "dashdot";
@@ -94,6 +137,19 @@ const FILLED: ReadonlySet<MarkupType> = new Set<MarkupType>(["polygon", "rectang
 
 /** The fields `m` has: an image has only its opacity (and a subject); a typewriter has no frame to give a width. */
 export function fieldsOf(m: Markup): ReadonlySet<PropertyField> {
+  const fields = new Set(ownFieldsOf(m));
+  // Founder 2026-12-09: every markup has a label and a comment (Revu's General).
+  fields.add("label");
+  fields.add("comment");
+  if (fields.has("opacity") && m.type !== "highlight") fields.add("highlight");
+  if (WITH_ENDS.has(m.type)) fields.add("ends");
+  if (isMeasureMarkup(m) || m.type === "dimension") fields.add("caption");
+  if (hasTextFormat(m) || isMeasureMarkup(m) || m.type === "dimension") fields.add("textColor");
+  if (hasTextFormat(m)) fields.add("textFormat");
+  return fields;
+}
+
+function ownFieldsOf(m: Markup): ReadonlySet<PropertyField> {
   // Story 5.11 (D3): a cover stays opaque white; an eraser's brush width can change.
   if (m.type === "whiteout") return new Set<PropertyField>(["subject", "status"]);
   if (m.type === "eraser") return new Set<PropertyField>(["subject", "status", "width"]);
@@ -146,7 +202,15 @@ export function subjectOf(m: Markup): string {
 }
 
 /** A change from the panel: style fields (fill null: none), the subject (empty: the type's name), the text. */
-export type PropertyChange = Partial<Omit<MarkupStyle, "fill" | "font" | "align" | "dash">> & {
+export type PropertyChange = Partial<Omit<MarkupStyle, "fill" | "font" | "align" | "dash" | "textColor" | "lineStart" | "lineEnd">> & {
+  /** null: the type's own shape. */
+  lineStart?: LineEnding | null;
+  lineEnd?: LineEnding | null;
+  /** null: the line colour. */
+  textColor?: string | null;
+  /** Empty: none. */
+  label?: string;
+  comment?: string;
   /** A line style (its dash drawn at the markup's width), or a dash pattern as is (the format painter's); null or "solid": solid. */
   lineStyle?: LineStyle;
   dash?: number[] | null;
@@ -177,6 +241,15 @@ export function withChange(m: Markup, change: PropertyChange): Markup {
     else if (change.dash !== undefined) setOr(style, "dash", change.dash && change.dash.length > 0 ? change.dash.map((d) => Math.min(MAX_DASH, Math.max(0, d))).slice(0, 8) : undefined);
   }
   if (change.cloud !== undefined && fields.has("border")) setOr(style, "cloud", change.cloud || undefined);
+  if (fields.has("ends")) {
+    // A shape the same as the type's own is not kept (an arrow keeps its head as drawn).
+    const own = endsOf({ ...m, style: { ...m.style, lineStart: undefined, lineEnd: undefined } } as Markup);
+    if (change.lineStart !== undefined) setOr(style, "lineStart", change.lineStart === null || change.lineStart === own[0] ? undefined : change.lineStart);
+    if (change.lineEnd !== undefined) setOr(style, "lineEnd", change.lineEnd === null || change.lineEnd === own[1] ? undefined : change.lineEnd);
+  }
+  if (change.textColor !== undefined && fields.has("textColor")) setOr(style, "textColor", change.textColor === null || change.textColor === style.color ? undefined : change.textColor);
+  if (change.highlight !== undefined && fields.has("highlight")) setOr(style, "highlight", change.highlight || undefined);
+  if (change.hideCaption !== undefined && fields.has("caption")) setOr(style, "hideCaption", change.hideCaption || undefined);
   if (change.fontSize !== undefined && fields.has("fontSize")) style.fontSize = change.fontSize;
   if (change.opacity !== undefined) {
     if (change.opacity >= 1) delete style.opacity;
@@ -200,6 +273,16 @@ export function withChange(m: Markup, change: PropertyChange): Markup {
       next = { ...next };
       if (own === undefined) delete next.subject;
       else next.subject = own;
+    }
+  }
+  for (const key of ["label", "comment"] as const) {
+    const v = change[key];
+    if (v === undefined) continue;
+    const own = v.trim() === "" ? undefined : key === "label" ? v.trim().slice(0, MAX_LABEL_LENGTH) : v.slice(0, MAX_COMMENT_LENGTH);
+    if (own !== next[key]) {
+      next = { ...next };
+      if (own === undefined) delete next[key];
+      else next[key] = own;
     }
   }
   if (change.status !== undefined && fields.has("status") && (change.status ?? undefined) !== next.status) {
@@ -242,6 +325,11 @@ function sameStyle(a: MarkupStyle, b: MarkupStyle): boolean {
     a.strike === b.strike &&
     a.align === b.align &&
     a.cloud === b.cloud &&
+    a.lineStart === b.lineStart &&
+    a.lineEnd === b.lineEnd &&
+    a.textColor === b.textColor &&
+    a.highlight === b.highlight &&
+    a.hideCaption === b.hideCaption &&
     (a.dash ?? []).join() === (b.dash ?? []).join()
   );
 }
@@ -278,5 +366,10 @@ export function withFormat(m: Markup, format: MarkupStyle): Markup {
     strike: format.strike ?? false,
     dash: format.dash ?? null,
     cloud: format.cloud ?? false,
+    lineStart: format.lineStart ?? null,
+    lineEnd: format.lineEnd ?? null,
+    textColor: format.textColor ?? null,
+    highlight: format.highlight ?? false,
+    hideCaption: format.hideCaption ?? false,
   });
 }

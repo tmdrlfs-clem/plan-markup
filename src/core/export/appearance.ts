@@ -130,7 +130,10 @@ function strokeOf(m: Markup): Stroke {
 }
 
 function opacity(ap: ApBuilder, m: Markup): void {
-  if (m.opacity !== undefined && m.opacity < 1) ap.gs({ CA: m.opacity, ca: m.opacity });
+  const alpha = m.opacity !== undefined && m.opacity < 1 ? { CA: m.opacity, ca: m.opacity } : null;
+  // Founder 2026-12-09 (Revu's Highlight): it tints what is under it.
+  if (m.multiply && m.type !== "pen") ap.gs({ BM: "Multiply", ...(alpha ?? {}) });
+  else if (alpha) ap.gs(alpha);
 }
 
 function setStroke(ap: ApBuilder, s: Stroke, round = false): boolean {
@@ -641,17 +644,19 @@ function dimensionLines(m: Markup & { from: Pt; to: Pt; leader: number; leaderEx
 /** Builds the normal appearance of a markup. */
 export function markupAppearance(m: Markup, cal: Calibration): MarkupAppearance {
   const ap = new ApBuilder();
-  const value = measureValue(m, cal);
-  const labelColor: Rgb = m.color ?? [0, 0, 0];
+  const measured = measureValue(m, cal);
+  const labelColor: Rgb = m.labelColor ?? m.color ?? [0, 0, 0];
+  // A caption hidden in Properties: its value stays the annotation's /Contents.
+  const value = m.hideLabel ? undefined : measured;
   switch (m.type) {
     case "line":
-      openPath(ap, m, [m.from, m.to]);
+      openPath(ap, m, [m.from, m.to], m.ends);
       return { form: ap.finish() };
     case "arrow":
       openPath(ap, m, [m.from, m.to], m.endings);
       return { form: ap.finish() };
     case "polyline":
-      openPath(ap, m, m.points);
+      openPath(ap, m, m.points, m.ends);
       return { form: ap.finish() };
     case "polygon":
       closedPath(ap, m, m.points);
@@ -807,7 +812,7 @@ export function markupAppearance(m: Markup, cal: Calibration): MarkupAppearance 
       if (setStroke(ap, s)) {
         for (const [p, q] of leaders) ap.push(pathOps([p, q], false), "S");
         ap.push(pathOps([a, b], false), "S");
-        endings(ap, [a, b], ["ClosedArrow", "ClosedArrow"], s, undefined);
+        endings(ap, [a, b], m.ends ?? ["ClosedArrow", "ClosedArrow"], s, undefined);
       }
       for (const [p, q] of leaders) includeAll(ap, [p, q], s.width / 2);
       includeAll(ap, [a, b], s.width / 2);

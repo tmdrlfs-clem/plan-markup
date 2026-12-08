@@ -171,4 +171,32 @@ describe("app markups → export model (Story 8.1, FR60)", () => {
     const xobjects = doc.getPage(0).node.Resources()!.lookup(PDFName.of("XObject"), PDFDict);
     expect(xobjects.keys().filter((k) => k.asString().startsWith("/FlatAp"))).toHaveLength(2);
   });
+
+  // Founder 2026-12-09 (Revu's Properties).
+  it("line ends, Highlight, text colour, a hidden caption and the comment go to the PDF", async () => {
+    const style = { ...DEFAULT_MARKUP_STYLE, lineStart: "Circle", lineEnd: "OpenArrow", highlight: true };
+    const line = exportMarkup(mk("line", [{ x: 0, y: 0 }, { x: 72, y: 0 }], { style, comment: "Check" }), ctx())!;
+    expect(line).toMatchObject({ type: "arrow", endings: ["Circle", "OpenArrow"], multiply: true, comment: "Check" });
+    const arrow = exportMarkup(mk("arrow", [{ x: 0, y: 0 }, { x: 72, y: 0 }]), ctx())!;
+    expect(arrow).toMatchObject({ type: "arrow", endings: ["None", "ClosedArrow"] });
+    const poly = exportMarkup(mk("polyline", [{ x: 0, y: 0 }, { x: 72, y: 0 }, { x: 72, y: 72 }], { style: { ...DEFAULT_MARKUP_STYLE, lineEnd: "ClosedArrow" } }), ctx())!;
+    expect(poly).toMatchObject({ type: "polyline", ends: ["None", "ClosedArrow"] });
+    const dim = exportMarkup(mk("dimension", [{ x: 0, y: 0 }, { x: 72, y: 0 }, { x: 30, y: 20 }], { style: { ...DEFAULT_MARKUP_STYLE, lineStart: "Slash", lineEnd: "Slash" } }), ctx())!;
+    expect(dim).toMatchObject({ type: "dimension", ends: ["Slash", "Slash"] });
+    const text = exportMarkup(mk("text", box(0, 0, 100, 50), { text: "A", style: { ...DEFAULT_MARKUP_STYLE, textColor: "#0000ff" } }), ctx())!;
+    expect(text).toMatchObject({ textColor: [0, 0, 1] });
+    const hidden = exportMarkup(mk("length", [{ x: 0, y: 0 }, { x: 72, y: 0 }], { style: { ...DEFAULT_MARKUP_STYLE, hideCaption: true, textColor: "#00ff00" } }), ctx())!;
+    expect(hidden).toMatchObject({ hideLabel: true, labelColor: [0, 1, 0], valueText: "2540 mm" });
+    // In the written PDF: the polyline's /LE and the line's multiply blend.
+    const job = exportJob({ markups: [mk("line", [{ x: 0, y: 0 }, { x: 72, y: 0 }], { style }), mk("polyline", [{ x: 0, y: 0 }, { x: 72, y: 0 }, { x: 72, y: 72 }], { style: { ...DEFAULT_MARKUP_STYLE, lineEnd: "Diamond" } })], layers: [], pages: [{ pageIndex: 0, pageId: P0, calibration: cal, userUnit: 1 }], author: "Kim Lee", images: new Map(), includeHidden: false });
+    const src = await PDFDocument.create();
+    src.addPage([600, 600]);
+    const out = await PDFDocument.load((await exportJobPdf(await src.save(), job, new Date("2026-12-09T00:00:00Z"))).bytes);
+    const annots = out.getPage(0).node.Annots()!;
+    const dicts = annots.asArray().map((r) => out.context.lookup(r) as PDFDict);
+    const polyDict = dicts.find((d) => d.get(PDFName.of("Subtype")) === PDFName.of("PolyLine"))!;
+    expect((polyDict.get(PDFName.of("LE")) as PDFArray).asArray().map(String)).toEqual(["/None", "/Diamond"]);
+    const lineDict = dicts.find((d) => d.get(PDFName.of("Subtype")) === PDFName.of("Line"))!;
+    expect((lineDict.get(PDFName.of("LE")) as PDFArray).asArray().map(String)).toEqual(["/Circle", "/OpenArrow"]);
+  });
 });

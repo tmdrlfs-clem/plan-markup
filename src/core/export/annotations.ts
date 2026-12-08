@@ -130,7 +130,7 @@ function nativeKeys(m: Markup, cal: Calibration, form: FormContent, rd: [number,
     case "arrow":
       return { subtype: "Line", keys: { L: flat([m.from, m.to]), LE: m.endings.map((e) => name(e)), BS: bs, IC: rgb(m.fill) } };
     case "polyline":
-      return { subtype: "PolyLine", keys: { Vertices: flat(m.points), BS: bs } };
+      return { subtype: "PolyLine", keys: { Vertices: flat(m.points), BS: bs, ...(m.ends ? { LE: m.ends.map((e) => name(e)), IC: rgb(m.fill) } : {}) } };
     case "arc":
       // No arc subtype in ISO 32000: a polyline through points on the arc (the appearance stays a true arc).
       return { subtype: "PolyLine", keys: { Vertices: flat(arcVertices(m.center, m.radius, m.startDeg, m.sweepDeg)), BS: bs } };
@@ -202,7 +202,7 @@ function nativeKeys(m: Markup, cal: Calibration, form: FormContent, rd: [number,
         subtype: "Line",
         keys: {
           L: flat([m.from, m.to]),
-          LE: [name("ClosedArrow"), name("ClosedArrow")],
+          LE: (m.ends ?? ["ClosedArrow", "ClosedArrow"]).map((e) => name(e)),
           LL: m.leader,
           LLE: m.leaderExtension,
           Cap: true,

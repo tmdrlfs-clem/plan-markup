@@ -80,6 +80,14 @@ export type MarkupBase = {
   labelOffset?: Pt;
   /** The page's /Rotate (0, 90, 180, 270): captions are written to read upright as the page is shown. */
   pageRotate?: number;
+  /** Founder 2026-12-09 (Revu's Properties): a line's, polyline's or dimension's end shapes (/LE; absent: its type's own). */
+  ends?: [LineEndingStyle, LineEndingStyle];
+  /** Highlight: the markup tints what is under it (/BM /Multiply). */
+  multiply?: boolean;
+  /** A measurement caption's colour when not the line colour. */
+  labelColor?: Rgb;
+  /** A measurement's or dimension's caption not drawn (its value stays its /Contents). */
+  hideLabel?: boolean;
 };
 
 /** A text's face and its format bar settings (absent: Helvetica, left, plain). */

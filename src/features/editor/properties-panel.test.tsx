@@ -131,4 +131,55 @@ describe("PropertiesPanel (Story 5.10)", () => {
     await user.click(button);
     expect(formatPainter.getState().format).toBeNull();
   });
+
+  // Founder 2026-12-09 (Revu's Properties).
+  it("General: type, label, comments and Lock; each one undo step", async () => {
+    const rect = make("rectangle");
+    const user = setup([rect], [rect.id]);
+    for (const title of ["General", "Appearance", "Options"]) expect(screen.getByRole("button", { name: title })).toBeTruthy();
+    expect(screen.getByText("Rectangle", { selector: "output" })).toBeTruthy();
+    await user.type(screen.getByLabelText("Label"), "R-1{Enter}");
+    expect(stored(rect.id).label).toBe("R-1");
+    expect(activeUndoLabels(editorStore.getState(), "t1").undo).toBe("Change label");
+    await user.type(screen.getByLabelText("Comments"), "Check on site");
+    await user.tab();
+    expect(stored(rect.id).comment).toBe("Check on site");
+    await user.click(screen.getByRole("checkbox", { name: "Lock" }));
+    expect(stored(rect.id).locked).toBe(true);
+    expect(screen.getByRole("checkbox", { name: "Lock" }).getAttribute("aria-checked")).toBe("true");
+    act(() => void undoActive());
+    expect(stored(rect.id).locked).toBeUndefined();
+  });
+
+  it("Appearance: a line's start and end, Highlight; a text's font style and colour", async () => {
+    const line = make("line");
+    const text = make("text");
+    const user = setup([line, text], [line.id]);
+    expect(screen.getByRole("combobox", { name: "Start" }).textContent).toBe("None");
+    await user.click(screen.getByRole("combobox", { name: "End" }));
+    await user.click(await screen.findByRole("option", { name: "Open arrow" }));
+    expect(stored(line.id).style.lineEnd).toBe("OpenArrow");
+    await user.click(screen.getByRole("checkbox", { name: "Highlight" }));
+    expect(stored(line.id).style.highlight).toBe(true);
+    expect(screen.queryByRole("group", { name: "Font style" })).toBeNull();
+    act(() => setSelection([text.id]));
+    await user.click(within(screen.getByRole("group", { name: "Font style" })).getByRole("button", { name: "Bold" }));
+    expect(stored(text.id).style.bold).toBe(true);
+    await user.click(within(screen.getByRole("radiogroup", { name: "Text colour" })).getByRole("radio", { name: "Blue" }));
+    expect(stored(text.id).style.textColor).toBe("#0000ff");
+  });
+
+  it("Layout: X, Y, width and height in mm from the sheet's top left; typing moves the markup", async () => {
+    const rect = make("rectangle");
+    viewerStore.setState({ pages: [{ width: 595, height: 842, rotate: 0, view: [0, 0, 595, 842], userUnit: 1 }] });
+    const user = setup([rect], [rect.id]);
+    await user.click(screen.getByRole("button", { name: "Layout" }));
+    const x = screen.getByLabelText("X") as HTMLInputElement;
+    expect(Number.parseFloat(x.value)).toBe(0);
+    expect(Number.parseFloat((screen.getByLabelText("Width") as HTMLInputElement).value)).toBeCloseTo(35.28, 2);
+    await user.clear(x);
+    await user.type(x, "25.4{Enter}");
+    expect(stored(rect.id).points[0].x).toBeCloseTo(72);
+    expect(activeUndoLabels(editorStore.getState(), "t1").undo).toBe("Move or resize");
+  });
 });

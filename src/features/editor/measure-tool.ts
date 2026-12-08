@@ -90,6 +90,7 @@ import {
   type LegendMarkup,
   type Markup,
   type MarkupStyle,
+  type LineEnding,
   type MeasureMarkup,
   type RevisionMarkup,
   type ShapeMarkup,
@@ -452,23 +453,79 @@ function strokeRings(c: CanvasRenderingContext2D, rings: readonly (readonly Poin
  * (its corners), an ellipse (in its box) or a cloud (arcs along its edges, D1); a closed shape is
  * filled under its stroke when the style has a fill; the style's opacity applies to it all.
  */
+/**
+ * Founder 2026-12-09 (Revu's Start / End): a line end's shape at `tip`, the line coming from `from`
+ * (device px): where the line now stops (an arrow's base) and the shape's paint. Its size follows
+ * the line width as an arrow head's did (Review R1: never too small to see).
+ */
+function lineEndShape(kind: LineEnding, tip: Point, from: Point, style: MarkupStyle, view: LayerView): { stop: Point; paint: (c: CanvasRenderingContext2D) => void } | null {
+  const d = Math.hypot(tip.x - from.x, tip.y - from.y);
+  if (kind === "None" || d <= 1e-6) return null;
+  const length = Math.min(d, Math.max(ARROW_HEAD_MIN_PX * view.dpr, Math.max(ARROW_HEAD_MIN_PT, ARROW_HEAD_WIDTHS * style.width) * view.devicePerPt));
+  const ux = (tip.x - from.x) / d;
+  const uy = (tip.y - from.y) / d;
+  // Along the line (back from the tip) and across it.
+  const at = (along: number, across: number): Point => ({ x: tip.x - ux * along - uy * across, y: tip.y - uy * along + ux * across });
+  const half = length / 2;
+  const polygon = (pts: Point[], fill: boolean) => (c: CanvasRenderingContext2D) => {
+    c.beginPath();
+    c.moveTo(pts[0].x, pts[0].y);
+    for (const p of pts.slice(1)) c.lineTo(p.x, p.y);
+    if (fill) {
+      c.closePath();
+      c.fillStyle = style.color;
+      c.fill();
+    } else stroke(c, { ...style, dash: undefined }, view);
+  };
+  switch (kind) {
+    case "ClosedArrow": {
+      const w = length * Math.tan(ARROW_HEAD_ANGLE);
+      return { stop: at(length, 0), paint: polygon([tip, at(length, w), at(length, -w)], true) };
+    }
+    case "OpenArrow": {
+      const w = length * Math.tan(ARROW_HEAD_ANGLE);
+      return { stop: tip, paint: polygon([at(length, w), tip, at(length, -w)], false) };
+    }
+    case "Circle":
+      return {
+        stop: tip,
+        paint: (c) => {
+          c.beginPath();
+          c.arc(tip.x, tip.y, half / 1.2, 0, 2 * Math.PI);
+          c.fillStyle = style.color;
+          c.fill();
+        },
+      };
+    case "Square": {
+      const r = half / 1.2;
+      return { stop: tip, paint: polygon([at(-r, -r), at(-r, r), at(r, r), at(r, -r)], true) };
+    }
+    case "Diamond":
+      return { stop: tip, paint: polygon([at(-half, 0), at(0, half), at(half, 0), at(0, -half)], true) };
+    case "Slash":
+      return { stop: tip, paint: polygon([at(-half / 2, half), at(half / 2, -half)], false) };
+    case "Butt":
+      return { stop: tip, paint: polygon([at(0, half), at(0, -half)], false) };
+  }
+}
+
 function strokeShape(c: CanvasRenderingContext2D, type: ShapeMarkup["type"], pts: readonly Point[], style: MarkupStyle, view: LayerView): void {
   if (pts.length < 2) return;
   const n = pts.length;
+  let start = pts[0];
   let end = pts[n - 1];
-  let head: Point[] | null = null;
-  if (type === "arrow") {
-    const from = pts[n - 2];
-    const tip = pts[n - 1];
-    const d = Math.hypot(tip.x - from.x, tip.y - from.y);
-    if (d > 1e-6) {
-      const length = Math.min(d, Math.max(ARROW_HEAD_MIN_PX * view.dpr, Math.max(ARROW_HEAD_MIN_PT, ARROW_HEAD_WIDTHS * style.width) * view.devicePerPt));
-      const ux = (tip.x - from.x) / d;
-      const uy = (tip.y - from.y) / d;
-      const half = length * Math.tan(ARROW_HEAD_ANGLE);
-      const base = { x: tip.x - ux * length, y: tip.y - uy * length };
-      head = [tip, { x: base.x - uy * half, y: base.y + ux * half }, { x: base.x + uy * half, y: base.y - ux * half }];
-      end = base;
+  const heads: Array<(c: CanvasRenderingContext2D) => void> = [];
+  if (type === "line" || type === "arrow" || type === "polyline") {
+    const first = lineEndShape(style.lineStart ?? "None", pts[0], pts[1], style, view);
+    const last = lineEndShape(style.lineEnd ?? (type === "arrow" ? "ClosedArrow" : "None"), pts[n - 1], pts[n - 2], style, view);
+    // A two-point line ends where both shapes leave it.
+    if (first) {
+      start = first.stop;
+      heads.push(first.paint);
+    }
+    if (last) {
+      end = last.stop;
+      heads.push(last.paint);
     }
   }
   const opacity = style.opacity ?? 1;
@@ -487,7 +544,7 @@ function strokeShape(c: CanvasRenderingContext2D, type: ShapeMarkup["type"], pts
     for (const a of cloudArcs(pts, CLOUD_CHORD_PT * view.devicePerPt)) c.arc(a.centre.x, a.centre.y, a.radius, a.start, a.end, a.anticlockwise);
     c.closePath();
   } else {
-    c.moveTo(pts[0].x, pts[0].y);
+    c.moveTo(start.x, start.y);
     for (let i = 1; i < n - 1; i++) c.lineTo(pts[i].x, pts[i].y);
     c.lineTo(end.x, end.y);
     if (type === "polygon" || type === "rectangle" || type === "cloud") c.closePath();
@@ -497,15 +554,7 @@ function strokeShape(c: CanvasRenderingContext2D, type: ShapeMarkup["type"], pts
     c.fill();
   }
   stroke(c, style, view);
-  if (head) {
-    c.beginPath();
-    c.moveTo(head[0].x, head[0].y);
-    c.lineTo(head[1].x, head[1].y);
-    c.lineTo(head[2].x, head[2].y);
-    c.closePath();
-    c.fillStyle = style.color;
-    c.fill();
-  }
+  for (const paint of heads) paint(c);
   c.restore();
 }
 
@@ -550,9 +599,9 @@ function paintDimension(c: CanvasRenderingContext2D, points: readonly Point[], s
   }
   stroke(c, style, view);
   const [from, to] = devicePoints([line.from, line.to], view);
-  const mid = { x: (from.x + to.x) / 2, y: (from.y + to.y) / 2 };
-  strokeShape(c, "arrow", [mid, from], style, view);
-  strokeShape(c, "arrow", [mid, to], style, view);
+  // Founder 2026-12-09: its two ends' shapes (absent: an arrow at each).
+  strokeShape(c, "line", [from, to], { ...style, lineStart: style.lineStart ?? "ClosedArrow", lineEnd: style.lineEnd ?? "ClosedArrow" }, view);
+  if (style.hideCaption) return;
   const size = style.fontSize * view.devicePerPt;
   const frame = captionPlacement(from, to, Math.max(1, style.width * view.devicePerPt) / 2 + size * 0.2);
   drawCaption(c, { ...frame, size }, [caption.text], caption.scaled, style, view);
@@ -572,7 +621,7 @@ function drawText(c: CanvasRenderingContext2D, box: readonly Point[], text: stri
   c.font = cssFontOf(style, size, view.colors.fontFamily);
   c.textAlign = "left";
   c.textBaseline = "top";
-  c.fillStyle = style.color;
+  c.fillStyle = style.textColor ?? style.color;
   const lines = wrapText(text, wrap ? Math.max(size, width - 2 * pad) : null, (s) => c.measureText(s).width);
   // Text format bar: alignment in the box (a typewriter's box is its widest line), underline, strikethrough.
   const widths = lines.map((line) => c.measureText(line).width);
@@ -969,7 +1018,7 @@ function drawCaption(c: CanvasRenderingContext2D, at: CaptionFrame, lines: reado
   c.font = `${at.size}px ${view.colors.fontFamily}`;
   c.textAlign = "center";
   c.textBaseline = "bottom";
-  c.fillStyle = scaled ? style.color : view.colors.warning;
+  c.fillStyle = scaled ? (style.textColor ?? style.color) : view.colors.warning;
   lines.forEach((line, i) => c.fillText(line, 0, i * at.size * LINE_HEIGHT));
   c.restore();
 }
@@ -1066,6 +1115,8 @@ function paintList(c: CanvasRenderingContext2D, markups: readonly Markup[], view
   for (const one of markups) {
     const any = shown(one);
     if (selected.has(any.id)) selectedShown.push(any);
+    // Founder 2026-12-09 (Revu's Highlight): the markup tints what is under it.
+    c.globalCompositeOperation = any.style.highlight ? "multiply" : "source-over";
     if (isTextMarkup(any)) {
       // Story 5.6: a text markup, its label and text in layer 2's list.
       captions.push(textLabel(any));
@@ -1230,9 +1281,9 @@ function paintList(c: CanvasRenderingContext2D, markups: readonly Markup[], view
       else if (m.type === "angle") strokeAngle(c, pts, m.style, view);
       else if (m.type === "radius" || m.type === "diameter") strokeCircle(c, m.type, pts, circle, m.style, view);
       else strokeMeasure(c, pts, m.style, view);
-      drawCaption(c, frame, caption.lines, caption.scaled, m.style, view);
+      if (!m.style.hideCaption) drawCaption(c, frame, caption.lines, caption.scaled, m.style, view);
     });
-    if (frame.size >= 1) {
+    if (frame.size >= 1 && !m.style.hideCaption) {
       c.font = `${frame.size}px ${view.colors.fontFamily}`;
       const half = Math.max(...caption.lines.map((line) => c.measureText(line).width || 0)) / 2;
       boxes.push({ id: m.id, frame, half, lines: caption.lines.length });
