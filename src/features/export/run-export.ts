@@ -292,6 +292,11 @@ export function flattenInWorker(bytes: Uint8Array, job: ExportJob, record: Flatt
   );
 }
 
+/** White-out (founder 2026-12-09): the job's covers drawn into the PDF, no flatten record kept (null: failed). */
+export function burnInWorker(bytes: Uint8Array, job: ExportJob): Promise<Uint8Array | null> {
+  return inWorker({ type: "export", job, date: new Date().toISOString(), flatten: true, notice: false }, bytes).then((reply) => (reply?.type === "exported" ? reply.bytes : null));
+}
+
 /** Unflatten: the PDF without its flatten and the record (both null: nothing to unflatten); null when it failed. */
 export function unflattenInWorker(bytes: Uint8Array): Promise<{ bytes: Uint8Array | null; record: FlattenRecord | null } | null> {
   return inWorker({ type: "unflatten" }, bytes).then((reply) => (reply?.type === "unflattened" ? { bytes: reply.bytes, record: reply.record } : null));

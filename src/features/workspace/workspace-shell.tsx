@@ -35,7 +35,7 @@ import {
 
 import { AccountMenu, displayName, type WorkspaceUser } from "./account-menu";
 import { AddToolDialog } from "@/features/tool-chest/add-tool-dialog";
-import { ExportDialog, FlattenDialog, PageEditDialog, PrintDialog, SavePrompt, setExportAuthor } from "@/features/export";
+import { ExportDialog, FlattenDialog, PageEditDialog, PrintDialog, SavePrompt, installWhiteOut, setExportAuthor } from "@/features/export";
 import { pickPdfFiles, rememberDropHandles, saveDrawing } from "@/features/export/file-save";
 import { setFileSave } from "@/features/markup-set/sync";
 import { ImportReportDialog } from "@/features/tool-chest/import-btx-ui";
@@ -107,6 +107,8 @@ export function WorkspaceShell({ user, theme = null, toolLayout = null }: { user
   useEffect(() => installCapture(), []);
   // Select Area (2026-11-25): a box's part of the sheet, vector, to the app's clipboard.
   useEffect(() => installSelectArea(), []);
+  // Founder 2026-12-09: White-out goes straight into the drawing.
+  useEffect(() => installWhiteOut(), []);
   // Customizable tools: the profile's toolbar and rail layout (null: none stored).
   useToolLayoutPersistence(user.id, toolLayout);
   return (

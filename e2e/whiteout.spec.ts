@@ -1,10 +1,10 @@
 // Story 5.11: White-out and the Eraser on the committed fixture fixtures/pdf/snap.pdf
 // (page 1 A4 landscape, a rectangle drawn (100, 100)-(300, 250)).
-// Covers: Shift+W drags a white cover over the drawn rectangle's left side: the
-// markups canvas is opaque white there while the PDF's own tiles still have
-// the line (the original is intact); one undo step; Select a click inside it,
-// Delete removes it, Ctrl+Z puts it back; the Eraser from the slot's menu
-// brushes the top side out (one undo step).
+// Covers: Shift+W drags a white cover over the drawn rectangle's left side:
+// founder 2026-12-09, it goes straight into the drawing (the PDF's own tiles
+// are white there, no markup is left or selected); Ctrl+Z puts the drawing
+// back as it was; the Eraser from the slot's menu brushes the top side out
+// (one undo step).
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { expect, test, type Locator, type Page } from "@playwright/test";
@@ -95,7 +95,7 @@ async function darkest(page: Page, x: number, y: number) {
 const white = ([r, g, b, a]: number[]) => a === 255 && r > 250 && g > 250 && b > 250;
 const clear = ([, , , a]: number[]) => a === 0;
 
-test("white-out: Shift+W covers the drawing (the PDF is intact), select, delete, undo; the Eraser brushes it out", async ({ browser }) => {
+test("white-out: Shift+W draws a white box into the drawing, Ctrl+Z takes it out; the Eraser brushes it out", async ({ browser }) => {
   const context = await browser.newContext({ viewport: { width: 1600, height: 900 } });
   const page = await context.newPage();
   await page.goto("/sign-in");
@@ -117,21 +117,17 @@ test("white-out: Shift+W covers the drawing (the PDF is intact), select, delete,
   await page.mouse.down();
   await page.mouse.move(b.x, b.y, { steps: 6 });
   await page.mouse.up();
-  await expect(markups(page)).toHaveAttribute("data-captions", "White-out");
-  await expectUndo(page, "Undo Add white-out");
-  await expect.poll(async () => white(await pixel(page, markups(page), 100, 175))).toBe(true);
-  // The original is intact: the tiles still have the line.
-  expect(await darkest(page, 100, 175)).toBeLessThan(3 * 160);
-
-  // Select: a click inside it; Delete removes it, Ctrl+Z puts it back.
-  await press(page, "v");
-  await stable(page);
-  const inside = await screenOf(page, 110, 175);
-  await page.mouse.click(inside.x, inside.y);
-  await press(page, "Delete");
+  // Drawn into the PDF: the tiles are white there, and no markup is left to select.
+  await expect.poll(async () => (await darkest(page, 100, 175)) > 3 * 240, { timeout: 20_000 }).toBe(true);
+  await expect(canvas(page)).toHaveAttribute("data-state", "ready");
   await expect(markups(page)).not.toHaveAttribute("data-captions", /.+/);
+  await expect(page.getByRole("tablist", { name: "Open drawings" }).getByRole("tab", { name: "snap.pdf" })).toBeVisible();
+  await expectUndo(page, "Undo White-out");
+
+  // Ctrl+Z: the drawing as it was, the line back.
   await press(page, "Control+z");
-  await expect(markups(page)).toHaveAttribute("data-captions", "White-out");
+  await expect.poll(async () => (await darkest(page, 100, 175)) < 3 * 160, { timeout: 20_000 }).toBe(true);
+  await expect(canvas(page)).toHaveAttribute("data-state", "ready");
 
   // The Eraser from the slot's menu: a stroke along the top side.
   await rail(page).getByRole("button", { name: "More white-out tools" }).click();
@@ -145,7 +141,7 @@ test("white-out: Shift+W covers the drawing (the PDF is intact), select, delete,
   await page.mouse.down();
   await page.mouse.move(to.x, to.y, { steps: 10 });
   await page.mouse.up();
-  await expect(markups(page)).toHaveAttribute("data-captions", "White-out | Eraser");
+  await expect(markups(page)).toHaveAttribute("data-captions", "Eraser");
   await expectUndo(page, "Undo Add eraser stroke");
   await expect.poll(async () => white(await pixel(page, markups(page), 200, 250))).toBe(true);
   await context.close();

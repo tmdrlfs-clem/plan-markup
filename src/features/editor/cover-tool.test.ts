@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { hitMarkup } from "@/core/markup/geometry";
 import { fieldsOf } from "@/core/markup/properties";
@@ -7,7 +7,7 @@ import { setTool, viewerStore, type LayerView } from "@/features/viewer";
 
 import { editorStore, markupsOf, resetEditor } from "./editor-store";
 import { vertexIndices } from "./handles";
-import { ADD_ERASER, ADD_WHITEOUT, installMeasureTools, measurePainter } from "./measure-tool";
+import { ADD_ERASER, ADD_WHITEOUT, installMeasureTools, measurePainter, setCoverFlattener } from "./measure-tool";
 import { activeUndoLabels, clearUndo, undoActive } from "./undo-store";
 
 const SHA = "c".repeat(64);
@@ -124,5 +124,48 @@ describe("White-out and the Eraser (Story 5.11)", () => {
     // Properties: a cover has only its subject; an eraser its brush width too.
     expect([...fieldsOf(cover)]).toEqual(["subject", "status", "label", "comment"]);
     expect([...fieldsOf(erase)].sort()).toEqual(["comment", "label", "status", "subject", "width"]);
+  });
+});
+
+describe("White-out straight into the drawing (founder 2026-12-09)", () => {
+  it("the box is drawn without an outline while dragged", () => {
+    setTool("whiteout");
+    measurePainter.place({ x: 0, y: 0 }, AT);
+    const r = recorder();
+    measurePainter.paintActive(r.ctx, view, { x: 72, y: 36 });
+    expect(r.fills).toEqual([COVER_COLOR]);
+    expect(r.strokes()).toBe(0);
+  });
+
+  it("with a flattener, the cover is not added or selected: it is shown until drawn in", async () => {
+    let finish: (ok: boolean) => void = () => {};
+    const flatten = vi.fn(() => new Promise<boolean>((resolve) => (finish = resolve)));
+    const off = setCoverFlattener(flatten);
+    setTool("whiteout");
+    measurePainter.place({ x: 0, y: 0 }, AT);
+    expect(measurePainter.place({ x: 72, y: 36 }, AT)).toBe("done");
+    expect(flatten).toHaveBeenCalledWith(SHA, expect.objectContaining({ type: "whiteout", points: BOX }), undefined);
+    expect(added()).toHaveLength(0);
+    expect(editorStore.getState().selection.ids).toEqual([]);
+    // Shown as it will look while the PDF is made.
+    expect(measurePainter.paintStatic(recorder().ctx, view)).toEqual(["White-out"]);
+    finish(true);
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(measurePainter.paintStatic(recorder().ctx, view)).toEqual([]);
+    expect(added()).toHaveLength(0);
+    off();
+  });
+
+  it("when it cannot be drawn in, it stays a markup (one undo step)", async () => {
+    const off = setCoverFlattener(() => Promise.resolve(false));
+    setTool("whiteout");
+    measurePainter.place({ x: 0, y: 0 }, AT);
+    measurePainter.place({ x: 72, y: 36 }, AT);
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(added()[0]).toMatchObject({ type: "whiteout", points: BOX });
+    expect(undoLabel()).toBe(ADD_WHITEOUT);
+    off();
   });
 });

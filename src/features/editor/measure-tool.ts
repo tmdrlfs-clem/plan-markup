@@ -1297,9 +1297,40 @@ export function paintMarkupsPreview(c: CanvasRenderingContext2D, markups: readon
   paintList(c, markups, view, calibration, { selected: new Set(), captions: [], boxes: [], selectedShown: [] });
 }
 
+/**
+ * Founder 2026-12-09: White-out draws its cover into the PDF at once (features/export registers how);
+ * true when it did. Until then the cover is shown as it will look; when it cannot, it stays a markup.
+ */
+type CoverFlattener = (documentId: string, cover: Markup, tabId?: string) => Promise<boolean>;
+let coverFlattener: CoverFlattener | null = null;
+let pendingCovers: Markup[] = [];
+
+/** Registers how a White-out is drawn into the drawing; returns the unregister function. */
+export function setCoverFlattener(fn: CoverFlattener): () => void {
+  coverFlattener = fn;
+  return () => {
+    if (coverFlattener === fn) coverFlattener = null;
+  };
+}
+
+function burnCover(documentId: string, cover: Markup, tabId?: string): void {
+  const flatten = coverFlattener!;
+  pendingCovers = [...pendingCovers, cover];
+  notifyMarkups({});
+  const done = (ok: boolean) => {
+    pendingCovers = pendingCovers.filter((m) => m !== cover);
+    // Not drawn in (the drawing changed or the PDF refused): kept as a markup, nothing lost.
+    if (!ok && viewerStore.getState().documentId === documentId) executeOp({ kind: "markups.add", documentId, markups: [cover] }, ADD_WHITEOUT, tabId);
+    notifyMarkups({});
+  };
+  flatten(documentId, cover, tabId).then(done, () => done(false));
+}
+
 export const measurePainter: MarkupPainter = {
   paintStatic(c, view) {
-    const stored = pageMarkups(editorStore.getState(), view.documentId, pageIdOf(view.documentId, view.pageIndex));
+    const shownPage = pageIdOf(view.documentId, view.pageIndex);
+    const pending = pendingCovers.filter((m) => m.pageId === shownPage);
+    const stored = pending.length > 0 ? [...pageMarkups(editorStore.getState(), view.documentId, shownPage), ...pending] : pageMarkups(editorStore.getState(), view.documentId, shownPage);
     // Story 5.2: copies being dragged are painted on top.
     const preview = editorStore.getState().tools.preview;
     const added = preview && preview.documentId === view.documentId ? preview.added.filter((m) => m.pageId === pageIdOf(view.documentId, view.pageIndex)) : [];
@@ -1465,9 +1496,8 @@ export const measurePainter: MarkupPainter = {
     else if (d.tool === "link") strokeShape(c, "rectangle", pts, LINK_STYLE, view);
     else if (d.tool === "cloudplus") strokeShape(c, "cloud", pts, previewStyle(d.tool, DEFAULT_MARKUP_STYLE), view);
     else if (d.tool === "whiteout" || d.tool === "whiteoutpolygon") {
-      // Story 5.11: the cover so far, outlined (the outline is not kept).
+      // Story 5.11: the cover so far (founder 2026-12-09: no outline, as it will be in the drawing).
       paintCover(c, pts);
-      strokeShape(c, d.tool === "whiteout" ? "rectangle" : "polyline", pts, previewStyle(d.tool, DEFAULT_MARKUP_STYLE), view);
     }
     else if (isMarkupTool(d.tool) && !isTextTool(d.tool) && !isInkTool(d.tool) && !isCoverTool(d.tool) && d.tool !== "image" && d.tool !== "stamp" && d.tool !== "revision" && d.tool !== "legend" && d.tool !== "inserttext" && d.tool !== "attachment" && !isTextMarkTool(d.tool)) strokeShape(c, d.tool, pts, previewStyle(d.tool, DEFAULT_MARKUP_STYLE), view);
     else strokeMeasure(c, pts, previewStyle(d.tool, DEFAULT_MEASURE_STYLE), view);
@@ -2003,6 +2033,11 @@ function commit(documentId: string, tabId?: string): "done" | "continue" {
   }
   const markup = withDefaultStyle(markupOf(d));
   setDrawing(null);
+  // Founder 2026-12-09: a white-out goes straight into the drawing (Ctrl+Z takes it out again).
+  if (markup.type === "whiteout" && coverFlattener) {
+    burnCover(documentId, markup, tabId);
+    return "done";
+  }
   // The 4541 panel's Add head line: the Line tool's line is a head line for the engine.
   if (markup.type === "line" && makesGuide()) {
     executeOp({ kind: "markups.add", documentId, markups: [guideOf(markup)] }, ADD_HEAD_LINE, tabId);
