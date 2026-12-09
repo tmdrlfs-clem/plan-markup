@@ -1,23 +1,24 @@
 import type { Metadata } from "next";
-import { JetBrains_Mono } from "next/font/google";
+import { Archivo } from "next/font/google";
 import { Landing } from "@/features/marketing/landing";
 
 // The landing page. The fuller marketing site (pricing, FAQ, help) is Epic 13.
-const mono = JetBrains_Mono({
+// Archivo is variable in weight and width: headings run wide, drawing text narrow.
+const archivo = Archivo({
   subsets: ["latin"],
-  weight: ["400", "500", "600", "700"],
-  variable: "--font-mono",
+  axes: ["wdth"],
+  variable: "--font-archivo",
   display: "swap",
 });
 
 export const metadata: Metadata = {
   description:
-    "NZS 4541 sprinkler head layouts, placed and checked in your browser: outline a zone on your PDF, choose its use, and Plan Markup places the heads and reports every check.",
+    "Measure, mark up and edit construction drawings in your browser: takeoffs for estimators, review markups for project managers, and text and page edits for designers.",
 };
 
 export default function Home() {
   return (
-    <div className={`${mono.variable} flex flex-1 flex-col`}>
+    <div className={`${archivo.variable} flex flex-1 flex-col`}>
       <Landing />
     </div>
   );
