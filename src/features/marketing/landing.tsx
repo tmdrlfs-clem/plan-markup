@@ -1,48 +1,77 @@
 import Link from "next/link";
+import type { ReactNode } from "react";
 import { ADVISORY_NOTICE } from "@/core/sprinkler/report";
+import { FillDemo } from "./fill-demo";
+import { FAQ, FEATURE_GROUPS, ROLES, type Role, SHORTCUTS, SPRINKLER_POINTS, STEPS, TOOL_POINTS, TRUST } from "./landing-content";
+import { PagesDemo } from "./pages-demo";
+import { ReviewDemo } from "./review-demo";
 import { SheetDemo } from "./sheet-demo";
+import { ToolChestArt } from "./tool-chest-art";
 import "./landing.css";
 
-// The landing page (/): a PDF editor for drawing sets, shown on one drawing.
-// The hero is the sheet itself (sheet-demo.tsx); the rest is plain lists. The
-// fuller marketing site (pricing, FAQ, help) is Epic 13.
+// The landing page (/): a PDF editor for drawing sets. The hero is one drawing
+// sheet (sheet-demo.tsx); each job then gets its own section with a small demo
+// to try; the rest is plain lists. Words live in landing-content.ts. The
+// fuller marketing site (pricing, help) is Epic 13.
 
-export const FEATURE_GROUPS: { title: string; items: string[] }[] = [
-  {
-    title: "Measure",
-    items: [
-      "Set the scale from two points or from the scale printed on the sheet.",
-      "Length, polylength, area, perimeter, count, angle, radius and diameter.",
-      "Totals for every measurement, and the list exported to CSV.",
-    ],
-  },
-  {
-    title: "Mark up",
-    items: [
-      "Clouds, callouts, text, arrows, shapes, highlighter and pen.",
-      "Stamps, and your own signature.",
-      "A status, label and comment on every markup, in a list you can sort and filter.",
-      "Save a styled markup as a tool and share it across your company.",
-    ],
-  },
-  {
-    title: "Edit the PDF",
-    items: [
-      "Change the text on a sheet, in a matching font.",
-      "White out what should go.",
-      "Copy part of a drawing and paste it on another sheet.",
-      "Insert, delete, extract, split and merge pages.",
-    ],
-  },
-  {
-    title: "Save and share",
-    items: [
-      "Markups save into the PDF, so any PDF reader shows them. Flatten them when the set goes out.",
-      "Runs in the browser, with nothing to install. Zoom with a trackpad or two fingers.",
-      "Company accounts with roles, invitations and an activity log.",
-    ],
-  },
+// Small drawings for the four steps, in the sheet's own markup colours.
+const STEP_ART = [
+  <svg key="open" viewBox="0 0 40 40" aria-hidden="true">
+    <path className="lp-glyph" d="M10 5H24L31 12V35H10Z" />
+    <path className="lp-glyph" d="M24 5V12H31" />
+    <path className="lp-glyph-edit" d="M15 22H26M15 27H22" />
+  </svg>,
+  <svg key="scale" viewBox="0 0 40 40" aria-hidden="true">
+    <path className="lp-glyph" d="M5 24H35M5 19V29M35 19V29M15 21V27M25 21V27" />
+    <circle className="lp-glyph-takeoff" cx={5} cy={24} r={2.5} />
+    <circle className="lp-glyph-takeoff" cx={35} cy={24} r={2.5} />
+  </svg>,
+  <svg key="markup" viewBox="0 0 40 40" aria-hidden="true">
+    <path className="lp-glyph-review" d="M9 28a5 5 0 0 1 0-10a6 6 0 0 1 10-6a6 6 0 0 1 11 1a5 5 0 0 1 2 15Z" />
+  </svg>,
+  <svg key="save" viewBox="0 0 40 40" aria-hidden="true">
+    <path className="lp-glyph" d="M8 8H28L33 13V33H8Z" />
+    <path className="lp-glyph" d="M13 8V16H26V8M13 33V24H28V33" />
+  </svg>,
 ];
+
+const ROLE_DEMO: Record<string, ReactNode> = {
+  estimators: <FillDemo />,
+  "project-managers": <ReviewDemo />,
+  designers: <PagesDemo />,
+};
+
+function RoleSection({ role, flip }: { role: Role; flip: boolean }) {
+  return (
+    <section id={role.id} className={flip ? "lp-role lp-role-flip" : "lp-role"} aria-labelledby={`lp-${role.id}-title`}>
+      <div className="lp-role-text">
+        <p className="lp-who">{role.who}</p>
+        <h2 id={`lp-${role.id}-title`}>{role.title}</h2>
+        <p className="lp-role-lede">{role.lede}</p>
+        <ul className="lp-points">
+          {role.points.map((p) => (
+            <li key={p}>{p}</li>
+          ))}
+        </ul>
+      </div>
+      <div className="lp-role-demo">{ROLE_DEMO[role.id]}</div>
+    </section>
+  );
+}
+
+function Keys({ keys }: { keys: string }) {
+  const parts = keys.split("+");
+  return (
+    <span className="lp-keys">
+      {parts.map((k, i) => (
+        <span key={k}>
+          {i > 0 ? <span className="lp-plus">+</span> : null}
+          <kbd>{k}</kbd>
+        </span>
+      ))}
+    </span>
+  );
+}
 
 // The sprinkler example: an L-shaped zone with a hole, in its own units. The
 // heads sit in the middle of ceiling tiles (the grid lines run 10 + 20k across, 5 + 20k down).
@@ -117,8 +146,10 @@ export function Landing() {
             Plan Markup
           </Link>
           <nav aria-label="Sections" className="lp-links">
+            <a href="#how">How it works</a>
             <a href="#features">Features</a>
             <a href="#sprinklers">Sprinklers</a>
+            <a href="#faq">Questions</a>
             <Link className="lp-btn lp-btn-quiet" href="/sign-in">
               Sign in
             </Link>
@@ -143,6 +174,61 @@ export function Landing() {
 
           <SheetDemo />
 
+          <section id="how" className="lp-how" aria-labelledby="lp-how-title">
+            <h2 id="lp-how-title">From a PDF to an issued set</h2>
+            <ol className="lp-steps">
+              {STEPS.map((s, i) => (
+                <li key={s.title}>
+                  <div className="lp-step-top">
+                    {STEP_ART[i]}
+                    <span className="lp-step-n" aria-hidden="true">
+                      {i + 1}
+                    </span>
+                  </div>
+                  <h3>{s.title}</h3>
+                  <p>{s.body}</p>
+                </li>
+              ))}
+            </ol>
+          </section>
+
+          {ROLES.map((role, i) => (
+            <RoleSection key={role.id} role={role} flip={i % 2 === 1} />
+          ))}
+
+          <section id="tools" className="lp-role" aria-labelledby="lp-tools-title">
+            <div className="lp-role-text">
+              <p className="lp-who">For the whole company</p>
+              <h2 id="lp-tools-title">Your symbols, the same on every drawing</h2>
+              <p className="lp-role-lede">Save a styled markup as a tool once, and everyone places it the same way.</p>
+              <ul className="lp-points">
+                {TOOL_POINTS.map((p) => (
+                  <li key={p}>{p}</li>
+                ))}
+              </ul>
+            </div>
+            <div className="lp-role-demo">
+              <ToolChestArt />
+            </div>
+          </section>
+
+          <section className="lp-keyboard" aria-labelledby="lp-keys-title">
+            <div>
+              <h2 id="lp-keys-title">Keys you already know</h2>
+              <p className="lp-role-lede">One key for each tool: press it and start drawing. The full list is in the app under Help.</p>
+            </div>
+            <dl className="lp-shortcuts">
+              {SHORTCUTS.map(([keys, what]) => (
+                <div key={keys}>
+                  <dt>
+                    <Keys keys={keys} />
+                  </dt>
+                  <dd>{what}</dd>
+                </div>
+              ))}
+            </dl>
+          </section>
+
           <section id="features" className="lp-features" aria-labelledby="lp-features-title">
             <h2 id="lp-features-title">Everything you do to a drawing set</h2>
             <div className="lp-groups">
@@ -159,16 +245,53 @@ export function Landing() {
             </div>
           </section>
 
+          <section className="lp-trust" aria-labelledby="lp-trust-title">
+            <h2 id="lp-trust-title">Your drawings stay with you</h2>
+            <div className="lp-trust-cols">
+              {TRUST.map((t) => (
+                <div key={t.title}>
+                  <h3>{t.title}</h3>
+                  <p>{t.body}</p>
+                </div>
+              ))}
+            </div>
+          </section>
+
           <section id="sprinklers" className="lp-sprinklers" aria-labelledby="lp-sprinklers-title">
             <div className="lp-sprinklers-text">
+              <p className="lp-who">For fire sprinkler designers in New Zealand</p>
               <h2 id="lp-sprinklers-title">Sprinkler layouts to NZS 4541</h2>
               <p>
-                For fire sprinkler designers in New Zealand. Outline a zone and choose its use: Plan Markup places the heads to the spacing and
-                coverage rules, lines them up with the ceiling grid, and reports every check. Move a head and the checks follow.
+                Outline a zone and choose its use: Plan Markup places the heads to the spacing and coverage rules, lines them up with the ceiling grid,
+                and reports every check. Move a head and the checks follow.
               </p>
+              <ul className="lp-points">
+                {SPRINKLER_POINTS.map((p) => (
+                  <li key={p}>{p}</li>
+                ))}
+              </ul>
               <p className="lp-advisory">{ADVISORY_NOTICE}</p>
             </div>
             <SprinklerDrawing />
+          </section>
+
+          <section id="faq" className="lp-faq" aria-labelledby="lp-faq-title">
+            <h2 id="lp-faq-title">Questions</h2>
+            <div className="lp-faq-list">
+              {FAQ.map((f) => (
+                <details key={f.q}>
+                  <summary>{f.q}</summary>
+                  <p>{f.a}</p>
+                </details>
+              ))}
+            </div>
+          </section>
+
+          <section className="lp-close" aria-labelledby="lp-close-title">
+            <h2 id="lp-close-title">Open your next drawing set here</h2>
+            <Link className="lp-btn lp-btn-primary" href="/sign-in">
+              Sign in
+            </Link>
           </section>
         </main>
 
