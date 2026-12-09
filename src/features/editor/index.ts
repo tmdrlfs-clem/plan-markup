@@ -48,3 +48,4 @@ export { downloadMarkupSummary } from "./markups-list-panel";
 export { pickAttachmentFile, saveAttachment } from "./attachment-tool";
 export { installCapture } from "./capture-tool";
 export { installSelectArea } from "./select-area-tool";
+export { setCoverFlattener } from "./measure-tool";

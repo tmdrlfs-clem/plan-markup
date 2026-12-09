@@ -81,15 +81,17 @@ test("export an editable PDF: native annotations, the caption as shown, white-ou
   await press(page, "Shift+W");
   await stable(page);
   await drag(page, [700, 300], [760, 360]);
+  // Founder 2026-12-09: the white-out goes straight into the drawing, not a markup.
+  await expect(markups(page)).toHaveAttribute("data-captions", /^[^|]+ \| Rectangle$/, { timeout: 20_000 });
+  await expect(canvas(page)).toHaveAttribute("data-state", "ready");
   const captions = (await markups(page).getAttribute("data-captions")) ?? "";
-  expect(captions.split(" | ")).toEqual([expect.any(String), "Rectangle", "White-out"]);
   const lengthCaption = captions.split(" | ")[0];
 
   await page.getByRole("menubar").getByRole("menuitem", { name: "File" }).click();
   await page.getByRole("menuitem", { name: "Export" }).click();
   await page.getByRole("menuitem", { name: "Editable PDF…" }).click();
   const dialog = page.getByRole("dialog", { name: "Export editable PDF" });
-  await expect(dialog.getByTestId("export-count")).toHaveText("3 markups will be written.");
+  await expect(dialog.getByTestId("export-count")).toHaveText("2 markups will be written.");
   const download = page.waitForEvent("download");
   await dialog.getByRole("button", { name: "Export" }).click();
   const file = await download;
@@ -124,10 +126,8 @@ test("flatten: a flattened copy downloads; Ctrl+Shift+M flattens in place, Ctrl+
   await press(page, "r");
   await stable(page);
   await drag(page, [500, 300], [650, 400]);
-  await press(page, "Shift+W");
-  await stable(page);
   await drag(page, [700, 300], [760, 360]);
-  await expect(markups(page)).toHaveAttribute("data-captions", "Rectangle | White-out");
+  await expect(markups(page)).toHaveAttribute("data-captions", "Rectangle | Rectangle");
 
   // File → Flatten… shows the key; Unflatten is next to it.
   await page.getByRole("menubar").getByRole("menuitem", { name: "File" }).click();
@@ -153,7 +153,7 @@ test("flatten: a flattened copy downloads; Ctrl+Shift+M flattens in place, Ctrl+
   // Story 8.4: recorded with the user's markup set, the kind and the counts (never the file name).
   await expect.poll(activityEvents).toEqual([{ name: "markup.exported", kind: "flattened", page_count: 2, markup_count: 2, has_set: true }]);
   // The markups here stay editable, as they were.
-  await expect(markups(page)).toHaveAttribute("data-captions", "Rectangle | White-out");
+  await expect(markups(page)).toHaveAttribute("data-captions", "Rectangle | Rectangle");
 
   // Flatten in place: asked first; the tab shows the flattened drawing, no markups left to edit.
   await press(page, "Control+Shift+M");
@@ -168,7 +168,7 @@ test("flatten: a flattened copy downloads; Ctrl+Shift+M flattens in place, Ctrl+
   // Ctrl+Z unflattens: the drawing as it was, the markups editable again.
   await press(page, "Control+z");
   await expect(tabs.getByRole("tab", { name: "snap.pdf" })).toBeVisible();
-  await expect(markups(page)).toHaveAttribute("data-captions", "Rectangle | White-out");
+  await expect(markups(page)).toHaveAttribute("data-captions", "Rectangle | Rectangle");
 
   // So does File → Unflatten, after flattening again.
   await press(page, "Control+Shift+M");
@@ -178,5 +178,5 @@ test("flatten: a flattened copy downloads; Ctrl+Shift+M flattens in place, Ctrl+
   await page.getByRole("menubar").getByRole("menuitem", { name: "File" }).click();
   await page.getByRole("menuitem", { name: "Unflatten" }).click();
   await expect(tabs.getByRole("tab", { name: "snap.pdf" })).toBeVisible();
-  await expect(markups(page)).toHaveAttribute("data-captions", "Rectangle | White-out");
+  await expect(markups(page)).toHaveAttribute("data-captions", "Rectangle | Rectangle");
 });

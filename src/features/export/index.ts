@@ -5,3 +5,4 @@ export { FlattenDialog, flattenInPlace, flattenStore, openFlatten, unflatten, un
 export { PrintDialog, isPrintShortcut, openPrint, printDialogStore } from "./print-dialog";
 export { exportBlocked, runExport, runPrint, setExportAuthor } from "./run-export";
 export { PageEditDialog, openPageEdit, pageEditStore, type PageEditKind } from "./page-edit-dialog";
+export { installWhiteOut } from "./white-out";
