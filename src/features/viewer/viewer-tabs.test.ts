@@ -206,6 +206,31 @@ describe("viewerTabs", () => {
     expect(viewerStore.getState().documentId).toBe("sha-set");
   });
 
+  it("replacing a tab's file with keepView (White-out, 2026-12-10): the page bar, zoom and dismissed notices do not blink", async () => {
+    const w = await openFile("A101.pdf", "sha-a", 3);
+    answerPreview(w);
+    await flush();
+    viewerCommands.goToPage?.(2);
+    dismissNotice("advisory");
+    await flush();
+    const tabId = tabsStore.getState().activeId!;
+    const before = viewerStore.getState();
+    expect(before.pageIndex).toBe(2);
+    viewerTabs.replaceFile(tabId, file("A101.pdf", 8, 2), { keepView: true });
+    const loading = viewerStore.getState();
+    expect(loading.status).toBe("loading");
+    expect(loading.documentId).toBeNull();
+    expect(loading).toMatchObject({ pageCount: 3, pageIndex: 2, zoom: before.zoom, dismissedNotices: ["advisory"] });
+    // The same engine opens it again, on the same page.
+    await flush();
+    w.reply(w.last("render.open"), { sha256: "sha-a2", pageCount: 3, pages: [PAGE, PAGE, PAGE], pageLabels: null, fromCache: false });
+    await flush();
+    expect(viewerStore.getState()).toMatchObject({ documentId: "sha-a2", pageIndex: 2 });
+    // Without keepView: a fresh start.
+    viewerTabs.replaceFile(tabId, file("A101.pdf", 9, 3));
+    expect(viewerStore.getState()).toMatchObject({ pageCount: 0, pageIndex: 0, dismissedNotices: [] });
+  });
+
   it("a copy hashed in the background closes without taking the shown tab's place", async () => {
     await openFile("a.pdf", "sha-a");
     // The copy and another drawing open together (one drop): the other one is shown.

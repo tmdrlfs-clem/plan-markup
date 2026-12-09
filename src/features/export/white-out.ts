@@ -63,7 +63,8 @@ async function burn(tabId: string, cover: Markup, pageIndex: number): Promise<bo
   const handle = handleOf(file);
   if (handle) rememberHandle(next, handle);
   before.set(tabId, [...(before.get(tabId) ?? []), file]);
-  return swapIn(tabId, next, seedOf(documentId));
+  // Founder 2026-12-10: the view does not move; only what was whited out changes.
+  return swapIn(tabId, next, seedOf(documentId), { keepView: true });
 }
 
 /** The White-out tool's flattener: queued per tab, so white-outs in a row each go in. */
@@ -93,7 +94,7 @@ export async function undoWhiteOut(tabId: string): Promise<boolean> {
   if (stack!.length === 0) before.delete(tabId);
   const documentId = viewerStore.getState().documentId;
   // The original File object: Save still writes to where it was opened from.
-  return swapIn(tabId, prior, documentId ? seedOf(documentId) : { markups: [], layers: [], calibrations: [] });
+  return swapIn(tabId, prior, documentId ? seedOf(documentId) : { markups: [], layers: [], calibrations: [] }, { keepView: true });
 }
 
 /** Mounted once in the workspace: White-out draws into the drawing, and Ctrl+Z takes the last one out. */

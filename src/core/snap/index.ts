@@ -20,12 +20,16 @@ export type SnapIndexData = {
   index: ArrayBuffer | null;
   count: number;
   truncated: boolean;
+  /** Each segment's line style, an index into `styleKeys` (Dynamic fill's walls). */
+  styles?: Uint16Array;
+  styleKeys?: string[];
 };
 
 /** Builds the R-tree over `segments` (in the worker). */
 export function buildSnapIndex(segments: Segments): SnapIndexData {
-  const { coords, flags, count, truncated } = segments;
-  if (count === 0) return { coords, flags, index: null, count, truncated };
+  const { coords, flags, count, truncated, styles, styleKeys } = segments;
+  const style = styles && styleKeys ? { styles, styleKeys } : {};
+  if (count === 0) return { coords, flags, index: null, count, truncated, ...style };
   const tree = new Flatbush(count);
   for (let i = 0; i < count; i++) {
     const ax = coords[4 * i];
@@ -35,17 +39,19 @@ export function buildSnapIndex(segments: Segments): SnapIndexData {
     tree.add(Math.min(ax, bx), Math.min(ay, by), Math.max(ax, bx), Math.max(ay, by));
   }
   tree.finish();
-  return { coords, flags, index: tree.data as ArrayBuffer, count, truncated };
+  return { coords, flags, index: tree.data as ArrayBuffer, count, truncated, ...style };
 }
 
 /** Bytes the index holds (segments, flags and the tree). */
 export function snapIndexBytes(data: SnapIndexData): number {
-  return data.coords.byteLength + data.flags.byteLength + (data.index?.byteLength ?? 0);
+  const keys = data.styleKeys?.reduce((n, k) => n + 2 * k.length + 16, 0) ?? 0;
+  return data.coords.byteLength + data.flags.byteLength + (data.index?.byteLength ?? 0) + (data.styles?.byteLength ?? 0) + keys;
 }
 
 /** The transferables of `data` (worker → main thread, never structured-cloned). */
 export function snapIndexTransfer(data: SnapIndexData): ArrayBuffer[] {
   const out = [data.coords.buffer as ArrayBuffer, data.flags.buffer as ArrayBuffer];
+  if (data.styles) out.push(data.styles.buffer as ArrayBuffer);
   if (data.index) out.push(data.index);
   return out;
 }

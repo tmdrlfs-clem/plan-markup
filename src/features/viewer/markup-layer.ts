@@ -36,11 +36,17 @@ export type PressContext = {
   window: { x0: number; y0: number; x1: number; y1: number };
   /** One CSS px in user units at this zoom. */
   cell: number;
-  /** The page's linework (x1, y1, x2, y2 per segment, user space); null while it is still being read. */
-  segments: { coords: ArrayLike<number>; count: number } | null;
+  /**
+   * The page's linework (x1, y1, x2, y2 per segment, user space) and each segment's line style
+   * (an index into `styleKeys`); null while it is still being read.
+   */
+  segments: { coords: ArrayLike<number>; count: number; styles?: ArrayLike<number>; styleKeys?: readonly string[] } | null;
 };
-/** Story 4.10: what a press does: spread (a plain press), paint (Shift) or erase (Ctrl). */
-export type PressBrush = "grow" | "paint" | "erase";
+/**
+ * Story 4.10: what a press does: spread (a plain press), paint (Shift) or erase (Ctrl);
+ * founder 2026-12-10: Alt picks the line under it as a wall (the fill then stops only at walls).
+ */
+export type PressBrush = "grow" | "paint" | "erase" | "pick";
 
 /** Story 5.1: where a Select gesture works, as the engine sees it. */
 export type SelectContext = {

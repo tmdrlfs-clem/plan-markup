@@ -622,6 +622,111 @@ describe("ViewerEngine: gestures (Story 3.2)", () => {
   });
 });
 
+describe("ViewerEngine: the same pages again (White-out, founder 2026-12-10)", () => {
+  /** Opens, zooms in twice and draws the view's tiles; returns the view. */
+  async function zoomedIn(client: FakeClient, engine: ViewerEngine) {
+    await readyAtFit(client, engine);
+    engine.zoomStep(1);
+    engine.zoomStep(1);
+    paint();
+    vi.runAllTimers();
+    resolveTiles(client.all("render.tile"));
+    await flush();
+    paint();
+    return { ...engine.view };
+  }
+
+  async function reopen(client: FakeClient, engine: ViewerEngine) {
+    void engine.open(file("a.pdf"), undefined, { keepView: true });
+    await flush();
+    client.last("render.open").resolve({ sha256: "whited", pageCount: 3, pages: [PAGE, PAGE, PAGE], fromCache: false });
+    await flush();
+  }
+
+  it("keeps the page, zoom and position, and the old frame stays up until the new tiles are in", async () => {
+    const held: Op[] = [];
+    const heldCanvas = recordingCanvas(held);
+    vi.stubGlobal("document", { createElement: () => heldCanvas });
+    try {
+      const { client, engine, ops } = setupRecording();
+      const before = await zoomedIn(client, engine);
+      const tilesBefore = client.all("render.tile").length;
+      await reopen(client, engine);
+      // The frame on screen was kept (the sheet, then the markups over it).
+      expect(held.filter((o) => o.op === "drawImage")).toHaveLength(2);
+      expect(engine.view).toEqual(before);
+      ops.length = 0;
+      paint();
+      expect(ops.some((o) => o.op === "drawImage" && o.args[0] === heldCanvas)).toBe(true);
+      // The new preview is in: still the old frame (the preview is blurrier than the view).
+      client.last("render.preview").resolve({ tile: tilePayload(1), content: null });
+      await flush();
+      // The settle asks for the view's tiles (not the hold's few-second limit).
+      vi.advanceTimersByTime(200);
+      ops.length = 0;
+      paint();
+      expect(state.status).toBe("ready");
+      expect(ops.some((o) => o.op === "drawImage" && o.args[0] === heldCanvas)).toBe(true);
+      // The new tiles for the view are in: the new drawing alone.
+      const fresh = client.all("render.tile").slice(tilesBefore);
+      expect(fresh.length).toBeGreaterThan(0);
+      resolveTiles(fresh);
+      await flush();
+      ops.length = 0;
+      paint();
+      expect(ops.some((o) => o.op === "drawImage" && o.args[0] === heldCanvas)).toBe(false);
+      expect(drawn(ops).length).toBeGreaterThan(0);
+      expect(engine.view).toEqual(before);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("the old frame goes as soon as the view moves, and after a few seconds at most", async () => {
+    const heldCanvas = recordingCanvas([]);
+    vi.stubGlobal("document", { createElement: () => heldCanvas });
+    try {
+      const { client, engine, ops } = setupRecording();
+      await zoomedIn(client, engine);
+      await reopen(client, engine);
+      client.last("render.preview").resolve({ tile: tilePayload(1), content: null });
+      await flush();
+      engine.zoomStep(1);
+      ops.length = 0;
+      paint();
+      expect(ops.some((o) => o.op === "drawImage" && o.args[0] === heldCanvas)).toBe(false);
+      // Another page: the frame goes at once.
+      await reopen(client, engine);
+      engine.goToPage(1);
+      ops.length = 0;
+      paint();
+      expect(ops.some((o) => o.op === "drawImage" && o.args[0] === heldCanvas)).toBe(false);
+      engine.goToPage(0);
+      // A tile that never comes: the frame goes after HOLD_MAX_MS.
+      await reopen(client, engine);
+      ops.length = 0;
+      paint();
+      expect(ops.some((o) => o.op === "drawImage" && o.args[0] === heldCanvas)).toBe(true);
+      vi.advanceTimersByTime(6000);
+      ops.length = 0;
+      paint();
+      expect(ops.some((o) => o.op === "drawImage" && o.args[0] === heldCanvas)).toBe(false);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("without keepView a new document starts at fit page", async () => {
+    const { client, engine } = setupRecording();
+    await zoomedIn(client, engine);
+    void engine.open(file("b.pdf"));
+    await flush();
+    client.last("render.open").resolve({ sha256: "b", pageCount: 1, pages: [PAGE], fromCache: false });
+    await flush();
+    expect(engine.view.zoom).toBeCloseTo(1, 9);
+  });
+});
+
 describe("ViewerEngine: memory warning (AC 5)", () => {
   it("warns once when the visible tiles do not fit the budget, never before", async () => {
     // Bucket 1 at 1032 x 532: about 8 visible 512 px tiles (8 MB); the budget holds 2 MB.

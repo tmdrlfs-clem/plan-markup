@@ -164,8 +164,10 @@ class ViewerTabs {
   /**
    * Flatten in place / Unflatten: the tab shows `file` instead of its file (a new
    * document: its own id, markups and history), in the same place in the strip.
+   * `keepView` (White-out, founder 2026-12-10: the same pages, a little changed): the
+   * page, zoom and position stay, and the old picture stays up until the new one is drawn.
    */
-  replaceFile(id: string, file: File): void {
+  replaceFile(id: string, file: File, options: { keepView?: boolean } = {}): void {
     const entry = this.find(id);
     if (!entry) return;
     entry.file = file;
@@ -179,8 +181,12 @@ class ViewerTabs {
       this.publish();
       return;
     }
-    viewerStore.setState(this.loadingState(file, id, viewerStore.getState().tool), true);
-    if (entry.engine) void entry.engine.open(file);
+    const current = viewerStore.getState();
+    const loading = this.loadingState(file, id, current.tool);
+    // The page bar, the zoom and the dismissed notices do not blink while the same pages open again.
+    const kept = options.keepView && entry.engine ? { pageCount: current.pageCount, pageIndex: current.pageIndex, zoom: current.zoom, dismissedNotices: current.dismissedNotices } : {};
+    viewerStore.setState({ ...loading, ...kept }, true);
+    if (entry.engine) void entry.engine.open(file, undefined, { keepView: options.keepView });
     else this.startEngine(entry);
     this.publish();
   }

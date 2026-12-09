@@ -494,9 +494,9 @@ export class ViewerInput {
       // Snapshot: the box dragged out (drawn as the Zoom tool's) is copied as an image.
       this.drag = { kind: "zoom", pointerId: e.pointerId, start: this.point(e), zoomOut: false, snapshot: true };
     } else if (e.button === 0 && tool === "fill" && this.target.pressTool) {
-      // Story 4.10: Dynamic fill spreads while held; Shift paints, Ctrl erases.
+      // Story 4.10: Dynamic fill spreads while held; Shift paints, Ctrl erases; Alt picks a wall (2026-12-10).
       e.preventDefault();
-      const brush: PressBrush = e.ctrlKey || e.metaKey ? "erase" : e.shiftKey ? "paint" : "grow";
+      const brush: PressBrush = e.altKey ? "pick" : e.ctrlKey || e.metaKey ? "erase" : e.shiftKey ? "paint" : "grow";
       this.drag = { kind: "press", pointerId: e.pointerId, brush };
       this.target.pressTool("start", this.point(e), brush);
     } else if (e.button === 0 && (isInkTool(tool) || isTextMarkTool(tool)) && this.target.inkTool) {
