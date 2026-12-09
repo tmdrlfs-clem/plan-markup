@@ -151,10 +151,11 @@ describe("CursorReadout", () => {
     act(() => setCursor(null));
   });
 
-  it("grows rather than overflow for a long readout (review R4)", () => {
+  it("keeps one width whatever the numbers, so the bar never moves; a longer readout ends in an ellipsis (founder 2026-12-10)", () => {
     render(<CursorReadout page={PLAIN} />);
-    expect(screen.getByTestId("status-cursor")).toHaveClass("min-w-[22ch]");
-    expect(screen.getByTestId("status-cursor")).not.toHaveClass("w-[22ch]");
+    expect(screen.getByTestId("status-cursor")).toHaveClass("w-[26ch]", "shrink-0", "overflow-hidden");
+    expect(screen.getByTestId("status-cursor")).not.toHaveClass("min-w-[22ch]");
+    expect(screen.getByTestId("status-cursor-value")).toHaveClass("truncate");
   });
 });
 
@@ -166,6 +167,8 @@ describe("ZoomItem", () => {
     wrap(<ZoomItem zoom={106} />);
     const trigger = screen.getByRole("button", { name: "Zoom 106%" });
     expect(trigger).toHaveTextContent("106%");
+    // Founder 2026-12-10: one width for every zoom, so the bar never moves.
+    expect(trigger).toHaveClass("w-14", "shrink-0");
     await user.click(trigger);
     const menu = await screen.findByRole("menu");
     expect(within(menu).getAllByRole("menuitem").map((i) => i.textContent?.replace(/Ctrl.*$/, "").trim())).toEqual([

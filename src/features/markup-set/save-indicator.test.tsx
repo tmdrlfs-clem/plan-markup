@@ -31,6 +31,8 @@ describe("SaveIndicator (Story 6.3, UX-DR10)", () => {
       </TooltipProvider>,
     );
     expect(screen.getByTestId("status-save")).toHaveTextContent("Saved");
+    // Founder 2026-12-10: Saved, Saving… and Not synced — Retry share one width.
+    expect(screen.getByTestId("status-save")).toHaveClass("min-w-[9.5rem]", "shrink-0");
     act(() => saveStatusStore.setState({ state: "error", pending: 2, lastSavedAt: Date.UTC(2026, 10, 7, 1, 2, 3) }));
     const item = screen.getByTestId("status-save");
     expect(item).toHaveTextContent("Not synced — Retry");

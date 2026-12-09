@@ -155,8 +155,10 @@ export function SnapToggles() {
  * Cursor X/Y (AC 5): the store's PDF user space point shown in points from the
  * shown page's bottom-left corner (its box and UserUnit, review R1). The text
  * node is written straight from the cursor store (no React render per pointer
- * move) and never announced (aria-live off, AC 7). A minimum width keeps the
- * bar from shifting; a longer readout grows instead of overflowing (review R4).
+ * move) and never announced (aria-live off, AC 7). Founder 2026-12-10: a fixed
+ * width, so the bar (centred in the Markups bar) never moves as the numbers
+ * change; a readout longer than it (feet and inches far from the corner) ends
+ * in an ellipsis.
  */
 export function CursorReadout({ page = null, calibration = null }: { page?: PageGeometry | null; calibration?: Calibration | null }) {
   const ref = useRef<HTMLSpanElement>(null);
@@ -175,11 +177,11 @@ export function CursorReadout({ page = null, calibration = null }: { page?: Page
     <span
       aria-live="off"
       data-testid="status-cursor"
-      className="num inline-flex h-6 min-w-[22ch] shrink-0 items-center whitespace-pre px-2 text-ws-xs text-text"
+      className="num inline-flex h-6 w-[26ch] shrink-0 items-center overflow-hidden whitespace-pre px-2 text-ws-xs text-text"
     >
       {/* A generic span cannot be named with aria-label (review R5): a hidden prefix instead. */}
       <span className="sr-only">Cursor position </span>
-      <span ref={ref} data-testid="status-cursor-value" />
+      <span ref={ref} data-testid="status-cursor-value" className="min-w-0 truncate" />
     </span>
   );
 }
@@ -188,12 +190,22 @@ export function CursorReadout({ page = null, calibration = null }: { page?: Page
 
 export const ZOOM_PRESETS = [50, 100, 200, 400] as const;
 
-/** The zoom readout (AC 6, Revu-style: 100 % = actual size); a menu of fits and presets. */
+/**
+ * The zoom readout (AC 6, Revu-style: 100 % = actual size); a menu of fits and presets.
+ * Founder 2026-12-10: one width for every zoom ("75%" to "6400%"), so the bar never moves.
+ */
 export function ZoomItem({ zoom }: { zoom: number }) {
   return (
     <Menu>
       <MenuTrigger asChild>
-        <StatusBarItem label={`${zoom}%`} asButton tooltip="Zoom (100 % = actual size)" data-testid="status-zoom" aria-label={`Zoom ${zoom}%`} />
+        <StatusBarItem
+          label={`${zoom}%`}
+          asButton
+          tooltip="Zoom (100 % = actual size)"
+          data-testid="status-zoom"
+          aria-label={`Zoom ${zoom}%`}
+          className="w-14 shrink-0 justify-center"
+        />
       </MenuTrigger>
       <MenuContent side="top" align="end">
         <MenuItem shortcut="Ctrl+9" onSelect={() => viewerCommands.fitPage()}>
