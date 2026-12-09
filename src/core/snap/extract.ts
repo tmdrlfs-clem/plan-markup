@@ -41,6 +41,9 @@ export type SnapOps = {
   endPath: number;
   beginText: number;
   endText: number;
+  /** Dynamic fill's walls (founder 2026-12-10): the line width, set directly or by an ExtGState's LW. */
+  setLineWidth?: number;
+  setGState?: number;
 };
 
 /** pdf.js path data opcodes (DrawOPS, pdf.js 6.4). */
@@ -60,6 +63,10 @@ export type Segments = {
   count: number;
   /** True when MAX_SEGMENTS was reached and the rest of the page was not read. */
   truncated: boolean;
+  /** Each segment's line style, an index into `styleKeys` (Dynamic fill stops at the walls' style only). */
+  styles?: Uint16Array;
+  /** The page's line styles: "#rrggbb/width" for a stroked line (width in points), "fill #rrggbb" for a filled shape. */
+  styleKeys?: string[];
 };
 
 export type ExtractOptions = {
@@ -79,6 +86,8 @@ export const MAX_SEGMENTS = 1_000_000;
 const MIN_LENGTH = 0.01;
 export const CHECK_EVERY = 4096;
 const MAX_CURVE_PIECES = 64;
+/** More line styles than this on a page share the last one (Uint16 indices). */
+const MAX_STYLES = 65535;
 
 type Matrix = [number, number, number, number, number, number];
 const IDENTITY: Matrix = [1, 0, 0, 1, 0, 0];
@@ -98,6 +107,9 @@ function concat(m: Matrix, n: readonly number[]): Matrix {
 class SegmentBuffer {
   coords: Float64Array;
   flags: Uint8Array;
+  styles: Uint16Array;
+  /** The style of the segments pushed next. */
+  style = 0;
   count = 0;
   truncated = false;
   private readonly max: number;
@@ -108,6 +120,7 @@ class SegmentBuffer {
     this.bounds = bounds;
     this.coords = new Float64Array(4 * 4096);
     this.flags = new Uint8Array(4096);
+    this.styles = new Uint16Array(4096);
   }
 
   push(ax: number, ay: number, bx: number, by: number, flags: number): void {
@@ -126,6 +139,9 @@ class SegmentBuffer {
       const flagsGrown = new Uint8Array(this.flags.length * 2);
       flagsGrown.set(this.flags);
       this.flags = flagsGrown;
+      const stylesGrown = new Uint16Array(this.styles.length * 2);
+      stylesGrown.set(this.styles);
+      this.styles = stylesGrown;
     }
     const i = this.count++;
     this.coords[4 * i] = ax;
@@ -133,14 +149,17 @@ class SegmentBuffer {
     this.coords[4 * i + 2] = bx;
     this.coords[4 * i + 3] = by;
     this.flags[i] = flags;
+    this.styles[i] = this.style;
   }
 
-  result(): Segments {
+  result(styleKeys: string[]): Segments {
     return {
       coords: this.coords.slice(0, 4 * this.count),
       flags: this.flags.slice(0, this.count),
       count: this.count,
       truncated: this.truncated,
+      styles: this.styles.slice(0, this.count),
+      styleKeys,
     };
   }
 }
@@ -161,6 +180,29 @@ function isWhite(color: unknown): boolean {
   return false;
 }
 
+/** A pdf.js colour as "#rrggbb" (unreadable: "?"). */
+function hexOf(color: unknown): string {
+  if (typeof color === "string") {
+    const m = /^#?([0-9a-f]{6})$/i.exec(color.trim());
+    return m ? `#${m[1].toLowerCase()}` : "?";
+  }
+  if (Array.isArray(color) && color.length >= 3 && color.slice(0, 3).every((v) => typeof v === "number")) {
+    return `#${color
+      .slice(0, 3)
+      .map((v: number) => Math.max(0, Math.min(255, Math.round(v))).toString(16).padStart(2, "0"))
+      .join("")}`;
+  }
+  return "?";
+}
+
+/** A line width in points, rounded so one style's lines share one key. */
+const widthKey = (w: number): string => String(Math.round(w * 100) / 100);
+
+/** The line style of a painted path: its stroke colour and width, or (only filled) its fill colour. */
+export function styleKeyOf(stroked: boolean, stroke: string, fill: string, width: number): string {
+  return stroked ? `${stroke}/${widthKey(width)}` : `fill ${fill}`;
+}
+
 /**
  * Reads the snap segments of one page from its operator list (pdf.js
  * `getOperatorList()`: fnArray, argsArray, with `ops` its OPS table).
@@ -172,6 +214,21 @@ export function extractSegments(fnArray: ArrayLike<number>, argsArray: ArrayLike
   const stack: Matrix[] = [];
   let fillWhite = false;
   const fillStack: boolean[] = [];
+  // The line style (Dynamic fill's walls): stroke and fill colour, line width; saved with the CTM.
+  let pen = { stroke: "#000000", fill: "#000000", width: 1 };
+  const penStack: (typeof pen)[] = [];
+  const styleKeys: string[] = [];
+  const styleIndex = new Map<string, number>();
+  const styleOf = (key: string): number => {
+    let i = styleIndex.get(key);
+    if (i === undefined) {
+      if (styleKeys.length >= MAX_STYLES) return MAX_STYLES - 1;
+      i = styleKeys.length;
+      styleKeys.push(key);
+      styleIndex.set(key, i);
+    }
+    return i;
+  };
   let inText = 0;
 
   for (let i = 0; i < fnArray.length; i++) {
@@ -182,21 +239,38 @@ export function extractSegments(fnArray: ArrayLike<number>, argsArray: ArrayLike
     if (fn === ops.save) {
       stack.push(ctm);
       fillStack.push(fillWhite);
+      penStack.push(pen);
     } else if (fn === ops.restore) {
       ctm = stack.pop() ?? IDENTITY;
       fillWhite = fillStack.pop() ?? false;
+      pen = penStack.pop() ?? pen;
     } else if (fn === ops.transform) {
       if (args) ctm = concat(ctm, args as number[]);
     } else if (fn === ops.paintFormXObjectBegin) {
       stack.push(ctm);
       fillStack.push(fillWhite);
+      penStack.push(pen);
       const m = args?.[0] as number[] | null | undefined;
       if (m && m.length === 6) ctm = concat(ctm, m);
     } else if (fn === ops.paintFormXObjectEnd) {
       ctm = stack.pop() ?? IDENTITY;
       fillWhite = fillStack.pop() ?? false;
+      pen = penStack.pop() ?? pen;
     } else if (fn === ops.setFillRGBColor) {
       fillWhite = isWhite(args?.[0] ?? args);
+      pen = { ...pen, fill: hexOf(args?.[0] ?? args) };
+    } else if (fn === ops.setStrokeRGBColor) {
+      pen = { ...pen, stroke: hexOf(args?.[0] ?? args) };
+    } else if (ops.setLineWidth !== undefined && fn === ops.setLineWidth) {
+      const w = Number(args?.[0]);
+      if (Number.isFinite(w) && w >= 0) pen = { ...pen, width: w };
+    } else if (ops.setGState !== undefined && fn === ops.setGState) {
+      const states = args?.[0];
+      if (Array.isArray(states)) {
+        for (const state of states) {
+          if (Array.isArray(state) && state[0] === "LW" && Number.isFinite(state[1]) && state[1] >= 0) pen = { ...pen, width: state[1] as number };
+        }
+      }
     } else if (fn === ops.beginText) {
       inText++;
     } else if (fn === ops.endText) {
@@ -210,10 +284,13 @@ export function extractSegments(fnArray: ArrayLike<number>, argsArray: ArrayLike
       if (!stroked && !(filled && !fillWhite)) continue;
       const data = (args[1] as unknown[] | undefined)?.[0];
       if (!data || typeof (data as ArrayLike<number>).length !== "number") continue;
+      // The width as drawn: the line width under the CTM's scale.
+      const scale = Math.sqrt(Math.abs(ctm[0] * ctm[3] - ctm[1] * ctm[2]));
+      out.style = styleOf(styleKeyOf(stroked, pen.stroke, pen.fill, pen.width * scale));
       readPath(data as ArrayLike<number>, ctm, tolerance, out);
     }
   }
-  return out.result();
+  return out.result(styleKeys);
 }
 
 /** Appends the straight pieces of one pdf.js path (DrawOPS data) under `m`. */

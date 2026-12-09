@@ -5,7 +5,20 @@ import { factorForRatio, pageIdOf, type Calibration } from "@/core/calibration/c
 import { setTool, viewerStore, type LayerView, type PressContext } from "@/features/viewer";
 
 import { editorStore, markupsOf, resetEditor } from "./editor-store";
-import { FILL_LEAKED, FILL_NO_LINES, FILL_OUTSIDE, fillFrames, fillOf } from "./fill-tool";
+import {
+  FILL_LEAKED,
+  FILL_NO_LINES,
+  FILL_OUTSIDE,
+  FILL_WALLS_ALL,
+  FILL_WALLS_MISS,
+  FILL_WALLS_NONE_HERE,
+  FILL_WALLS_TIP,
+  fillAreaUser,
+  fillFrames,
+  fillOf,
+  resetFillWalls,
+  wallsOf,
+} from "./fill-tool";
 import { ADD_AREA, installMeasureTools, measurePainter } from "./measure-tool";
 import { activeUndoLabels, clearUndo, undoActive } from "./undo-store";
 
@@ -70,6 +83,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   uninstall();
+  resetFillWalls();
   Object.assign(fillFrames, realFrames);
   setTool("select");
   resetEditor();
@@ -197,3 +211,86 @@ function recorderCtx(): CanvasRenderingContext2D {
     set: (t, prop: string, v) => ((t[prop] = v), true),
   }) as unknown as CanvasRenderingContext2D;
 }
+
+describe("Dynamic fill stops only at the walls picked with Alt+click (founder 2026-12-10)", () => {
+  const WALL = "#a3a3a3/0.24";
+  const GRID = "#c3c3c3/0.24";
+  /** The room's four walls (style 0) and a ceiling-grid line across it at y = 175 (style 1). */
+  function styled(): PressContext["segments"] {
+    const coords = [100, 100, 300, 100, 300, 100, 300, 250, 300, 250, 100, 250, 100, 250, 100, 100, 100, 175, 300, 175];
+    return { coords, count: 5, styles: [0, 0, 0, 0, 1], styleKeys: [WALL, GRID] };
+  }
+  const fill = (point = { x: 200, y: 140 }) => {
+    measurePainter.press!("start", point, at(styled()), "grow");
+    runFrames(400);
+    measurePainter.press!("end", point, at(styled()), "grow");
+    return fillAreaUser(PAGE)!;
+  };
+
+  it("every line stops the fill at first (with a tip once); Alt+click a wall and the grid no longer does", () => {
+    const half = fill();
+    expect(half).toBeGreaterThan(0);
+    expect(half).toBeLessThan(200 * 80);
+    expect(toasts().filter((t) => t === FILL_WALLS_TIP)).toHaveLength(1);
+    // Alt+click the left wall: only lines drawn like it stop the fill; the fill in progress is dropped.
+    measurePainter.press!("start", { x: 101, y: 200 }, at(styled()), "pick");
+    expect(wallsOf(SHA)).toEqual([WALL]);
+    expect(fillOf(PAGE)).toBeNull();
+    expect(toasts().some((t) => t.startsWith("Fill now stops only at lines drawn like this one (4 on this page)"))).toBe(true);
+    const whole = fill();
+    expect(whole).toBeGreaterThan(200 * 140);
+    expect(fillOf(PAGE)!.leaked).toBe(false);
+  });
+
+  it("remembers each drawing's walls on this computer", () => {
+    const stored = new Map<string, string>();
+    const storage = { getItem: (k: string) => stored.get(k) ?? null, setItem: (k: string, v: string) => void stored.set(k, v), removeItem: (k: string) => void stored.delete(k) };
+    const had = "localStorage" in globalThis;
+    const previous = (globalThis as { localStorage?: unknown }).localStorage;
+    Object.defineProperty(globalThis, "localStorage", { value: storage, configurable: true, writable: true });
+    try {
+      measurePainter.press!("start", { x: 101, y: 200 }, at(styled()), "pick");
+      expect(JSON.parse(stored.get("plan-markup.fill-walls")!)).toEqual([[SHA, [WALL]]]);
+    } finally {
+      if (had) Object.defineProperty(globalThis, "localStorage", { value: previous, configurable: true, writable: true });
+      else delete (globalThis as { localStorage?: unknown }).localStorage;
+    }
+  });
+
+  it("Alt+click the same kind again or empty paper: every line again; empty paper with none picked says where to click", () => {
+    measurePainter.press!("start", { x: 200, y: 140 }, at(styled()), "pick");
+    expect(toasts()).toContain(FILL_WALLS_MISS);
+    measurePainter.press!("start", { x: 300, y: 200 }, at(styled()), "pick");
+    expect(wallsOf(SHA)).toEqual([WALL]);
+    measurePainter.press!("start", { x: 300, y: 200 }, at(styled()), "pick");
+    expect(wallsOf(SHA)).toEqual([]);
+    expect(toasts()).toContain(FILL_WALLS_ALL);
+    measurePainter.press!("start", { x: 200, y: 176 }, at(styled()), "pick");
+    expect(wallsOf(SHA)).toEqual([GRID]);
+    measurePainter.press!("start", { x: 50, y: 50 }, at(styled()), "pick");
+    expect(wallsOf(SHA)).toEqual([]);
+  });
+
+  it("a page with no line drawn like the walls picked: every line stops the fill there, and it says so", () => {
+    measurePainter.press!("start", { x: 101, y: 200 }, at(styled()), "pick");
+    const other: PressContext["segments"] = { ...styled()!, styleKeys: ["#000000/0.5", GRID] };
+    measurePainter.press!("start", { x: 200, y: 140 }, at(other), "grow");
+    runFrames(400);
+    expect(toasts()).toContain(FILL_WALLS_NONE_HERE);
+    expect(fillAreaUser(PAGE)!).toBeLessThan(200 * 80);
+  });
+
+  it("the picked walls flash on the page for a moment", () => {
+    measurePainter.press!("start", { x: 101, y: 200 }, at(styled()), "pick");
+    const strokes: number[] = [];
+    const ctx = recorderCtx();
+    (ctx as unknown as { stroke: () => void }).stroke = () => strokes.push(1);
+    measurePainter.paintActive(ctx, view, null);
+    expect(strokes).toHaveLength(1);
+    clock += 2000;
+    strokes.length = 0;
+    measurePainter.paintActive(ctx, view, null);
+    expect(strokes).toHaveLength(0);
+  });
+});
+

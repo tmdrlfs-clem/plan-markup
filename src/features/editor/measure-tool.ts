@@ -116,7 +116,7 @@ import {
 } from "@/features/viewer";
 
 import { editorStore, gestureMarkups, isLocked, markupsOf, pageMarkups, setCaptionDrag, type EditorState, setDrawing, setMarkupMenu, setMoveDrag, setPreview, setSelection, type Drawing, type MoveDrag } from "./editor-store";
-import { discardFill, fillAreaUser, fillPress, paintFill, takeFillRings, undoFillStroke } from "./fill-tool";
+import { discardFill, fillAreaUser, fillPress, paintFill, paintWallFlash, takeFillRings, undoFillStroke } from "./fill-tool";
 import { handleAt, handlesOf, paintHandles } from "./handles";
 import { defaultStyleFor, withDefaultStyle } from "./tool-defaults";
 import { ADD_IMAGE, ADD_SIGNATURE, clearPickedImage, forgetDecodedImages, imageMarkupAt, paintImage, pickedImage } from "./image-tool";
@@ -1441,6 +1441,8 @@ export const measurePainter: MarkupPainter = {
       }
       return null;
     }
+    // Founder 2026-12-10: the walls just picked with Alt+click flash for a moment.
+    if (viewerStore.getState().tool === "fill") paintWallFlash(c, view);
     const d = drawing();
     if (d?.tool === "fill") return paintFillActive(c, view, pointer);
     // Story 5.9: the words selected so far.
@@ -1498,6 +1500,9 @@ export const measurePainter: MarkupPainter = {
     else if (d.tool === "whiteout" || d.tool === "whiteoutpolygon") {
       // Story 5.11: the cover so far (founder 2026-12-09: no outline, as it will be in the drawing).
       paintCover(c, pts);
+      // Founder 2026-12-10: a polygon's corners are clicked one by one, so a thin line shows its edges
+      // while it is drawn (white on white paper would not show); none goes into the drawing.
+      if (d.tool === "whiteoutpolygon") outlineCover(c, pts, view);
     }
     else if (isMarkupTool(d.tool) && !isTextTool(d.tool) && !isInkTool(d.tool) && !isCoverTool(d.tool) && d.tool !== "image" && d.tool !== "stamp" && d.tool !== "revision" && d.tool !== "legend" && d.tool !== "inserttext" && d.tool !== "attachment" && !isTextMarkTool(d.tool)) strokeShape(c, d.tool, pts, previewStyle(d.tool, DEFAULT_MARKUP_STYLE), view);
     else strokeMeasure(c, pts, previewStyle(d.tool, DEFAULT_MEASURE_STYLE), view);
@@ -1805,6 +1810,25 @@ function paintZoneName(c: CanvasRenderingContext2D, name: string, at: Point, sty
 }
 
 /** Story 5.11: a white-out's cover (device points): filled with the sheet's white, no stroke. */
+/** A White-out polygon's edges while it is drawn: a quiet grey that shows on white paper and on linework. */
+const COVER_OUTLINE = "#5f6b76";
+
+/** The edges of a White-out polygon being drawn: a thin line, closed from the pointer back to the first corner. */
+function outlineCover(c: CanvasRenderingContext2D, pts: readonly Point[], view: LayerView): void {
+  if (pts.length < 2) return;
+  c.save();
+  c.setLineDash([]);
+  c.lineJoin = "miter";
+  c.strokeStyle = COVER_OUTLINE;
+  c.lineWidth = Math.max(1, view.dpr);
+  c.beginPath();
+  c.moveTo(pts[0].x, pts[0].y);
+  for (let i = 1; i < pts.length; i++) c.lineTo(pts[i].x, pts[i].y);
+  if (pts.length > 2) c.closePath();
+  c.stroke();
+  c.restore();
+}
+
 function paintCover(c: CanvasRenderingContext2D, pts: readonly Point[]): void {
   if (pts.length < 3) return;
   c.save();

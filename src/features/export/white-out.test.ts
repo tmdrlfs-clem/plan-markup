@@ -60,10 +60,12 @@ describe("White-out straight into the drawing (founder 2026-12-09)", () => {
     expect(job.pages).toHaveLength(1);
     expect(job.pages[0].model.markups.map((m) => m.type)).toEqual(["whiteout"]);
     expect(job.pages[0].flatten).toEqual([cover.id]);
-    const [tab, file, seed] = vi.mocked(swapIn).mock.calls[0];
+    const [tab, file, seed, options] = vi.mocked(swapIn).mock.calls[0];
     expect(tab).toBe("t1");
     expect(file.name).toBe("A101.pdf");
     expect(seed.markups.map((m) => m.markup.id)).toEqual([other.id]);
+    // Founder 2026-12-10: the page view does not move.
+    expect(options).toEqual({ keepView: true });
     expect(whiteOutLabel("t1")).toBe("White-out");
   });
 
@@ -79,6 +81,7 @@ describe("White-out straight into the drawing (founder 2026-12-09)", () => {
     await Promise.resolve();
     // Then the original File object (Save still writes where it came from), with the markups now.
     expect(vi.mocked(swapIn).mock.calls[3][1]).toBe(original);
+    expect(vi.mocked(swapIn).mock.calls[3][3]).toEqual({ keepView: true });
     expect(vi.mocked(swapIn).mock.calls[3][2].markups.map((m) => m.markup.id)).toEqual([other.id]);
     expect(whiteOutLabel("t1")).toBeNull();
     expect(undoActive()).toBe(false);

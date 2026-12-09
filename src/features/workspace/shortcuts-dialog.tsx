@@ -41,6 +41,7 @@ export const SHORTCUTS: readonly ShortcutGroup[] = [
       { action: "Area", keys: "Shift+Alt+A" },
       { action: "Count", keys: "Shift+Alt+C" },
       { action: "Dynamic fill", keys: "J" },
+      { action: "Fill stops only at walls", keys: "Alt+click a wall", note: "With Dynamic fill; Alt+click empty paper to stop at every line again" },
     ],
   },
   {

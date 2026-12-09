@@ -872,13 +872,16 @@ describe("RenderWorkerHost: snap.buildIndex (Story 4.1)", () => {
     await host.idle();
     host.handle(snap(2));
     await host.idle();
-    const r = resultOf(replies, 2) as unknown as { count: number; coords: Float64Array; flags: Uint8Array; index: ArrayBuffer; truncated: boolean; opListMs: number };
+    const r = resultOf(replies, 2) as unknown as { count: number; coords: Float64Array; flags: Uint8Array; styles: Uint16Array; styleKeys: string[]; index: ArrayBuffer; truncated: boolean; opListMs: number };
     expect(r.count).toBe(4); // one line + three sides (the last lineTo and closePath)
     expect(Array.from(r.coords.slice(0, 4))).toEqual([0, 0, 100, 0]);
     expect(r.index).toBeInstanceOf(ArrayBuffer);
     expect(r.truncated).toBe(false);
     const sent = transfers[replies.findIndex((x) => x.reqId === 2 && x.type === "result")];
-    expect(sent).toEqual([r.coords.buffer, r.flags.buffer, r.index]);
+    // Founder 2026-12-10: each segment's line style (Dynamic fill's walls) comes too.
+    expect(r.styles).toHaveLength(4);
+    expect(r.styleKeys.length).toBeGreaterThan(0);
+    expect(sent).toEqual([r.coords.buffer, r.flags.buffer, r.styles.buffer, r.index]);
     expect(renderer.releasedLists).toEqual([1]);
   });
 

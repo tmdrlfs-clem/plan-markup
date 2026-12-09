@@ -108,6 +108,35 @@ describe("extractSegments (synthetic operator lists)", () => {
     expect(s.count).toBe(1);
   });
 
+  it("tags each segment with its line style: stroke colour and width as drawn, or a filled shape's colour (founder 2026-12-10)", () => {
+    const styled = { ...ops, setLineWidth: 2, setGState: 9 };
+    const line = (y: number) => path(PATH_OP.moveTo, 0, y, PATH_OP.lineTo, 10, y);
+    const s = extractSegments(
+      [
+        styled.setStrokeRGBColor, styled.setLineWidth, styled.constructPath, // #a3a3a3 at 0.24
+        styled.save, styled.setStrokeRGBColor, styled.constructPath, // #c3c3c3 at 0.24
+        styled.transform, styled.constructPath, // the same pen at twice the scale: 0.48
+        styled.restore, styled.constructPath, // back to #a3a3a3 at 0.24
+        styled.setGState, styled.constructPath, // an ExtGState's LW: 1
+        styled.setFillRGBColor, styled.constructPath, // only filled: by its fill colour
+      ],
+      [
+        ["#a3a3a3"], [0.24], line(0),
+        null, ["#C3C3C3"], line(1),
+        [2, 0, 0, 2, 0, 0], line(2),
+        null, line(3),
+        [[["LW", 1], ["CA", 1]]], line(4),
+        ["#336699"], [styled.fill, [new Float32Array([PATH_OP.moveTo, 0, 0, PATH_OP.lineTo, 5, 0, PATH_OP.lineTo, 5, 5, PATH_OP.closePath])], null],
+      ],
+      styled,
+    );
+    const keyOf = (i: number) => s.styleKeys![s.styles![i]];
+    expect([0, 1, 2, 3, 4].map(keyOf)).toEqual(["#a3a3a3/0.24", "#c3c3c3/0.24", "#c3c3c3/0.48", "#a3a3a3/0.24", "#a3a3a3/1"]);
+    expect(keyOf(5)).toBe("fill #336699");
+    // One key per style: the walls' lines share theirs.
+    expect(s.styles![0]).toBe(s.styles![3]);
+  });
+
   it("splits a cubic into enough pieces for the tolerance", () => {
     expect(cubicPieces([0, 0, 0, 0, 0, 0, 0, 0], 0.1)).toBe(1);
     expect(cubicPieces([0, 0, 0, 100, 100, 100, 100, 0], 0.1)).toBeGreaterThan(cubicPieces([0, 0, 0, 100, 100, 100, 100, 0], 1));

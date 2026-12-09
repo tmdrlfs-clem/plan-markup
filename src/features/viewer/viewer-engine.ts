@@ -106,6 +106,8 @@ const DOUBLE_CLICK_SLOP_PX = 3;
 export const FIT_PADDING = 16;
 /** Delay before tiles are requested after the view changed (a gesture settling). */
 export const SETTLE_MS = 150;
+/** White-out: the longest the old frame stays up while the same pages open again (ms). */
+export const HOLD_MAX_MS = 6000;
 /** Requests stop once the visible tiles would fill this share of the memory budget. */
 const REQUEST_BUDGET_SHARE = 0.9;
 /** A raster whose scale matches the view's device scale this closely (relative) is drawn 1:1. */
@@ -350,6 +352,12 @@ export class ViewerEngine {
 
   private preview: Tile | null = null;
   private previewFinal = false;
+  /**
+   * White-out (founder 2026-12-10): the last frame of the drawing being replaced by the same pages
+   * a little changed, shown (with its markups) until the new drawing's tiles for this view are in.
+   * `needed`: those tiles' keys, once the new page has asked for them.
+   */
+  private held: { canvas: HTMLCanvasElement; view: ViewState; width: number; height: number; needed: string[] | null; timer: ReturnType<typeof setTimeout> } | null = null;
   /** Scale of the preview re-render in flight (fit page after a resize), if any. */
   private previewPending: number | null = null;
   /** Bumped per open and per page change: replies for an older document or page are dropped. */
@@ -497,6 +505,7 @@ export class ViewerEngine {
   suspend(): void {
     if (this.suspended || this.destroyed) return;
     this.rememberView();
+    this.releaseHeld(false);
     this.suspended = true;
     if (this.frame !== null) this.cancelFrame(this.frame);
     this.frame = null;
@@ -562,6 +571,7 @@ export class ViewerEngine {
 
   destroy(): void {
     this.rememberView();
+    this.releaseHeld(false);
     this.destroyed = true;
     if (this.frame !== null) this.cancelFrame(this.frame);
     if (this.cursorFrame !== null) this.cancelFrame(this.cursorFrame);
@@ -611,8 +621,12 @@ export class ViewerEngine {
    * `documentId` (Story 6.6) shows the file as that document's pages: blank
    * pages for a markup set whose PDF is not open.
    */
-  async open(file: File, documentId?: string): Promise<void> {
+  async open(file: File, documentId?: string, options: { keepView?: boolean } = {}): Promise<void> {
     this.rememberView();
+    // keepView: the same pages again (White-out), so the same page and view, and the old frame stays up.
+    const carried = options.keepView && this.page ? { pageIndex: this.pageIndex, views: new Map(this.pageViews) } : null;
+    this.releaseHeld(false);
+    if (carried) this.holdFrame();
     this.resetDocument();
     const generation = ++this.generation;
     this.openedAt = this.now();
@@ -621,7 +635,10 @@ export class ViewerEngine {
     try {
       bytes = await file.arrayBuffer();
     } catch {
-      if (generation === this.generation) this.update({ status: "error", error: "read-failed" });
+      if (generation === this.generation) {
+        this.releaseHeld(true);
+        this.update({ status: "error", error: "read-failed" });
+      }
       return;
     }
     if (generation !== this.generation) return;
@@ -632,6 +649,7 @@ export class ViewerEngine {
       opened = await open.promise;
     } catch (e) {
       if (generation === this.generation && !(e instanceof WorkerRequestError && e.code === "cancelled")) {
+        this.releaseHeld(true);
         this.update({ status: "error", error: viewerErrorOf(e) });
       }
       return;
@@ -646,7 +664,7 @@ export class ViewerEngine {
     this.documentId = documentId ?? opened.sha256;
     this.snap.setDocument(opened.sha256);
     // A document seen before in this session comes back to the page and views it was left at.
-    const saved = documentViews.get(opened.sha256);
+    const saved = carried ?? documentViews.get(opened.sha256);
     this.pageViews = new Map(saved?.views);
     this.pageIndex = Math.min(saved?.pageIndex ?? 0, this.pages.length - 1);
     this.page = this.pages[this.pageIndex];
@@ -866,6 +884,7 @@ export class ViewerEngine {
       this.scheduleSettle(0);
     } catch (e) {
       if (generation !== this.generation || (e instanceof WorkerRequestError && e.code === "cancelled")) return;
+      this.releaseHeld(false);
       if (this.pages.length > 1 && !(e instanceof WorkerRequestError && e.code === "worker-failed")) {
         // One bad page must not lock the set: the pager, the keys and the other pages keep working.
         this.previewFailed = true;
@@ -1067,6 +1086,65 @@ export class ViewerEngine {
     // Texts and hits belong to the document (the query stays). Not after destroy: the search is gone.
     if (!this.destroyed) this.search.reset(0);
     this.invalidate();
+  }
+
+  /** Keeps the frame on screen (the sheet and its markups) to show while the same pages open again. */
+  private holdFrame(): void {
+    if (this.suspended || this.destroyed || typeof document === "undefined") return;
+    const { tiles, highlights, markups } = this.canvases;
+    const canvas = document.createElement("canvas");
+    canvas.width = tiles.width;
+    canvas.height = tiles.height;
+    const c = canvas.getContext("2d");
+    if (!c) return;
+    try {
+      c.drawImage(tiles, 0, 0);
+      if (highlights) {
+        // The highlights are multiplied over the sheet, as the page shows them.
+        c.globalCompositeOperation = "multiply";
+        c.drawImage(highlights, 0, 0);
+        c.globalCompositeOperation = "source-over";
+      }
+      c.drawImage(markups, 0, 0);
+    } catch {
+      return;
+    }
+    const timer = setTimeout(() => {
+      this.releaseHeld(true);
+    }, HOLD_MAX_MS);
+    this.held = { canvas, view: { ...this.view }, width: tiles.width, height: tiles.height, needed: null, timer };
+  }
+
+  /** Lets the held frame go; `redraw`: draw the new drawing now. */
+  private releaseHeld(redraw: boolean): void {
+    const held = this.held;
+    if (!held) return;
+    clearTimeout(held.timer);
+    this.held = null;
+    held.canvas.width = 0;
+    held.canvas.height = 0;
+    if (redraw && !this.destroyed) {
+      this.paintMarkups(true);
+      this.invalidate();
+    }
+  }
+
+  /** The held frame still matches the screen: same canvas size, and (once the page is known) the same view. */
+  private heldMatches(): boolean {
+    const h = this.held;
+    if (!h) return false;
+    if (h.width !== this.canvases.tiles.width || h.height !== this.canvases.tiles.height) return false;
+    if (!this.page) return true;
+    const v = this.view;
+    const close = (a: number, b: number) => Math.abs(a - b) <= 1e-6 * Math.max(1, Math.abs(a), Math.abs(b));
+    return close(v.zoom, h.view.zoom) && close(v.centerX, h.view.centerX) && close(v.centerY, h.view.centerY) && v.rotation === h.view.rotation;
+  }
+
+  /** Every tile the new drawing needs for this view is drawn (or failed): the held frame can go. */
+  private heldDone(): boolean {
+    const h = this.held;
+    if (!h || !this.page || !this.previewFinal || h.needed === null) return false;
+    return h.needed.every((key) => this.cache.has(key) || this.failed.has(key));
   }
 
   private rememberView(): void {
@@ -1353,6 +1431,7 @@ export class ViewerEngine {
       }
     }
     this.needed = new Set(needed.map((t) => this.memKey(bucket, t.col, t.row)));
+    if (this.held) this.held.needed = needed.filter((t) => t.inView).map((t) => this.memKey(bucket, t.col, t.row));
     const stale: number[] = [];
     for (const [key, reqId] of this.inflight) {
       if (!this.needed.has(key)) {
@@ -1566,12 +1645,33 @@ export class ViewerEngine {
   }
 
   private draw(): void {
+    // White-out: the old frame stays until the new drawing's tiles are in (the view moved: at once).
+    if (this.held && (!this.heldMatches() || this.heldDone())) this.releaseHeld(false);
+    const held = this.held;
     const ctx = this.canvases.tiles.getContext("2d");
     if (ctx) {
       ctx.setTransform(1, 0, 0, 1, 0, 0);
       ctx.fillStyle = this.colors().backdrop;
       ctx.fillRect(0, 0, this.canvases.tiles.width, this.canvases.tiles.height);
-      if (this.page) {
+      if (held) {
+        ctx.drawImage(held.canvas, 0, 0);
+        // The new drawing's sharp tiles go over it as they come (the blurrier preview would not).
+        if (this.page) {
+          const m = this.deviceMatrix();
+          const target = this.targetBucket();
+          const grid = this.grid(target);
+          if (grid) {
+            const b = visibleBounds(this.view, this.viewport);
+            const range = tileRange({ scale: this.view.zoom, x: b.x, y: b.y }, rotatedSize(this.viewport, this.view.rotation), grid, 0);
+            for (let row = range.r0; row <= range.r1; row++) {
+              for (let col = range.c0; col <= range.c1; col++) {
+                const t = this.cache.peek(this.memKey(target, col, row));
+                if (t) this.placeTile(ctx, m, t);
+              }
+            }
+          }
+        }
+      } else if (this.page) {
         const m = this.deviceMatrix();
         const paper = this.deviceRect(m, 0, 0, this.page.width, this.page.height);
         ctx.fillStyle = SHEET;
@@ -1601,7 +1701,9 @@ export class ViewerEngine {
     }
     // Layer 2: the page's markups (Story 4.5); layer 3 (paintOverlay) holds the search
     // highlights, the Zoom tool's rubber band, the snap glyph and the drawing in progress.
-    this.paintMarkups(false);
+    // While a frame is held, the markups are in it (the new drawing's are not seeded yet).
+    if (held) this.clearMarkupLayers();
+    else this.paintMarkups(false);
     this.publishView();
     // The view moved under a still pointer: the page point under it changed.
     if (this.pointerScreen) this.updateCursor();
@@ -2348,6 +2450,8 @@ export class ViewerEngine {
    */
   private paintMarkups(changed: boolean): void {
     if (this.destroyed || this.suspended) return;
+    // White-out: the held frame shows the markups until the new drawing is drawn.
+    if (this.held) return;
     const canvas = this.canvases.markups;
     const c = canvas.getContext("2d");
     if (!c) return;
@@ -2374,6 +2478,16 @@ export class ViewerEngine {
     const count = String(captions.length);
     if (data.markupCount !== count) data.markupCount = count;
     if (changed) data.paintedAt = String(performance.now());
+  }
+
+  /** Layers 2 and the highlights under them, empty (a held frame shows them). */
+  private clearMarkupLayers(): void {
+    for (const canvas of [this.canvases.markups, this.canvases.highlights]) {
+      const c = canvas?.getContext("2d");
+      if (!c || !canvas) continue;
+      c.setTransform(1, 0, 0, 1, 0, 0);
+      c.clearRect(0, 0, canvas.width, canvas.height);
+    }
   }
 
   /** Layer 3 (Story 4.5): the drawing in progress and its live value beside the pointer. */

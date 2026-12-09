@@ -81,9 +81,12 @@ function seedWhenReady(tabId: string, seed: PageSeed, start?: () => void): Promi
   });
 }
 
-/** Shows `file` in tab `tabId` instead, with `seed` on it; the new document is not on the computer yet. Resolves once seeded (false: it did not open). */
-export function swapIn(tabId: string, file: File, seed: PageSeed): Promise<boolean> {
-  const seeded = seedWhenReady(tabId, seed, () => viewerTabs.replaceFile(tabId, file));
+/**
+ * Shows `file` in tab `tabId` instead, with `seed` on it; the new document is not on the computer yet.
+ * `keepView`: the same pages, so the page, zoom and position stay. Resolves once seeded (false: it did not open).
+ */
+export function swapIn(tabId: string, file: File, seed: PageSeed, options: { keepView?: boolean } = {}): Promise<boolean> {
+  const seeded = seedWhenReady(tabId, seed, () => viewerTabs.replaceFile(tabId, file, options));
   // The new document's history is empty; it is not on the computer yet.
   markTabUnsaved(tabId);
   return seeded;

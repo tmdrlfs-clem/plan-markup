@@ -119,11 +119,15 @@ export function burnSegment(grid: FillGrid, ax: number, ay: number, bx: number, 
   }
 }
 
-/** Burns `count` segments (x1, y1, x2, y2 each, user space) into the grid. */
-export function burnSegments(grid: FillGrid, coords: ArrayLike<number>, count: number): void {
+/**
+ * Burns `count` segments (x1, y1, x2, y2 each, user space) into the grid; with `only`, just the
+ * segments whose style (`styles[i]`) is set in `mask` (Dynamic fill's walls, founder 2026-12-10).
+ */
+export function burnSegments(grid: FillGrid, coords: ArrayLike<number>, count: number, only?: { styles: ArrayLike<number>; mask: Uint8Array }): void {
   const x1 = grid.x0 + grid.w * grid.cell;
   const y1 = grid.y0 + grid.h * grid.cell;
   for (let i = 0; i < count; i++) {
+    if (only && only.mask[only.styles[i]] !== 1) continue;
     const ax = coords[4 * i];
     const ay = coords[4 * i + 1];
     const bx = coords[4 * i + 2];

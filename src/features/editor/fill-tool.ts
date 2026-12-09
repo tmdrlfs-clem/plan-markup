@@ -7,6 +7,13 @@
 // or tab discard it. A fill that reaches the edge of the view has leaked: it
 // stops and says how to close the room.
 //
+// Walls (founder 2026-12-10): a drawing's ceiling grid, hatching and services
+// are lines too, and every line stops the fill, so a room filled one ceiling
+// tile at a time. Alt+click a wall: from then on only lines drawn like it (its
+// colour and width) stop the fill on that drawing. Alt+click another kind of
+// line to add it (or the same kind again to take it out), Alt+click empty
+// paper to stop at every line again. Remembered per drawing on this computer.
+//
 // The session is the measure painter's "fill" drawing (editorStore's drawing
 // slice: the undo label, tracking and the "another tool cancels" rules come
 // with it); the fill itself, a grid as big as the view, lives here.
@@ -28,12 +35,29 @@ export const SPREAD_PX = { first: 8, after: 24 } as const;
 export const BRUSH_PX = 18;
 /** D5: the fill's colour (the measure colour) at 35 % opacity. */
 const FILL_RGBA = [255, 0, 0, 89] as const;
+/** The picked walls' flash: the fill's colour. */
+const WALL_FLASH = "rgba(255, 0, 0, 0.85)";
 
 export const FILL_LEAKED =
   "The fill leaked out of the room. Block the opening with a Length line or erase it with Ctrl + drag, or zoom out if the room is bigger than the view. Ctrl+Z undoes the stroke.";
 export const FILL_EMPTY = "Nothing is filled yet. Press and hold inside a room.";
 export const FILL_NO_LINES = "The drawing's lines are still being read. Try again in a moment.";
 export const FILL_OUTSIDE = "This fill covers the view it started in. Press inside it, or Esc to start a fill in this view.";
+export const FILL_WALLS_TIP = "Tip: Alt+click a wall line so the fill stops only at walls, not at ceiling grids, hatching or pipes.";
+export const FILL_WALLS_ALL = "Fill stops at every line again.";
+export const FILL_WALLS_MISS = "No line under the pointer. Alt+click right on a wall line.";
+export const FILL_WALLS_NONE_HERE = "None of this page's lines are drawn like the walls you picked, so the fill stops at every line here. Alt+click a wall on this page.";
+export const FILL_WALLS_REMOVED = "That kind of line no longer stops the fill.";
+export const fillWallsPicked = (lines: number, kinds: number): string =>
+  `Fill now stops only at ${kinds === 1 ? "lines drawn like this one" : `the ${kinds} kinds of line you picked`} (${lines.toLocaleString("en-NZ")} on this page). Alt+click another kind of line to add it, or empty paper to stop at every line again.`;
+
+/** How near (CSS px) an Alt+click must be to a line to pick it. */
+export const PICK_PX = 6;
+/** How long (ms) the picked walls flash. */
+const FLASH_MS = 1500;
+/** Drawings whose walls are remembered (the oldest is forgotten). */
+const MAX_REMEMBERED = 50;
+const WALLS_STORAGE_KEY = "plan-markup.fill-walls";
 
 type Session = {
   pageId: string;
@@ -48,6 +72,183 @@ type Session = {
 };
 
 let session: Session | null = null;
+
+/** Each drawing's wall styles (line style keys, core/snap/extract); a drawing without: every line stops the fill. */
+let wallsByDocument: Map<string, string[]> | null = null;
+/** The tip about walls is shown once a session. */
+let tipShown = false;
+/** The picked walls, flashed on the page for a moment. */
+let flash: { pageId: string; coords: number[]; until: number } | null = null;
+
+function rememberedWalls(): Map<string, string[]> {
+  if (wallsByDocument) return wallsByDocument;
+  wallsByDocument = new Map();
+  try {
+    const raw = typeof localStorage === "undefined" ? null : localStorage.getItem(WALLS_STORAGE_KEY);
+    const parsed: unknown = raw ? JSON.parse(raw) : null;
+    if (Array.isArray(parsed)) {
+      for (const entry of parsed) {
+        if (Array.isArray(entry) && typeof entry[0] === "string" && Array.isArray(entry[1]) && entry[1].every((k: unknown) => typeof k === "string")) {
+          wallsByDocument.set(entry[0], entry[1] as string[]);
+        }
+      }
+    }
+  } catch {
+    // Unreadable or blocked storage: walls are kept for this session only.
+  }
+  return wallsByDocument;
+}
+
+/** The line styles that stop the fill on `documentId` (empty: every line). */
+export function wallsOf(documentId: string): readonly string[] {
+  return rememberedWalls().get(documentId) ?? [];
+}
+
+function setWalls(documentId: string, walls: readonly string[]): void {
+  const all = rememberedWalls();
+  all.delete(documentId);
+  if (walls.length > 0) all.set(documentId, [...walls]);
+  while (all.size > MAX_REMEMBERED) all.delete(all.keys().next().value as string);
+  try {
+    if (typeof localStorage !== "undefined") localStorage.setItem(WALLS_STORAGE_KEY, JSON.stringify([...all]));
+  } catch {
+    // Storage full or blocked: still used for this session.
+  }
+}
+
+/** Tests: forgets every drawing's walls and the tip. */
+export function resetFillWalls(): void {
+  wallsByDocument = new Map();
+  tipShown = false;
+  flash = null;
+  try {
+    if (typeof localStorage !== "undefined") localStorage.removeItem(WALLS_STORAGE_KEY);
+  } catch {
+    // Nothing to forget.
+  }
+}
+
+type Linework = NonNullable<PressContext["segments"]>;
+
+/** 1 for each of the page's styles that is a wall; null when every line stops the fill. */
+function wallMask(segments: Linework, walls: readonly string[]): Uint8Array | null {
+  if (walls.length === 0 || !segments.styles || !segments.styleKeys) return null;
+  const mask = new Uint8Array(segments.styleKeys.length);
+  const wanted = new Set(walls);
+  let any = false;
+  segments.styleKeys.forEach((key, i) => {
+    if (wanted.has(key)) {
+      mask[i] = 1;
+      any = true;
+    }
+  });
+  return any ? mask : null;
+}
+
+/** The segment nearest `p` (user space) within `tolerance`, or -1. */
+function nearestSegment(segments: Linework, p: Point, tolerance: number): number {
+  const { coords, count } = segments;
+  let best = -1;
+  let bestD = tolerance * tolerance;
+  for (let i = 0; i < count; i++) {
+    const ax = coords[4 * i];
+    const ay = coords[4 * i + 1];
+    const bx = coords[4 * i + 2];
+    const by = coords[4 * i + 3];
+    // Box test first: most segments are nowhere near.
+    if (Math.min(ax, bx) - tolerance > p.x || Math.max(ax, bx) + tolerance < p.x || Math.min(ay, by) - tolerance > p.y || Math.max(ay, by) + tolerance < p.y) continue;
+    const dx = bx - ax;
+    const dy = by - ay;
+    const len2 = dx * dx + dy * dy;
+    const t = len2 > 0 ? Math.max(0, Math.min(1, ((p.x - ax) * dx + (p.y - ay) * dy) / len2)) : 0;
+    const ex = ax + t * dx - p.x;
+    const ey = ay + t * dy - p.y;
+    const d = ex * ex + ey * ey;
+    if (d <= bestD) {
+      bestD = d;
+      best = i;
+    }
+  }
+  return best;
+}
+
+/** Alt+click with Dynamic fill: the line's style becomes a wall (again: no longer one); empty paper: every line again. */
+function pickWall(point: Point, at: PressContext): void {
+  const segments = at.segments;
+  if (!segments) {
+    toast({ title: FILL_NO_LINES, variant: "info" });
+    return;
+  }
+  // The walls change: a fill in progress started with the old ones.
+  discardFill();
+  const walls = wallsOf(at.documentId);
+  const hit = segments.styles && segments.styleKeys ? nearestSegment(segments, point, PICK_PX * at.cell) : -1;
+  if (hit < 0) {
+    if (walls.length > 0) {
+      setWalls(at.documentId, []);
+      flash = null;
+      toast({ title: FILL_WALLS_ALL, variant: "info" });
+    } else {
+      toast({ title: FILL_WALLS_MISS, variant: "info" });
+    }
+    notifyMarkups({ activeOnly: true });
+    return;
+  }
+  const key = segments.styleKeys![segments.styles![hit]];
+  const next = walls.includes(key) ? walls.filter((k) => k !== key) : [...walls, key];
+  setWalls(at.documentId, next);
+  const mask = wallMask(segments, next);
+  if (!mask) {
+    flash = null;
+    toast({ title: next.length === 0 ? FILL_WALLS_ALL : FILL_WALLS_REMOVED, variant: "info" });
+    notifyMarkups({ activeOnly: true });
+    return;
+  }
+  // The walls in view flash for a moment, so it is clear which lines were picked.
+  const { coords, count } = segments;
+  const styles = segments.styles!;
+  const w = at.window;
+  const shown: number[] = [];
+  let lines = 0;
+  for (let i = 0; i < count; i++) {
+    if (mask[styles[i]] !== 1) continue;
+    lines++;
+    const ax = coords[4 * i];
+    const ay = coords[4 * i + 1];
+    const bx = coords[4 * i + 2];
+    const by = coords[4 * i + 3];
+    if (shown.length < 4 * 200_000 && Math.max(ax, bx) >= w.x0 && Math.min(ax, bx) <= w.x1 && Math.max(ay, by) >= w.y0 && Math.min(ay, by) <= w.y1) shown.push(ax, ay, bx, by);
+  }
+  flash = { pageId: pageIdOf(at.documentId, at.pageIndex), coords: shown, until: fillFrames.now() + FLASH_MS };
+  setTimeout(() => notifyMarkups({ activeOnly: true }), FLASH_MS + 20);
+  const removed = walls.includes(key);
+  toast({ title: removed ? FILL_WALLS_REMOVED : fillWallsPicked(lines, next.length), variant: "info" });
+  notifyMarkups({ activeOnly: true });
+}
+
+/** Layer 3 with Dynamic fill: the walls just picked, for a moment. */
+export function paintWallFlash(c: CanvasRenderingContext2D, view: LayerView): void {
+  const f = flash;
+  if (!f) return;
+  if (fillFrames.now() > f.until) {
+    flash = null;
+    return;
+  }
+  if (f.pageId !== pageIdOf(view.documentId, view.pageIndex)) return;
+  c.save();
+  c.strokeStyle = WALL_FLASH;
+  c.lineWidth = 2 * view.dpr;
+  c.lineCap = "round";
+  c.beginPath();
+  for (let i = 0; i < f.coords.length; i += 4) {
+    const a = view.toDevice({ x: f.coords[i], y: f.coords[i + 1] });
+    const b = view.toDevice({ x: f.coords[i + 2], y: f.coords[i + 3] });
+    c.moveTo(a.x, a.y);
+    c.lineTo(b.x, b.y);
+  }
+  c.stroke();
+  c.restore();
+}
 
 /** Frame scheduling (tests replace it). */
 export const fillFrames = {
@@ -79,7 +280,15 @@ function start(at: PressContext): Session | null {
   }
   const pageId = pageIdOf(at.documentId, at.pageIndex);
   const grid = createGrid(at.window, at.cell);
-  burnSegments(grid, at.segments.coords, at.segments.count);
+  // Founder 2026-12-10: only the walls picked for this drawing stop the fill (none picked: every line).
+  const walls = wallsOf(at.documentId);
+  const mask = wallMask(at.segments, walls);
+  if (walls.length > 0 && !mask) toast({ title: FILL_WALLS_NONE_HERE, variant: "info" });
+  burnSegments(grid, at.segments.coords, at.segments.count, mask && at.segments.styles ? { styles: at.segments.styles, mask } : undefined);
+  if (walls.length === 0 && !tipShown && at.segments.styleKeys && at.segments.styleKeys.length > 1) {
+    tipShown = true;
+    toast({ title: FILL_WALLS_TIP, variant: "info" });
+  }
   // D3: Length and Polylength measurements are barriers.
   for (const m of pageMarkups(editorStore.getState(), at.documentId, pageId)) {
     if (m.type === "length" || m.type === "polylength") burnPolyline(grid, m.points);
@@ -151,6 +360,10 @@ function brushAt(s: Session, brush: PressBrush, x: number, y: number): void {
 
 /** The viewer's press, drag and release with Dynamic fill (user space). */
 export function fillPress(phase: "start" | "move" | "end", point: Point, at: PressContext, brush: PressBrush): void {
+  if (brush === "pick") {
+    if (phase === "start") pickWall(point, at);
+    return;
+  }
   if (phase === "start") {
     const pageId = pageIdOf(at.documentId, at.pageIndex);
     // Review R1: a press outside the grid (the view moved since the fill started) starts an

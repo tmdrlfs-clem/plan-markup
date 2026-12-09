@@ -61,6 +61,8 @@ export const SNAP_TOLERANCE_PX = 12;
 export const SNAP_CACHE_BUDGET = 160 * 1024 * 1024;
 
 type Entry = { index: SnapIndex; bytes: number; stats: SnapIndexStats };
+/** A page's linework: x1, y1, x2, y2 per segment (user space), and each segment's style (an index into `styleKeys`). */
+export type PageSegments = { coords: Float64Array; count: number; styles?: Uint16Array; styleKeys?: readonly string[] };
 export type SnapIndexStats = { count: number; truncated: boolean; opListMs: number; extractMs: number; buildMs: number; bytes: number };
 
 /** Indices by `${sha256}:${page}`, least recently used first. */
@@ -194,10 +196,12 @@ export class SnapController {
     return this.sha !== null && cache.has(`${this.sha}:${page}`);
   }
 
-  /** Story 4.10: the page's linework (Dynamic fill's walls), null until its index is built. */
-  segments(page: number): { coords: Float64Array; count: number } | null {
+  /** Story 4.10: the page's linework (Dynamic fill's walls) and each line's style, null until its index is built. */
+  segments(page: number): PageSegments | null {
     const entry = this.sha === null ? undefined : cache.get(`${this.sha}:${page}`);
-    return entry ? { coords: entry.index.data.coords, count: entry.index.data.count } : null;
+    if (!entry) return null;
+    const { coords, count, styles, styleKeys } = entry.index.data;
+    return styles && styleKeys ? { coords, count, styles, styleKeys } : { coords, count };
   }
 
   stats(page: number): SnapIndexStats | null {

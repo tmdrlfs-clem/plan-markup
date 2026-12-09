@@ -137,6 +137,22 @@ describe("White-out straight into the drawing (founder 2026-12-09)", () => {
     expect(r.strokes()).toBe(0);
   });
 
+  it("a polygon shows its edges with a thin line while its corners are clicked (founder 2026-12-10)", () => {
+    setTool("whiteoutpolygon");
+    measurePainter.place({ x: 0, y: 0 }, AT);
+    // One corner and the pointer: the first edge already shows.
+    const one = recorder();
+    measurePainter.paintActive(one.ctx, view, { x: 50, y: 0 });
+    expect(one.strokes()).toBe(1);
+    measurePainter.place({ x: 50, y: 0 }, AT);
+    const r = recorder();
+    measurePainter.paintActive(r.ctx, view, { x: 25, y: 40 });
+    expect(r.fills).toEqual([COVER_COLOR]);
+    expect(r.strokes()).toBe(1);
+    // Closed back to the first corner, thin.
+    expect(r.ops.some((o) => o.op === "closePath")).toBe(true);
+  });
+
   it("with a flattener, the cover is not added or selected: it is shown until drawn in", async () => {
     let finish: (ok: boolean) => void = () => {};
     const flatten = vi.fn(() => new Promise<boolean>((resolve) => (finish = resolve)));
