@@ -5,6 +5,7 @@
 // the same tab (swapIn) or a new one (openSeeded). Not undo steps.
 
 import { pageIdOf, type Calibration } from "@/core/calibration/calibration";
+import { uuidv7 } from "@/core/ids/uuid";
 import type { Layer } from "@/core/schema/layer";
 import type { Markup } from "@/core/schema/markup";
 import { applyOp, editorStore, layersOf, markTabUnsaved } from "@/features/editor";
@@ -42,12 +43,50 @@ export function carried(
   return { markups: byIndex, calibrations: cals };
 }
 
-/** Puts `seed` on document `documentId` (its pages past `pageCount` dropped). */
+/** Each carried markup's ids, one per document it has been on (its lineage), by `${documentId} ${id}`. */
+const lineages = new Map<string, Map<string, string>>();
+const lineageKey = (documentId: string, id: string) => `${documentId} ${id}`;
+
+/**
+ * Founder 2026-12-10: the id markup `id` of document `from` has on document `to`. A markup id is
+ * one markup on the server, in one drawing: the same id on another document's drawing was refused
+ * ("not allowed"), and that refusal held back every save after it. So a markup gets a new id the
+ * first time it moves to another document, and its old one when it moves back (Undo of a
+ * White-out or a page edit), where the server and the editor still know it by that id.
+ */
+export function carriedId(from: string | null, to: string, id: string, newId: () => string = uuidv7): string {
+  if (from === to) return id;
+  const lineage = (from !== null ? lineages.get(lineageKey(from, id)) : undefined) ?? new Map(from !== null ? [[from, id]] : []);
+  let next = lineage.get(to);
+  if (next === undefined) {
+    next = newId();
+    lineage.set(to, next);
+  }
+  for (const [documentId, known] of lineage) lineages.set(lineageKey(documentId, known), lineage);
+  return next;
+}
+
+/** The document a page id belongs to (null: not a page id of a document). */
+const documentOf = (pageId: string): string | null => {
+  const at = pageId.lastIndexOf(":");
+  return at > 0 ? pageId.slice(0, at) : null;
+};
+
+/** `markups` (each on its own document's page) as they are on document `to`, page `pageIndex`: their ids there, and a head's zone by its id there. */
+export function carriedTo(to: string, markups: readonly { pageIndex: number; markup: Markup }[], newId: () => string = uuidv7): Markup[] {
+  return markups.map(({ pageIndex, markup }) => {
+    const from = documentOf(markup.pageId);
+    const moved = { ...markup, id: carriedId(from, to, markup.id, newId), pageId: pageIdOf(to, pageIndex) } as Markup;
+    return markup.head ? ({ ...moved, head: { ...markup.head, zoneId: carriedId(from, to, markup.head.zoneId, newId) } } as Markup) : moved;
+  });
+}
+
+/** Puts `seed` on document `documentId` (its pages past `pageCount` dropped), the markups by their ids there. */
 function applySeed(documentId: string, pageCount: number, seed: PageSeed): void {
   if (seed.layers.length > 0) applyOp({ kind: "layers.set", documentId, before: [...layersOf(editorStore.getState(), documentId)], after: [...seed.layers] });
   const cals = Object.fromEntries(seed.calibrations.filter((c) => c.pageIndex < pageCount).map((c) => [pageIdOf(documentId, c.pageIndex), c.calibration as Calibration | null]));
   if (Object.keys(cals).length > 0) applyOp({ kind: "calibrations.set", documentId, before: {}, after: cals });
-  const markups = seed.markups.filter((m) => m.pageIndex < pageCount).map(({ pageIndex, markup }) => ({ ...markup, pageId: pageIdOf(documentId, pageIndex) }) as Markup);
+  const markups = carriedTo(documentId, seed.markups.filter((m) => m.pageIndex < pageCount));
   if (markups.length > 0) applyOp({ kind: "markups.add", documentId, markups });
 }
 

@@ -51,6 +51,11 @@ export const MAX_REQUEST_BYTES = 4_000_000;
 /** One op larger than this can never be saved (the host refuses requests over 4.5 MB): it is dropped, not retried. */
 export const MAX_SENDABLE_OP_BYTES = 4_300_000;
 export const TOO_LARGE_TO_SAVE = "A markup is too large to save";
+export const REFUSED_CHANGES = "Some markup changes could not be saved";
+export const refusedChanges = (n: number, files: readonly string[]): string =>
+  `The server refused ${n} markup ${n === 1 ? "change" : "changes"} to ${files.length === 1 ? files[0] || "a drawing" : `${files.length} drawings`} (copies of markups that belong to another version of the drawing). ${n === 1 ? "It is" : "They are"} not kept on the server; everything after ${n === 1 ? "it" : "them"} is saving again.`;
+/** Founder 2026-12-10: a refusal that sending again can never change (the op itself is refused). */
+const REFUSED_FOR_GOOD: ReadonlySet<ResultCode> = new Set<ResultCode>(["FORBIDDEN", "INVALID_INPUT"]);
 /** Retry delays: 1 s, doubling, at most 30 s. */
 export const FIRST_RETRY_MS = 1_000;
 export const MAX_RETRY_MS = 30_000;
@@ -327,6 +332,38 @@ export function createMarkupSetSync(deps: SyncDeps): MarkupSetSync {
     return batch;
   };
 
+  /** Ops the server refused for good in this drain (one note for them all when it ends). */
+  const refusedNote = { n: 0, files: new Set<string>() };
+  const noteRefused = () => {
+    if (refusedNote.n === 0) return;
+    toast({ title: REFUSED_CHANGES, description: refusedChanges(refusedNote.n, [...refusedNote.files]), variant: "warning" });
+    refusedNote.n = 0;
+    refusedNote.files.clear();
+  };
+
+  /**
+   * Applies `ops` (each a different markup). Founder 2026-12-10: an op the server refuses for good
+   * (a markup id another drawing owns) held back every save after it, forever. A batch refused so
+   * is halved until the refused ops are alone, and those are left out (counted); anything else
+   * (offline, a server error, too many calls) fails the whole batch, sent again later (an op the
+   * server already applied is a replay there and changes nothing).
+   */
+  const applyIsolating = async (
+    drawingId: string,
+    ops: MarkupOp[],
+  ): Promise<{ applied: MarkupOpResult[]; refused: number } | { failed: ResultCode | null }> => {
+    const result = await deps.apply({ drawingId, ops }).catch(() => null);
+    if (result?.ok) return { applied: result.data, refused: 0 };
+    if (!result || !REFUSED_FOR_GOOD.has(result.code)) return { failed: result ? result.code : null };
+    if (ops.length === 1) return { applied: [], refused: 1 };
+    const half = Math.ceil(ops.length / 2);
+    const first = await applyIsolating(drawingId, ops.slice(0, half));
+    if ("failed" in first) return first;
+    const second = await applyIsolating(drawingId, ops.slice(half));
+    if ("failed" in second) return second;
+    return { applied: [...first.applied, ...second.applied], refused: first.refused + second.refused };
+  };
+
   /** Sends one request; null when sent, else the failure code (null code: no network). */
   const send = async (queue: OpQueueBackend, batch: QueueEntry[]): Promise<{ failed: false } | { failed: true; code: ResultCode | null }> => {
     const documentId = batch[0].documentId;
@@ -369,10 +406,14 @@ export function createMarkupSetSync(deps: SyncDeps): MarkupSetSync {
       ops.push({ ...op, ...(pageId && op.kind === "create" ? { pageId } : {}), baseVersion: versions.get(op.markupId) ?? 0 });
     }
     if (ops.length > 0) {
-      const result = await deps.apply({ drawingId: ids.drawingId, ops }).catch(() => null);
-      if (!result?.ok) return { failed: true, code: result ? result.code : null };
+      const result = await applyIsolating(ids.drawingId, ops);
+      if ("failed" in result) return { failed: true, code: result.failed };
+      if (result.refused > 0) {
+        refusedNote.n += result.refused;
+        refusedNote.files.add(input.filename);
+      }
       const confirmed = new Map<string, number>();
-      for (const r of result.data) {
+      for (const r of result.applied) {
         versions.set(r.markupId, r.version);
         confirmed.set(r.markupId, r.version);
         const op = ops.find((o) => o.opId === r.opId);
@@ -421,6 +462,7 @@ export function createMarkupSetSync(deps: SyncDeps): MarkupSetSync {
       }
       const outcome = await send(queue, batch).catch(() => ({ failed: true as const, code: "INTERNAL" as ResultCode }));
       if (outcome.failed) {
+        noteRefused();
         setStatus({ state: failureState(outcome.code, online()), pending: await queue.count(userId).catch(() => status.pending) });
         scheduleRetry();
         return;
@@ -428,6 +470,7 @@ export function createMarkupSetSync(deps: SyncDeps): MarkupSetSync {
       sent = true;
       attempt = 0;
     }
+    noteRefused();
     setStatus({ state: "saved", pending: 0, ...(sent ? { lastSavedAt: now() } : {}) });
     // Everything is on the server: the open document's set is cached as it is now (Story 6.4).
     const open = deps.viewer().documentId;

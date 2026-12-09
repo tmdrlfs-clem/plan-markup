@@ -12,7 +12,7 @@ import type { LoadedMarkupSet } from "@/lib/db/markups";
 import { toast } from "@/components/ui/toast-store";
 import { memoryOpQueue, type OpQueueBackend } from "@/lib/idb/op-queue";
 
-import { createMarkupSetSync, FIRST_RETRY_MS, isSaveShortcut, MAX_RETRY_MS, MAX_SENDABLE_OP_BYTES, TOO_LARGE_TO_SAVE, type SnapshotStore } from "./sync";
+import { createMarkupSetSync, FIRST_RETRY_MS, isSaveShortcut, MAX_RETRY_MS, MAX_SENDABLE_OP_BYTES, REFUSED_CHANGES, TOO_LARGE_TO_SAVE, type SnapshotStore } from "./sync";
 
 const SHA = "a".repeat(64);
 const USER = "11111111-1111-4111-8111-111111111111";
@@ -172,6 +172,46 @@ describe("markup ops (Story 6.2)", () => {
     await sync.flush();
     expect(toast).toHaveBeenCalledWith(expect.objectContaining({ title: TOO_LARGE_TO_SAVE }));
     expect(deps.apply.mock.calls.flatMap(([input]) => (input as ApplyMarkupOpsInput).ops.map((o) => o.markupId))).toEqual([M2]);
+    expect(sync.status().state).toBe("saved");
+  });
+
+  it("an op the server refuses for good is left out with one warning; the rest of its batch and the edits after it are saved (2026-12-10)", async () => {
+    const { state, deps, sync, queue } = setup();
+    const ids = [M1, M2, "01890a5d-ac96-774b-bcce-b302099a0003", "01890a5d-ac96-774b-bcce-b302099a0004", "01890a5d-ac96-774b-bcce-b302099a0005"];
+    const REFUSED = ids[3];
+    // The server refuses any request with the markup another drawing owns ("not allowed").
+    deps.apply.mockImplementation(async (input: ApplyMarkupOpsInput) =>
+      input.ops.some((o) => o.markupId === REFUSED) ? ({ ok: false, code: "FORBIDDEN", message: "x" } as never) : applyAll(input),
+    );
+    state.list = ids.map((id, i) => line(id, i));
+    sync.onOp(add(...state.list));
+    await sync.flush();
+    expect(deps.apply.mock.calls.length).toBeGreaterThan(1);
+    const applied = (await Promise.all(deps.apply.mock.results.map((r) => r.value))).flatMap((r) => (r.ok ? r.data.map((d: MarkupOpResult) => d.markupId) : []));
+    expect(applied.sort()).toEqual(ids.filter((id) => id !== REFUSED).sort());
+    expect(toast).toHaveBeenCalledWith(expect.objectContaining({ title: REFUSED_CHANGES, description: expect.stringContaining("1 markup change to L17.pdf") }));
+    expect(sync.status().state).toBe("saved");
+    expect(await queue.count(USER)).toBe(0);
+    // An edit after it is saved, not held back.
+    const later = line("01890a5d-ac96-774b-bcce-b302099a0006", 9);
+    state.list = [...state.list, later];
+    sync.onOp(add(later));
+    await sync.flush();
+    expect(opsOf(deps, deps.apply.mock.calls.length - 1).map((o) => o.markupId)).toEqual([later.id]);
+    expect(sync.status().state).toBe("saved");
+  });
+
+  it("a batch refused for a reason that can pass (too many calls) waits whole and is sent again later", async () => {
+    const { state, deps, sync, queue } = setup();
+    deps.apply.mockResolvedValueOnce({ ok: false, code: "RATE_LIMITED", message: "x" } as never);
+    state.list = [line(M1), line(M2, 3)];
+    sync.onOp(add(...state.list));
+    await sync.flush();
+    expect(deps.apply).toHaveBeenCalledTimes(1);
+    expect(sync.status().state).toBe("error");
+    expect(await queue.count(USER)).toBe(2);
+    await sync.saveNow();
+    expect(opsOf(deps, 1).map((o) => o.markupId)).toEqual([M1, M2]);
     expect(sync.status().state).toBe("saved");
   });
 
