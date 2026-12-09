@@ -357,7 +357,7 @@ export class ViewerEngine {
    * a little changed, shown (with its markups) until the new drawing's tiles for this view are in.
    * `needed`: those tiles' keys, once the new page has asked for them.
    */
-  private held: { canvas: HTMLCanvasElement; view: ViewState; width: number; height: number; needed: string[] | null; timer: ReturnType<typeof setTimeout> } | null = null;
+  private held: { canvas: HTMLCanvasElement; pageIndex: number; view: ViewState; width: number; height: number; needed: string[] | null; timer: ReturnType<typeof setTimeout> } | null = null;
   /** Scale of the preview re-render in flight (fit page after a resize), if any. */
   private previewPending: number | null = null;
   /** Bumped per open and per page change: replies for an older document or page are dropped. */
@@ -1112,7 +1112,7 @@ export class ViewerEngine {
     const timer = setTimeout(() => {
       this.releaseHeld(true);
     }, HOLD_MAX_MS);
-    this.held = { canvas, view: { ...this.view }, width: tiles.width, height: tiles.height, needed: null, timer };
+    this.held = { canvas, pageIndex: this.pageIndex, view: { ...this.view }, width: tiles.width, height: tiles.height, needed: null, timer };
   }
 
   /** Lets the held frame go; `redraw`: draw the new drawing now. */
@@ -1135,6 +1135,7 @@ export class ViewerEngine {
     if (!h) return false;
     if (h.width !== this.canvases.tiles.width || h.height !== this.canvases.tiles.height) return false;
     if (!this.page) return true;
+    if (this.pageIndex !== h.pageIndex) return false;
     const v = this.view;
     const close = (a: number, b: number) => Math.abs(a - b) <= 1e-6 * Math.max(1, Math.abs(a), Math.abs(b));
     return close(v.zoom, h.view.zoom) && close(v.centerX, h.view.centerX) && close(v.centerY, h.view.centerY) && v.rotation === h.view.rotation;

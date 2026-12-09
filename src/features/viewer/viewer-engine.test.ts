@@ -639,7 +639,7 @@ describe("ViewerEngine: the same pages again (White-out, founder 2026-12-10)", (
   async function reopen(client: FakeClient, engine: ViewerEngine) {
     void engine.open(file("a.pdf"), undefined, { keepView: true });
     await flush();
-    client.last("render.open").resolve({ sha256: "whited", pageCount: 3, pages: [PAGE], fromCache: false });
+    client.last("render.open").resolve({ sha256: "whited", pageCount: 3, pages: [PAGE, PAGE, PAGE], fromCache: false });
     await flush();
   }
 
@@ -695,6 +695,13 @@ describe("ViewerEngine: the same pages again (White-out, founder 2026-12-10)", (
       ops.length = 0;
       paint();
       expect(ops.some((o) => o.op === "drawImage" && o.args[0] === heldCanvas)).toBe(false);
+      // Another page: the frame goes at once.
+      await reopen(client, engine);
+      engine.goToPage(1);
+      ops.length = 0;
+      paint();
+      expect(ops.some((o) => o.op === "drawImage" && o.args[0] === heldCanvas)).toBe(false);
+      engine.goToPage(0);
       // A tile that never comes: the frame goes after HOLD_MAX_MS.
       await reopen(client, engine);
       ops.length = 0;
