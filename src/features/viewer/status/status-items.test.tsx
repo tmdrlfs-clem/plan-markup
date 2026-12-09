@@ -152,10 +152,13 @@ describe("CursorReadout", () => {
   });
 
   it("keeps one width whatever the numbers, so the bar never moves; a longer readout ends in an ellipsis (founder 2026-12-10)", () => {
-    render(<CursorReadout page={PLAIN} />);
-    expect(screen.getByTestId("status-cursor")).toHaveClass("w-[26ch]", "shrink-0", "overflow-hidden");
+    const { rerender } = render(<CursorReadout page={PLAIN} />);
+    expect(screen.getByTestId("status-cursor")).toHaveClass("w-[22ch]", "shrink-0", "overflow-hidden");
     expect(screen.getByTestId("status-cursor")).not.toHaveClass("min-w-[22ch]");
     expect(screen.getByTestId("status-cursor-value")).toHaveClass("truncate");
+    // Feet and inches read longer: a wider readout, as long as the page is calibrated so.
+    rerender(<CursorReadout page={PLAIN} calibration={{ xFactor: 1, yFactor: 1, unit: "ft-in", precision: "1/16", source: "ratio" }} />);
+    expect(screen.getByTestId("status-cursor")).toHaveClass("w-[27ch]");
   });
 });
 

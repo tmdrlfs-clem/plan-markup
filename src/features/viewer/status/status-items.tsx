@@ -156,9 +156,9 @@ export function SnapToggles() {
  * shown page's bottom-left corner (its box and UserUnit, review R1). The text
  * node is written straight from the cursor store (no React render per pointer
  * move) and never announced (aria-live off, AC 7). Founder 2026-12-10: a fixed
- * width, so the bar (centred in the Markups bar) never moves as the numbers
- * change; a readout longer than it (feet and inches far from the corner) ends
- * in an ellipsis.
+ * width, so the bar never moves as the numbers change: 22ch holds a metric or
+ * point readout to five digits ("X 12345.6  Y 9876.5 mm"), 27ch one in inches or
+ * feet and inches; a longer readout ends in an ellipsis.
  */
 export function CursorReadout({ page = null, calibration = null }: { page?: PageGeometry | null; calibration?: Calibration | null }) {
   const ref = useRef<HTMLSpanElement>(null);
@@ -177,7 +177,7 @@ export function CursorReadout({ page = null, calibration = null }: { page?: Page
     <span
       aria-live="off"
       data-testid="status-cursor"
-      className="num inline-flex h-6 w-[26ch] shrink-0 items-center overflow-hidden whitespace-pre px-2 text-ws-xs text-text"
+      className={`num inline-flex h-6 ${calibration?.unit === "ft-in" || calibration?.unit === "in" ? "w-[27ch]" : "w-[22ch]"} shrink-0 items-center overflow-hidden whitespace-pre px-2 text-ws-xs text-text`}
     >
       {/* A generic span cannot be named with aria-label (review R5): a hidden prefix instead. */}
       <span className="sr-only">Cursor position </span>

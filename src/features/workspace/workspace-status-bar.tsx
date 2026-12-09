@@ -31,7 +31,10 @@ export interface WorkspaceStatusBarProps {
  * (Story 6.3's SaveIndicator). Until a drawing is open only
  * the empty item shows. The file name truncates first; below 1440 px the page
  * size shows as an icon with its size in the tooltip, so the bar fits 1280 px
- * on one line. Page changes are announced through a visually hidden polite
+ * on one line. The right-hand items never go under the pager (founder
+ * 2026-12-10): their column is at least as wide as they are, so on a narrow
+ * bar the pager sits left of centre (still, as those items keep one width).
+ * Page changes are announced through a visually hidden polite
  * live region (the interactive items are not inside it); the cursor and zoom
  * are never announced (AC 7).
  */
@@ -48,7 +51,7 @@ export function WorkspaceStatusBar({
   const open = fileName !== null;
   return (
     <div
-      className="grid h-6 min-w-0 grid-cols-[minmax(0,1fr)_auto_1fr] items-center gap-1 overflow-hidden px-1"
+      className="grid h-6 min-w-0 grid-cols-[minmax(0,1fr)_auto_minmax(max-content,1fr)] items-center gap-1 overflow-hidden px-1"
       data-testid="status-bar"
     >
       <div className="flex min-w-0 items-center">

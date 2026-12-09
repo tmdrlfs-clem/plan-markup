@@ -53,9 +53,9 @@ export function SaveIndicator() {
           icon={status.state === "saving" ? RefreshCw : undefined}
           asButton
           tooltip="Save status (Ctrl+S saves now)"
-          // Founder 2026-12-10: Saved, Saving… and Not synced — Retry share one width (the longest),
-          // so the status bar does not move each time it saves.
-          className="min-w-[9.5rem] shrink-0 justify-start"
+          // Founder 2026-12-10: Saved and Saving… share one width (Saving… with its icon), so the
+          // status bar does not move each time it saves; a rarer, longer state is wider.
+          className="min-w-[5rem] shrink-0 justify-start"
           data-testid="status-save"
           data-state={status.state}
           data-pending={status.pending}
