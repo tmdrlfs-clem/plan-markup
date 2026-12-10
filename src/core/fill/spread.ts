@@ -150,6 +150,19 @@ export class FillSpread {
     return dirty.x1 < 0 ? null : dirty;
   }
 
+  /**
+   * Founder 2026-12-11: spreads until it stops (walls all round, or a leak), in one go: a click
+   * fills the whole room. Returns the cells it filled as a box (null when none).
+   */
+  spreadAll(): Dirty | null {
+    let all: Dirty | null = null;
+    while (this.growing) {
+      const d = this.step(10_000);
+      if (d) all = all ? { x0: Math.min(all.x0, d.x0), y0: Math.min(all.y0, d.y0), x1: Math.max(all.x1, d.x1), y1: Math.max(all.y1, d.y1) } : d;
+    }
+    return all;
+  }
+
   /** True while the spread has cells waiting (it is still growing). */
   get growing(): boolean {
     return !this.leaked && this.buckets.some((b) => b.length > 0);

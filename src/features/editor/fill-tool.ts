@@ -1,11 +1,14 @@
-// Dynamic fill (Story 4.10, FR28, NFR5): press and hold inside a room and the
-// fill spreads every animation frame, stopped by the drawing's lines (the
-// page's snap linework, core/fill) and by the page's Length and Polylength
-// measurements (a line across a doorway closes it). Shift + drag paints,
-// Ctrl + drag erases; Ctrl+Z / Backspace undo a stroke. Enter turns the fill
-// into an area markup (the measure painter adds it); Esc, another tool, page
-// or tab discard it. A fill that reaches the edge of the view has leaked: it
-// stops and says how to close the room.
+// Dynamic fill (Story 4.10, FR28, NFR5): click inside a room and the fill
+// spreads to the drawing's lines (the page's snap linework, core/fill) and the
+// page's Length and Polylength measurements (a line across a doorway closes
+// it), all at once (founder 2026-12-11: a hold that let go early left a
+// pentagon of fill). Shift + drag paints (the spread carries on from it a frame
+// at a time), Ctrl + drag erases; Ctrl+Z / Backspace undo a stroke. Enter turns
+// the fill into an area markup (the measure painter adds it), its outline on
+// the walls it runs along (core/fill/square: a room comes out with its
+// corners); Esc, another tool, page or tab discard it. A click whose fill
+// reaches the edge of the view has leaked: it is taken back and says how to
+// close the room.
 //
 // Walls (founder 2026-12-10): a drawing's ceiling grid, hatching and services
 // are lines too, and every line stops the fill, so a room filled one ceiling
@@ -21,6 +24,7 @@
 import { toast } from "@/components/ui/toast-store";
 import { burnPolyline, burnSegments, cellAt, createGrid } from "@/core/fill/grid";
 import { fillRings, type FillRings } from "@/core/fill/polygon";
+import { squareRing, type LineSource } from "@/core/fill/square";
 import { FillSpread, type Dirty } from "@/core/fill/spread";
 import { pageIdOf } from "@/core/calibration/calibration";
 import { notifyMarkups, type LayerView, type PressBrush, type PressContext } from "@/features/viewer";
@@ -29,7 +33,7 @@ import { editorStore, pageMarkups, setDrawing } from "./editor-store";
 
 type Point = { x: number; y: number };
 
-/** NFR5: the spread's radius per frame in CSS px, for the first second of a hold and after it. */
+/** NFR5: the spread from painted cells, per frame in CSS px, for the first second of a paint and after it. */
 export const SPREAD_PX = { first: 8, after: 24 } as const;
 /** D4: the brush's diameter in CSS px. */
 export const BRUSH_PX = 18;
@@ -39,8 +43,12 @@ const FILL_RGBA = [255, 0, 0, 89] as const;
 const WALL_FLASH = "rgba(255, 0, 0, 0.85)";
 
 export const FILL_LEAKED =
-  "The fill leaked out of the room. Block the opening with a Length line or erase it with Ctrl + drag, or zoom out if the room is bigger than the view. Ctrl+Z undoes the stroke.";
-export const FILL_EMPTY = "Nothing is filled yet. Press and hold inside a room.";
+  "The fill leaked out of the room, so it was taken back. Block the opening with a Length line, or zoom out if the room is bigger than the view, then click inside the room again.";
+/** A paint (Shift + drag) that let the fill out: it stays until undone or erased. */
+export const FILL_PAINT_LEAKED = "The fill leaked out of the room. Ctrl+Z undoes the stroke, or erase the opening with Ctrl + drag.";
+export const FILL_EMPTY = "Nothing is filled yet. Click inside a room.";
+/** How far (cells) an outline edge may be from the wall it is put on. */
+const SQUARE_CELLS = 1.5;
 export const FILL_NO_LINES = "The drawing's lines are still being read. Try again in a moment.";
 export const FILL_OUTSIDE = "This fill covers the view it started in. Press inside it, or Esc to start a fill in this view.";
 export const FILL_WALLS_TIP = "Tip: Alt+click a wall line so the fill stops only at walls, not at ceiling grids, hatching or pipes.";
@@ -66,7 +74,10 @@ type Session = {
   cellPx: number;
   image: ImageData | null;
   canvas: HTMLCanvasElement | OffscreenCanvas | null;
-  pressed: { brush: PressBrush; last: { x: number; y: number }; since: number } | null;
+  /** The lines that stopped the fill (walls, measurements across openings): its outline goes onto them. */
+  lines: LineSource[];
+  /** `spent`: a click whose fill leaked; the rest of its drag fills nothing. */
+  pressed: { brush: PressBrush; last: { x: number; y: number }; since: number; spent?: boolean } | null;
   frame: number | null;
   leakShown: boolean;
 };
@@ -290,12 +301,20 @@ function start(at: PressContext): Session | null {
     toast({ title: FILL_WALLS_TIP, variant: "info" });
   }
   // D3: Length and Polylength measurements are barriers.
+  const barriers: number[] = [];
   for (const m of pageMarkups(editorStore.getState(), at.documentId, pageId)) {
-    if (m.type === "length" || m.type === "polylength") burnPolyline(grid, m.points);
+    if (m.type !== "length" && m.type !== "polylength") continue;
+    burnPolyline(grid, m.points);
+    for (let i = 1; i < m.points.length; i++) barriers.push(m.points[i - 1].x, m.points[i - 1].y, m.points[i].x, m.points[i].y);
   }
+  const styles = at.segments.styles;
   const s: Session = {
     pageId,
     spread: new FillSpread(grid),
+    lines: [
+      { coords: at.segments.coords, count: at.segments.count, ...(mask && styles ? { keep: (i: number) => mask[styles[i]] === 1 } : {}) },
+      { coords: barriers, count: barriers.length / 4 },
+    ],
     cellPx: grid.cell / at.cell,
     ...overlayOf(grid.w, grid.h),
     pressed: null,
@@ -334,17 +353,30 @@ function showAll(s: Session): void {
 function checkLeak(s: Session): void {
   if (s.spread.leaked && !s.leakShown) {
     s.leakShown = true;
-    toast({ title: FILL_LEAKED, variant: "warning" });
+    toast({ title: FILL_PAINT_LEAKED, variant: "warning" });
   }
   if (!s.spread.leaked) s.leakShown = false;
 }
 
-/** One frame of a hold: the spread grows by a band (faster after the first second). */
+/**
+ * Founder 2026-12-11: a click's spread, all at once. A fill that leaked is taken back (the next
+ * click in a closed room fills again) and says how to close the room.
+ */
+function spreadClick(s: Session): void {
+  show(s, s.spread.spreadAll());
+  if (!s.spread.leaked) return;
+  s.spread.undoStroke();
+  showAll(s);
+  if (s.pressed) s.pressed.spent = true;
+  toast({ title: FILL_LEAKED, variant: "warning" });
+}
+
+/** One frame of a paint: the spread from the painted cells grows by a band (faster after the first second). */
 function tick(): void {
   const s = session;
   if (!s) return;
   s.frame = null;
-  if (!s.pressed || s.pressed.brush === "erase") return;
+  if (!s.pressed || s.pressed.brush !== "paint") return;
   const px = fillFrames.now() - s.pressed.since < 1000 ? SPREAD_PX.first : SPREAD_PX.after;
   show(s, s.spread.step((10 * px) / s.cellPx));
   checkLeak(s);
@@ -385,21 +417,30 @@ export function fillPress(phase: "start" | "move" | "end", point: Point, at: Pre
     if (!c) return; // outside the view the fill started in
     s.spread.beginStroke(brush);
     s.pressed = { brush, last: c, since: fillFrames.now() };
-    if (brush === "grow") s.spread.seed(c.x, c.y);
-    else brushAt(s, brush, c.x, c.y);
-    checkLeak(s);
-    if (s.frame === null) s.frame = fillFrames.request(tick);
+    if (brush === "grow") {
+      s.spread.seed(c.x, c.y);
+      spreadClick(s);
+    } else {
+      brushAt(s, brush, c.x, c.y);
+      checkLeak(s);
+      if (brush === "paint" && s.frame === null) s.frame = fillFrames.request(tick);
+    }
   } else if (phase === "move" && s.pressed && c) {
     const { last } = s.pressed;
-    if (s.pressed.brush === "grow") s.spread.seedLine(last.x, last.y, c.x, c.y);
-    else {
+    if (s.pressed.brush === "grow") {
+      // A drag fills every room it crosses.
+      if (!s.pressed.spent) {
+        s.spread.seedLine(last.x, last.y, c.x, c.y);
+        spreadClick(s);
+      }
+    } else {
       // The brush along the drag, a step per brush radius.
       const n = Math.max(1, Math.ceil(Math.hypot(c.x - last.x, c.y - last.y) / Math.max(1, BRUSH_PX / 4 / s.cellPx)));
       for (let t = 1; t <= n; t++) brushAt(s, s.pressed.brush, Math.round(last.x + ((c.x - last.x) * t) / n), Math.round(last.y + ((c.y - last.y) * t) / n));
       checkLeak(s);
     }
     s.pressed.last = c;
-    if (s.frame === null && s.pressed.brush !== "erase" && s.spread.growing) s.frame = fillFrames.request(tick);
+    if (s.frame === null && s.pressed.brush === "paint" && s.spread.growing) s.frame = fillFrames.request(tick);
   } else if (phase === "end") {
     s.pressed = null;
     s.spread.endStroke();
@@ -437,7 +478,7 @@ export function takeFillRings(): (FillRings & { pageId: string }) | null {
   const s = session;
   if (!s) return null;
   if (s.spread.leaked) {
-    toast({ title: FILL_LEAKED, variant: "warning" });
+    toast({ title: FILL_PAINT_LEAKED, variant: "warning" });
     return null;
   }
   s.spread.endStroke();
@@ -453,8 +494,11 @@ export function takeFillRings(): (FillRings & { pageId: string }) | null {
     });
   }
   const pageId = s.pageId;
+  const lines = s.lines;
+  const tol = SQUARE_CELLS * s.spread.grid.cell;
   discardFill();
-  return { ...rings, pageId };
+  // Founder 2026-12-11: rooms are rectangles, rhombuses, triangles: the outline onto their walls.
+  return { ...rings, outer: squareRing(rings.outer, lines, tol), pageId };
 }
 
 /** The filled area so far in user units² (null without a fill on the page). */

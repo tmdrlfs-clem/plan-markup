@@ -72,7 +72,7 @@ test("dynamic fill: hold inside the rectangle, Enter adds its area; a hold outsi
   await canvas(page).focus();
   await page.keyboard.press("j");
   await expect(tool(page, "Dynamic fill")).toBeChecked();
-  await expect(page.getByText(/Dynamic fill: press and hold inside a room/)).toBeVisible();
+  await expect(page.getByText(/Dynamic fill: click inside a room/)).toBeVisible();
   await expect(prompt(page)).toBeVisible();
   await scale(page).click();
   await calibrate(page).getByRole("tab", { name: "By ratio" }).click();

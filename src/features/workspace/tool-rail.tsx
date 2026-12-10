@@ -98,7 +98,7 @@ export const CIRCLE_HINT =
   "Radius / Diameter: click three points on the circle or arc. Backspace removes the last point. Points snap to the drawing (Alt: off, Shift: 45° steps). Esc cancels; Esc again returns to Select.";
 /** Story 4.10: the HintBar while Dynamic fill is armed. */
 export const FILL_HINT =
-  "Dynamic fill: press and hold inside a room; the fill spreads to the drawing's lines. Alt+click a wall so only walls stop it. Shift + drag paints, Ctrl + drag erases, Ctrl+Z undoes a stroke. Enter adds the area; Esc discards the fill, Esc again returns to Select.";
+  "Dynamic fill: click inside a room; the fill spreads to the drawing's lines at once. Alt+click a wall so only walls stop it. Shift + drag paints, Ctrl + drag erases, Ctrl+Z undoes a stroke. Enter adds the area; Esc discards the fill, Esc again returns to Select.";
 /** Story 5.4: the HintBar while a straight-line markup tool is armed. */
 const SNAPS = "Points snap to the drawing (Alt: off, Shift: 45° steps).";
 export const LINE_HINT = `Line: click the start and the end point. ${SNAPS} Esc cancels; Esc again returns to Select.`;
