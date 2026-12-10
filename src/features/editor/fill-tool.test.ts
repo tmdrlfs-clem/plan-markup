@@ -20,7 +20,7 @@ import {
   wallsOf,
 } from "./fill-tool";
 import { ADD_AREA, installMeasureTools, measurePainter } from "./measure-tool";
-import { activeUndoLabels, clearUndo, undoActive } from "./undo-store";
+import { activeUndoLabels, clearUndo } from "./undo-store";
 
 const SHA = "f".repeat(64);
 const PAGE = pageIdOf(SHA, 0);
@@ -92,38 +92,45 @@ afterEach(() => {
 });
 
 describe("Dynamic fill (Story 4.10)", () => {
-  it("spreads a frame at a time while held; Enter adds the room as an area ('Add area')", () => {
+  it("a click fills the whole room at once (founder 2026-12-11); Enter adds it as an area with the room's corners ('Add area')", () => {
     measurePainter.press!("start", { x: 200, y: 175 }, at(), "grow");
     expect(editorStore.getState().tools.drawing?.tool).toBe("fill");
     expect(activeUndoLabels(editorStore.getState(), "t1").undo).toBe("Fill stroke");
-    runFrames(1);
-    const one = fillOf(PAGE)!.count;
-    expect(one).toBeGreaterThan(0);
-    runFrames(1);
-    expect(fillOf(PAGE)!.count).toBeGreaterThan(one);
-    runFrames(200);
-    expect(frames).toHaveLength(0); // done: nothing left to spread
+    const full = fillOf(PAGE)!.count;
+    expect(full).toBeGreaterThan(7000);
+    expect(fillOf(PAGE)!.growing).toBe(false);
+    expect(frames).toHaveLength(0); // nothing left to spread: no frames
     measurePainter.press!("end", { x: 200, y: 175 }, at(), "grow");
     // The live area beside the pointer.
     expect(measurePainter.paintActive(recorderCtx(), view, { x: 200, y: 175 })).toMatch(/ m²$/);
     expect(measurePainter.finish()).toBe("done");
     const [m] = markupsOf(editorStore.getState(), SHA);
     expect(m).toMatchObject({ type: "area", pageId: PAGE });
+    // The outline on the walls: exactly the rectangle's four corners.
+    const corners = m.type === "area" ? m.points.map((p) => `${+p.x.toFixed(6)},${+p.y.toFixed(6)}`).sort() : [];
+    expect(corners).toEqual(["100,100", "100,250", "300,100", "300,250"]);
     expect(activeUndoLabels(editorStore.getState(), "t1").undo).toBe(ADD_AREA);
     expect(measurePainter.paintStatic(recorderCtx(), view)).toEqual(["37.34 m², P 24694 mm"]);
     expect(editorStore.getState().tools.drawing).toBeNull();
   });
 
-  it("leaks through a gap and says how to close it; Enter refuses; Ctrl+Z undoes the stroke", () => {
+  it("a click that leaks through a gap is taken back and says how to close the room; Enter adds nothing", () => {
     measurePainter.press!("start", { x: 200, y: 175 }, at(segments(true)), "grow");
-    runFrames(300);
-    expect(fillOf(PAGE)!.leaked).toBe(true);
     expect(toasts()).toContain(FILL_LEAKED);
-    measurePainter.press!("end", { x: 200, y: 175 }, at(), "grow");
-    expect(measurePainter.finish()).toBe("ignored");
-    expect(undoActive()).toBe(true);
+    // Taken back at once: not stuck leaked, nothing filled.
     expect(fillOf(PAGE)!.leaked).toBe(false);
     expect(fillOf(PAGE)!.count).toBe(0);
+    // The rest of the drag fills nothing.
+    measurePainter.press!("move", { x: 210, y: 175 }, at(segments(true)), "grow");
+    expect(fillOf(PAGE)!.count).toBe(0);
+    measurePainter.press!("end", { x: 210, y: 175 }, at(segments(true)), "grow");
+    expect(measurePainter.finish()).toBe("ignored");
+    expect(markupsOf(editorStore.getState(), SHA)).toEqual([]);
+    // A closed room fills again.
+    measurePainter.escape();
+    measurePainter.press!("start", { x: 200, y: 175 }, at(), "grow");
+    expect(fillOf(PAGE)!.count).toBeGreaterThan(7000);
+    expect(fillOf(PAGE)!.leaked).toBe(false);
   });
 
   it("a Length across the gap is a barrier", () => {
@@ -169,18 +176,20 @@ describe("Dynamic fill (Story 4.10)", () => {
   });
 
   it("review R1: a press outside the fill's view starts again when nothing is filled, otherwise says why", () => {
-    const moved = (): PressContext => ({ ...at(), window: { x0: 150, y0: 120, x1: 550, y1: 420 } });
-    measurePainter.press!("start", { x: 50, y: 50 }, at(), "grow");
-    measurePainter.press!("end", { x: 50, y: 50 }, at(), "grow");
-    // Nothing spread yet (no frame ran): a press beyond the first view starts a fill in the new one.
-    measurePainter.press!("start", { x: 500, y: 400 }, moved(), "grow");
-    expect(fillOf(PAGE)!.grid.x0).toBe(150);
-    measurePainter.press!("end", { x: 500, y: 400 }, moved(), "grow");
+    const moved = (): PressContext => ({ ...at(), window: { x0: 50, y0: 50, x1: 450, y1: 350 } });
+    // Outside the room: it leaks and is taken back, so nothing is filled.
+    measurePainter.press!("start", { x: 350, y: 280 }, at(), "grow");
+    measurePainter.press!("end", { x: 350, y: 280 }, at(), "grow");
+    expect(fillOf(PAGE)!.count).toBe(0);
+    // Nothing filled: a press beyond the first view starts a fill in the new one.
+    measurePainter.press!("start", { x: 420, y: 320 }, moved(), "grow");
+    expect(fillOf(PAGE)!.grid.x0).toBe(50);
+    measurePainter.press!("end", { x: 420, y: 320 }, moved(), "grow");
     measurePainter.press!("start", { x: 200, y: 175 }, moved(), "grow");
-    runFrames(300);
     measurePainter.press!("end", { x: 200, y: 175 }, moved(), "grow");
     const count = fillOf(PAGE)!.count;
-    measurePainter.press!("start", { x: 50, y: 50 }, at(), "grow");
+    expect(count).toBeGreaterThan(0);
+    measurePainter.press!("start", { x: 20, y: 20 }, at(), "grow");
     expect(toasts()).toContain(FILL_OUTSIDE);
     expect(fillOf(PAGE)!.count).toBe(count);
   });
