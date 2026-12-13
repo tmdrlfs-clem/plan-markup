@@ -43,6 +43,15 @@ jobs:
       - uses: supabase/setup-cli@v3
         with:
           version: 2.121.0
+      # The local Supabase ports (supabase/config.toml: 56320-56329) sit inside Linux's
+      # ephemeral port range (32768-60999), so an outgoing connection, such as an image pull
+      # while `supabase start` runs, can take one first: on 2026-12-09 (main, ecb454f) the
+      # database failed with "bind 0.0.0.0:56322: address already in use". Reserved ports are
+      # never handed out as ephemeral ones.
+      - name: Reserve the local Supabase ports
+        run: |
+          cat /proc/sys/net/ipv4/ip_local_port_range
+          sudo sysctl -w net.ipv4.ip_local_reserved_ports=56320-56329
       - name: Pin the Postgres image
         run: node scripts/pin-postgres-image.mjs
       - name: Start Supabase (applies migrations and seed)
