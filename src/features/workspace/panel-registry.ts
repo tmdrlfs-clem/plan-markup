@@ -53,11 +53,11 @@ export const LEFT_PANELS: readonly LeftPanelInfo[] = [
   },
   {
     id: "sprinkler",
-    title: "4541",
+    title: "Sprinkler",
     icon: Droplets,
     shortcut: "Alt+4",
     code: "Digit4",
-    empty: "Open and calibrate a drawing to place sprinklers.",
+    empty: "Open and calibrate a drawing to design sprinklers.",
   },
   {
     id: "thumbnails",

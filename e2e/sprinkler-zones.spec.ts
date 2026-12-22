@@ -78,6 +78,8 @@ test("4541 panel: calibrate first, polygon zone listed with use, hazard and area
     viewport: { width: 1600, height: 900 },
   });
   const page = await context.newPage();
+  // Auto placement is set aside in the app (src/features/sprinkler/auto-place.ts); this test keeps it working.
+  await page.addInitScript(() => localStorage.setItem("pm.auto-place.v1", "1"));
   await page.goto("/sign-in");
   await signIn(page, "admin@plan-markup.test");
   await expect(page).toHaveURL("/workspace");

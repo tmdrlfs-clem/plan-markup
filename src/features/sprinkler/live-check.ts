@@ -187,7 +187,7 @@ export function checksOf(markups: readonly Markup[], calibration: Pick<Calibrati
   const rules = rulesNow();
   const byZone = new Map<string, HeadMarkup[]>();
   for (const m of markups) {
-    if (!isHead(m)) continue;
+    if (!isHead(m) || !m.head.zoneId) continue;
     const list = byZone.get(m.head.zoneId);
     if (list) list.push(m);
     else byZone.set(m.head.zoneId, [m]);

@@ -1,5 +1,5 @@
 // Public surface of the editor feature (Story 4.3: undo; Story 4.5: the editor store, op commands, the session).
-export { activeLayerOf, editorStore, gestureMarkups, layersOf, markupsOf, pageMarkups, resetEditor, setDocLayers, setDocMarkups, type CaptionDrag, type Drawing, type EditorState, type MoveDrag } from "./editor-store";
+export { activeLayerOf, editorStore, gestureMarkups, isShown, layersOf, markupsOf, pageMarkups, resetEditor, setDocLayers, setDocMarkups, type CaptionDrag, type Drawing, type EditorState, type MoveDrag } from "./editor-store";
 export { activeUndoLabels, clearUndo, executeCommand, executeOp, markTabSaved, markTabUnsaved, recordAppliedOp, redoActive, registerFallbackUndo, tabChangedSinceSaved, undoActive } from "./undo-store";
 export { applyOp } from "./commands";
 export { subscribeAppliedOps } from "./commands";
@@ -35,10 +35,14 @@ export {
 } from "./measure-tool";
 export type { UndoCommand } from "@/core/undo/stack";
 export { coverageStore, holdCoverage, revealCoverage, resetCoverage, setCoverageOn, setCoverageRules, setCoverageShape } from "./coverage-overlay";
-// Story 9.10: the 4541 panel's Add head.
+// Story 9.10: the Sprinkler panel's Head tool.
 export { headDimensionsOf, headDimensionsStore, resetHeadDimensions, setHeadDimensionsOn } from "./head-dimensions";
+export { MAX_REACH_MM, MAX_SPACING_MM, MIN_REACH_MM, MIN_SPACING_MM, armPipeDraw, choosePipeHeads, pipeDrawStore, pipeSettingsStore, setPipeSettings, type PipeHeads } from "./pipe-draw";
+export { connectionMarkupsOf } from "./connections";
+export { ADD_WALL_DISTANCES, measureToWalls, wallLook } from "./wall-dimensions";
+export { scaleOfPage } from "./page-scale";
 export { ADD_HEAD_LINE, armGuideDraw, endGuideDraw, guideDrawStore } from "./guide-draw";
-export { ADD_HEAD, OUTSIDE_ZONES, armHeadPlace, endHeadPlace, headPlaceStore, placeHeadAt } from "./head-place";
+export { ADD_HEAD, CALIBRATE_FOR_HEADS, CHANGE_HEAD_HAZARD, armHeadPlace, chooseHeadHazard, endHeadPlace, headHazardStore, headPlaceStore, placeHeadAt } from "./head-place";
 // Story 9.11: rule-break markers.
 export { revealFlag } from "./rule-markers";
 export { TextFormatBar } from "./text-format-bar";

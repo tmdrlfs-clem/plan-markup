@@ -77,7 +77,7 @@ export function carriedTo(to: string, markups: readonly { pageIndex: number; mar
   return markups.map(({ pageIndex, markup }) => {
     const from = documentOf(markup.pageId);
     const moved = { ...markup, id: carriedId(from, to, markup.id, newId), pageId: pageIdOf(to, pageIndex) } as Markup;
-    return markup.head ? ({ ...moved, head: { ...markup.head, zoneId: carriedId(from, to, markup.head.zoneId, newId) } } as Markup) : moved;
+    return markup.head?.zoneId ? ({ ...moved, head: { ...markup.head, zoneId: carriedId(from, to, markup.head.zoneId, newId) } } as Markup) : moved;
   });
 }
 

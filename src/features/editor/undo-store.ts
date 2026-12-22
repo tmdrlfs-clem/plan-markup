@@ -11,11 +11,14 @@
 
 import { invertOp, type DocOp } from "@/core/commands/ops";
 import { refineHeadEdits } from "@/core/sprinkler/heads";
+import { withPipeEffects } from "@/core/sprinkler/pipes";
+import { withWallEffects } from "@/core/sprinkler/wall-dimensions";
 import { EMPTY_HISTORY, execute, nextLabels, redo, undo, type UndoCommand, type UndoHistory } from "@/core/undo/stack";
 import { tabsStore, viewerStore, type DrawTool } from "@/features/viewer";
 
 import { activeLayerOf, editorStore, markupsOf, type EditorState } from "./editor-store";
 import { applyOp } from "./commands";
+import { scaleOfPage } from "./page-scale";
 
 const activeKey = () => viewerStore.getState().tabId ?? "";
 const historyOf = (key: string) => editorStore.getState().history.histories[key] ?? EMPTY_HISTORY;
@@ -67,9 +70,12 @@ export function commandOf(op: DocOp, label: string): UndoCommand {
  * in the active tab's history, or `tabId`'s (Story 4.8: a count finished by a
  * tab switch belongs to the tab it was drawn in).
  * Story 9.10: a sprinkler head moved, copied or pasted by hand becomes manual (refineHeadEdits).
+ * Founder 2026-12-22: a pipe's heads follow it, in the same step (withPipeEffects);
+ * 2026-12-23: and heads' wall distances follow them (withWallEffects).
  */
 export function executeOp(op: DocOp, label: string, tabId?: string): void {
-  const refined = refineHeadEdits(withActiveLayer(op), markupsOf(editorStore.getState(), op.documentId));
+  const markups = markupsOf(editorStore.getState(), op.documentId);
+  const refined = refineHeadEdits(withWallEffects(withPipeEffects(withActiveLayer(op), markups, scaleOfPage), markups, scaleOfPage), markups);
   executeCommand(commandOf(refined, label), tabId);
 }
 

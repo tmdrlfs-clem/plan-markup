@@ -57,8 +57,8 @@ import { Menu, MenuContent, MenuRadioGroup, MenuRadioItem, MenuTrigger } from "@
 import { ArcIcon, TextCloudIcon, InsertTextIcon, ReplaceTextIcon, SquigglyIcon, TextHighlightIcon } from "@/components/ui/extra-icons";
 import { Toolbar, ToolbarButton, ToolbarSeparator, ToolbarToggleGroup, ToolbarToggleItem } from "@/components/ui/toolbar";
 import { dismissHint, showHint } from "@/components/ui/hint-store";
-import { pickAttachmentFile, pickImageFile } from "@/features/editor";
-import { hasDocument, isCoverTool, isLineTool, isMeasureTool, isTextMarkTool, isTextTool, type CoverTool, type TextMarkTool, setTool, viewerStore, type LineTool, type TextTool, type MeasureTool, type ViewerTool } from "@/features/viewer";
+import { headPlaceStore, pipeDrawStore, pipeSettingsStore, pickAttachmentFile, pickImageFile } from "@/features/editor";
+import { hasDocument, isCoverTool, isLineTool, isMeasureTool, isTextMarkTool, isTextTool, type CoverTool, type TextMarkTool, pickTool, viewerStore, type LineTool, type TextTool, type MeasureTool, type ViewerTool } from "@/features/viewer";
 
 import { COMMAND_ITEMS, NO_DRAWING, type CommandEnv } from "./command-items";
 import { LayoutDnd, SortableSurface, SortableTool } from "./rearrange-tools";
@@ -146,6 +146,12 @@ export const REVISION_HINT = "Revision stamp: click where it goes. Edit its revi
 /** Story 7.8. */
 export const LEGEND_HINT = "Legend: click where it goes. It lists the devices placed on this page with their counts and keeps them up to date. Set its title and scope (page or document) in Properties.";
 export const STAMP_HINT = "Tool: click where it goes (its centre); it stays armed for the next. S arms the last tool again. Esc returns to Select.";
+/** The Stamp tool in head mode (the Sprinkler panel's Head). */
+export const HEAD_HINT = "Head: click where each sprinkler head goes; the circle shows how far it covers. Esc returns to Select; there, drag a head to move it.";
+/** The Line tool in pipe mode (the Sprinkler panel's Pipe). */
+export const PIPE_HINT = `Pipe: click its start, then its end; heads come up along it at the head spacing set in the Sprinkler panel. ${SNAPS} Esc cancels; Esc again returns to Select.`;
+/** The same while a pipe connects the heads beside it (flexi or branch). */
+export const PIPE_CONNECT_HINT = `Pipe: click its start, then its end; heads within the connect distance set in the Sprinkler panel are connected to it. ${SNAPS} Esc cancels; Esc again returns to Select.`;
 export const DIMENSION_HINT = `Dimension: click the two points to dimension, then where its line goes. ${SNAPS} Esc cancels; Esc again returns to Select.`;
 export const ATTACHMENT_HINT = "File attachment: click where its paperclip goes. Esc cancels.";
 export const LINK_HINT = "Link: drag a box over what the link is for, then give its web or email address. Esc cancels; Esc again returns to Select.";
@@ -368,7 +374,8 @@ function FlyoutGroup({
         className={vertical ? "flex-col" : undefined}
         value={open && active === shown.id ? active : ""}
         onValueChange={(value: string) => {
-          if (value) setTool(value as ViewerTool);
+          // The active tool again ("" from the group) keeps it, as the plain tool (the Line tool may be drawing pipes).
+          pickTool((value || shown.id) as ViewerTool);
         }}
       >
         <ToolbarToggleItem
@@ -395,7 +402,7 @@ function FlyoutGroup({
             />
           </MenuTrigger>
           <MenuContent side={vertical ? "left" : "bottom"} align="start">
-            <MenuRadioGroup value={slot.member(active) ? active : ""} onValueChange={(value) => setTool(value as ViewerTool)}>
+            <MenuRadioGroup value={slot.member(active) ? active : ""} onValueChange={(value) => pickTool(value as ViewerTool)}>
               {tools.map((tool) => (
                 <MenuRadioItem key={tool.id} value={tool.id} shortcut={tool.shortcut}>
                   {tool.label}
@@ -424,7 +431,7 @@ function ToolGroup({ label, tools, open, active, orientation = "vertical" }: { l
         // Clicking the active tool again keeps it: a tool is always active.
         if (value === "image") pickers.image?.click();
         else if (value === "attachment") pickers.file?.click();
-        else if (LIVE_TOOLS.has(value)) setTool(value as ViewerTool);
+        else if (LIVE_TOOLS.has(value)) pickTool(value as ViewerTool);
       }}
     >
       {tools.map((tool) => (
@@ -559,7 +566,10 @@ export function ToolRail({ onOpen = () => undefined, author = "" }: { onOpen?: (
   const open = useStore(viewerStore, hasDocument);
   const active = useStore(viewerStore, (s) => s.tool);
   // Stories 4.1 / 4.5 / 4.6: while a measuring tool is armed (whatever armed it), the HintBar says how it works.
-  const hint = open ? (TOOL_HINTS[active] ?? null) : null;
+  const placingHeads = useStore(headPlaceStore, (s) => s.heads);
+  const drawingPipes = useStore(pipeDrawStore, (s) => s.on);
+  const connects = useStore(pipeSettingsStore, (s) => s.heads !== "along");
+  const hint = !open ? null : active === "stamp" && placingHeads ? HEAD_HINT : active === "line" && drawingPipes ? (connects ? PIPE_CONNECT_HINT : PIPE_HINT) : (TOOL_HINTS[active] ?? null);
   const partial = useStore(viewerStore, (s) => s.snapPartial);
   useEffect(() => {
     if (!hint) return;

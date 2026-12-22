@@ -80,13 +80,26 @@ export type MarkupDevice = z.infer<typeof markupDeviceSchema>;
  * Story 10.13: an engine head carries the ruleset version it was placed with.
  */
 export const HEAD_KINDS = ["row", "gapFill", "locked", "manual"] as const;
+/** The hazard classes a zone or a head can hold (the same as the rules' HAZARDS). */
+export const ZONE_HAZARDS = ["ELH", "OH1", "OH2", "OH3"] as const;
 export const headMetaSchema = z.object({
-  zoneId: z.string().regex(UUID_PATTERN),
+  /** The zone the head belongs to; absent: a head the designer put where there is no zone (founder 2026-12-22). */
+  zoneId: z.string().regex(UUID_PATTERN).optional(),
   kind: z.enum(HEAD_KINDS),
+  /** A head outside every zone: the hazard class its coverage is drawn for (a zone's head follows its zone). */
+  hazard: z.enum(ZONE_HAZARDS).optional(),
   /** Story 10.13 (A7): the ruleset version the engine placed this head with (absent: a head placed before versions were recorded, or added by hand). */
   rules: z.object({ id: z.string().regex(/^[a-z0-9-]{1,40}$/), version: z.string().regex(/^[0-9]{1,6}$/) }).optional(),
 });
 export type HeadMeta = z.infer<typeof headMetaSchema>;
+
+/** A sprinkler pipe (founder 2026-12-22): the spacing its heads came up at (mm), used again when an end is pulled out. */
+/** Founder 2026-12-23: how a pipe joins the heads beside it (a curved hose or a straight branch), and how far off they may be (mm). */
+export const PIPE_CONNECTS = ["flexi", "branch"] as const;
+export const pipeConnectSchema = z.object({ kind: z.enum(PIPE_CONNECTS), reach: z.number().finite().min(100).max(10_000) });
+export type PipeConnect = z.infer<typeof pipeConnectSchema>;
+export const pipeMetaSchema = z.object({ spacing: z.number().finite().min(100).max(100_000), connect: pipeConnectSchema.optional() });
+export type PipeMeta = z.infer<typeof pipeMetaSchema>;
 
 /** A markup's review status (Bluebeam's Status column); absent: none. */
 export const MARKUP_STATUSES = ["accepted", "rejected", "completed", "cancelled"] as const;
@@ -119,6 +132,8 @@ const base = {
   head: headMetaSchema.optional(),
   /** A 4541 head line: a line the designer drew for the engine to put a row of heads on (absent: not one). Never exported. */
   guide: z.literal(true).optional(),
+  /** A sprinkler pipe: a line heads sit on (absent: not one). */
+  pipe: pipeMetaSchema.optional(),
 };
 
 /**
@@ -250,7 +265,8 @@ export const imageMarkupSchema = z.object({
  * Story 5.8: a dimension, its two measured points and the point its dimension line runs through
  * (parallel to them); its length comes from the page's calibration when shown, never stored.
  */
-export const dimensionMarkupSchema = z.object({ ...base, type: z.literal("dimension"), points: threePoints });
+/** `wall` (founder 2026-12-23): a sprinkler head's distance to a wall: it starts at the head, follows it, and ends on the wall. */
+export const dimensionMarkupSchema = z.object({ ...base, type: z.literal("dimension"), points: threePoints, wall: z.literal(true).optional() });
 
 /**
  * Story 5.9: an underline or a strikethrough of PDF text: the selected glyph boxes, four points a
@@ -335,8 +351,6 @@ export type LegendMarkup = z.infer<typeof legendMarkupSchema>;
 export const HOLE_TAGS = ["column", "shaft"] as const;
 export type HoleTag = (typeof HOLE_TAGS)[number];
 export const MAX_ZONE_NAME = 40;
-/** The hazard classes a zone can hold (the same as the rules' HAZARDS). */
-export const ZONE_HAZARDS = ["ELH", "OH1", "OH2", "OH3"] as const;
 export const ZONE_USE_PATTERN = /^[A-Za-z][A-Za-z0-9 /&-]{0,39}$/;
 export const zoneMetaSchema = z.object({
   name: z.string().trim().min(1, "Enter a name.").max(MAX_ZONE_NAME, `At most ${MAX_ZONE_NAME} characters.`),

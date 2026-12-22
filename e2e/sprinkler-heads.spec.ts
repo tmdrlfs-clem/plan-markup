@@ -1,0 +1,272 @@
+// Founder 2026-12-22: the designer lays heads out by hand in the Sprinkler panel.
+//   snap.pdf (Story 4.1): page 1 A4 landscape, a rectangle (100, 100)-(300, 250).
+// Covers: with no zone on the page, Head places heads for the chosen hazard class; the panel shows
+// that class's figures and coverage; no auto placement; undo; a room outlined round heads already
+// there checks them; the heads are there after a reload. Pipe: heads come up along the line as it
+// stretches; the pipe moves, copies, stretches and is deleted with its heads. Connect: the pipe
+// joins the heads beside it by flexis or branches; To walls: distances to the walls; both exported.
+import { readFileSync, writeFileSync } from "node:fs";
+import path from "node:path";
+import { expect, test, type Page } from "@playwright/test";
+import { PDFDict, PDFDocument, PDFName, type PDFHexString, type PDFString } from "@cantoo/pdf-lib";
+import { signIn } from "./helpers";
+
+const PDF = path.join(__dirname, "..", "fixtures", "pdf", "snap.pdf");
+const A4_HEIGHT = 595;
+
+const canvas = (page: Page) => page.getByTestId("drawing-canvas");
+const panel = (page: Page) => page.getByTestId("sprinkler-panel");
+const SHOTS = process.env.SHOTS_DIR;
+const shot = async (page: Page, name: string) => {
+  if (SHOTS) await page.screenshot({ path: path.join(SHOTS, `${name}.png`) });
+};
+
+async function screenOf(page: Page, x: number, y: number) {
+  const box = (await canvas(page).boundingBox())!;
+  const [zoom, cx, cy] = ((await canvas(page).getAttribute("data-view")) ?? "").split(" ").map(Number);
+  return { x: box.x + box.width / 2 + (x - cx) * zoom, y: box.y + box.height / 2 + (A4_HEIGHT - y - cy) * zoom };
+}
+async function clickAt(page: Page, x: number, y: number) {
+  const at = await screenOf(page, x, y);
+  await page.mouse.move(at.x, at.y);
+  await page.mouse.click(at.x, at.y);
+}
+
+async function open(page: Page) {
+  const chooser = page.waitForEvent("filechooser");
+  await page.getByRole("toolbar", { name: "Document" }).getByRole("button", { name: "Open…" }).click();
+  await (await chooser).setFiles({ name: "snap.pdf", mimeType: "application/pdf", buffer: readFileSync(PDF) });
+  await expect(canvas(page)).toHaveAttribute("data-state", "ready");
+}
+
+/** snap.pdf open at 1:100 with the Sprinkler panel shown. */
+async function openCalibrated(page: Page) {
+  await page.setViewportSize({ width: 1600, height: 900 });
+  await page.goto("/sign-in");
+  await signIn(page, "admin@plan-markup.test");
+  await expect(page).toHaveURL("/workspace");
+  await open(page);
+  await canvas(page).focus();
+  await page.keyboard.press("Alt+4");
+  await page.getByTestId("sprinkler-calibrate-first").getByRole("button", { name: "Calibrate" }).click();
+  const dialog = page.getByRole("dialog", { name: "Calibrate" });
+  await dialog.getByRole("tab", { name: "By ratio" }).click();
+  await dialog.getByTestId("calibrate-ratio").fill("1:100");
+  await dialog.getByRole("button", { name: "Apply" }).click();
+  await expect(dialog).toBeHidden();
+}
+
+test("Head: heads by hand with no zone, by hazard class; a room outlined later checks them", async ({ page }) => {
+  await openCalibrated(page);
+  await expect(panel(page).getByTestId("place-heads")).toHaveCount(0);
+  await expect(panel(page).getByTestId("head-figures")).toContainText("Covers 2.5 m radius");
+  await panel(page).getByRole("combobox", { name: "Hazard class" }).click();
+  await page.getByRole("option", { name: "ELH" }).click();
+  await expect(panel(page).getByTestId("head-figures")).toContainText("Covers 3.24 m radius");
+
+  // Two heads in the rectangle, one outside it.
+  await panel(page).getByRole("button", { name: "Head", exact: true }).click();
+  await clickAt(page, 150, 175);
+  await clickAt(page, 250, 175);
+  await clickAt(page, 500, 400);
+  const over = await screenOf(page, 620, 250);
+  await page.mouse.move(over.x, over.y);
+  await expect(page.getByText(/^Head: click where each sprinkler head goes/)).toBeVisible();
+  await shot(page, "1-heads-and-ghost");
+  await page.keyboard.press("Escape");
+  const heads = page.getByTestId("markups-list-row").filter({ hasText: "Sprinkler head" });
+  await expect(heads).toHaveCount(3);
+  await canvas(page).focus();
+  await page.keyboard.press("Control+z");
+  await expect(heads).toHaveCount(2);
+  await page.keyboard.press("Control+y");
+  await expect(heads).toHaveCount(3);
+
+  // A room outlined round two of them checks those two.
+  await panel(page).getByRole("button", { name: "Polygon zone" }).click();
+  for (const [x, y] of [
+    [100, 100],
+    [300, 100],
+    [300, 250],
+    [100, 250],
+  ] as const)
+    await clickAt(page, x, y);
+  await page.keyboard.press("Enter");
+  await expect(panel(page).getByTestId("zone-row")).toHaveCount(1);
+  await expect(panel(page).getByTestId("zone-check")).toBeVisible();
+  await shot(page, "2-room-check");
+
+  // Saved with the drawing: there again after a reload, the free head too.
+  await expect(page.getByText("Saved", { exact: true })).toBeVisible();
+  await page.reload();
+  await open(page);
+  await expect(heads).toHaveCount(3);
+  await expect(panel(page).getByTestId("zone-check")).toBeVisible();
+  await expect(panel(page).getByRole("combobox", { name: "Hazard class" })).toHaveText("ELH");
+  await shot(page, "3-after-reload");
+});
+
+test("Pipe: heads come up along the line at the spacing, and go with it", async ({ page }) => {
+  await openCalibrated(page);
+  // The list draws only the rows in view, so what is there is counted in all.
+  const counts = (n: number) => expect(page.getByText(`${n} markups`, { exact: true })).toBeVisible();
+  const has = (pipes: number, heads: number) => counts(pipes + heads);
+  const hover = async (x: number, y: number) => {
+    const at = await screenOf(page, x, y);
+    await page.mouse.move(at.x - 5, at.y);
+    await page.mouse.move(at.x, at.y);
+  };
+  const drag = async (from: [number, number], to: [number, number]) => {
+    await hover(...from);
+    await page.mouse.down();
+    const at = await screenOf(page, ...to);
+    await page.mouse.move(at.x - 20, at.y, { steps: 4 });
+    await page.mouse.move(at.x, at.y);
+  };
+
+  // OH1: heads 4 m apart (113.4 pt at 1:100), so four on 14.1 m.
+  await expect(panel(page).getByTestId("pipe-figures")).toHaveText("Next pipe: at most 3 m away");
+  await panel(page).getByRole("button", { name: "Pipe", exact: true }).click();
+  await expect(page.getByText(/^Pipe: click its start, then its end/)).toBeVisible();
+  await clickAt(page, 350, 500);
+  await hover(750, 500);
+  await shot(page, "4-pipe-stretching");
+  await clickAt(page, 750, 500);
+  await has(1, 4);
+
+  // One undo step for the pipe and its heads.
+  await page.keyboard.press("Control+z");
+  await expect(page.getByTestId("markups-list-row")).toHaveCount(0);
+  await page.keyboard.press("Control+y");
+  await has(1, 4);
+
+  // The next one farther away than 3 m, as it is drawn.
+  await clickAt(page, 350, 390);
+  await hover(700, 390);
+  await shot(page, "5-second-pipe-too-far");
+  await clickAt(page, 700, 390);
+  await has(2, 8);
+
+  // Its end pulled in, then out: heads go and come up.
+  await page.keyboard.press("Escape");
+  await clickAt(page, 380, 390);
+  await drag([700, 390], [600, 390]);
+  await shot(page, "6-end-pulled-in");
+  await page.mouse.up();
+  await has(2, 7);
+  await drag([600, 390], [815, 390]);
+  await shot(page, "7-end-pulled-out");
+  await page.mouse.up();
+  await has(2, 9);
+
+  // Moved: the heads go along, and the distance to the next pipe is right again.
+  await drag([400, 390], [400, 416]);
+  await page.mouse.up();
+  await has(2, 9);
+  await clickAt(page, 600, 330);
+  await shot(page, "8-moved-within-3m");
+
+  // Copied with Ctrl + drag, and the copy deleted.
+  await clickAt(page, 400, 416);
+  await page.keyboard.down("Control");
+  await drag([400, 416], [400, 335]);
+  await page.mouse.up();
+  await page.keyboard.up("Control");
+  await has(3, 14);
+  await shot(page, "9-copied-row");
+  await clickAt(page, 400, 335);
+  await page.keyboard.press("Delete");
+  await has(2, 9);
+
+  // The Line tool draws plain lines again.
+  await page.keyboard.press("l");
+  await clickAt(page, 350, 300);
+  await clickAt(page, 700, 300);
+  await counts(12);
+  await page.keyboard.press("Escape");
+
+  await expect(page.getByText("Saved", { exact: true })).toBeVisible();
+  await page.reload();
+  await open(page);
+  await counts(12);
+});
+
+test("Pipe connects heads by flexi or branch; To walls measures them; both are in the exported PDF", async ({ page }) => {
+  await openCalibrated(page);
+  const counts = (n: number) => expect(page.getByText(`${n} markups`, { exact: true })).toBeVisible();
+  const hover = async (x: number, y: number) => {
+    const at = await screenOf(page, x, y);
+    await page.mouse.move(at.x - 5, at.y);
+    await page.mouse.move(at.x, at.y);
+  };
+  const drag = async (from: [number, number], to: [number, number]) => {
+    await hover(...from);
+    await page.mouse.down();
+    const at = await screenOf(page, ...to);
+    await page.mouse.move(at.x - 12, at.y, { steps: 4 });
+    await page.mouse.move(at.x, at.y);
+  };
+
+  // Heads either side of where the pipe goes, 1.06 m (30 pt) off it, in the rectangle (100, 100)-(300, 250).
+  await panel(page).getByRole("button", { name: "Head", exact: true }).click();
+  for (const [x, y] of [
+    [140, 205],
+    [200, 145],
+    [260, 205],
+  ] as const)
+    await clickAt(page, x, y);
+  await panel(page).getByRole("combobox", { name: "Pipe adds" }).click();
+  await page.getByRole("option", { name: "Flexi to heads" }).click();
+  await expect(panel(page).getByTestId("connect-settings")).toBeVisible();
+  await panel(page).getByRole("button", { name: "Pipe", exact: true }).click();
+  await expect(page.getByText(/^Pipe: click its start, then its end; heads within the connect distance/)).toBeVisible();
+  await clickAt(page, 120, 175);
+  await hover(285, 175);
+  await shot(page, "10-flexi-stretching");
+  await clickAt(page, 285, 175);
+  await counts(4);
+  await page.keyboard.press("Escape");
+  await shot(page, "11-flexi");
+
+  // The pipe chosen, it joins them by branches instead.
+  await clickAt(page, 170, 175);
+  await panel(page).getByRole("combobox", { name: "Pipe adds" }).click();
+  await page.getByRole("option", { name: "Branch to heads" }).click();
+  await clickAt(page, 500, 400);
+  await shot(page, "12-branch");
+
+  // To the walls: the left head's distance put onto another line and back, then the head moved.
+  await panel(page).getByRole("button", { name: "To walls", exact: true }).click();
+  // Each end head to its side wall, the two rows to the walls behind them (a row's once).
+  await counts(8);
+  await shot(page, "13-to-walls");
+  await drag([115, 205], [140, 215]);
+  await page.mouse.up();
+  await canvas(page).focus();
+  await page.keyboard.press("Control+z");
+  await drag([140, 205], [150, 200]);
+  await shot(page, "14-head-dragged-with-walls");
+  await page.mouse.up();
+  await shot(page, "15-head-moved");
+
+  // Exported: the branches and the distances are there, though only the distances to walls are markups.
+  await page.getByRole("menubar").getByRole("menuitem", { name: "File" }).click();
+  await page.getByRole("menuitem", { name: "Export" }).click();
+  await page.getByRole("menuitem", { name: "Editable PDF…" }).click();
+  const download = page.waitForEvent("download");
+  await page.getByRole("dialog", { name: "Export editable PDF" }).getByRole("button", { name: "Export" }).click();
+  const bytes = readFileSync(await (await download).path());
+  if (SHOTS) writeFileSync(path.join(SHOTS, "exported.pdf"), bytes);
+  const annots = (await PDFDocument.load(bytes)).getPage(0).node.Annots()!;
+  const subjects = Array.from({ length: annots.size() }, (_, i) => (annots.lookup(i, PDFDict).lookup(PDFName.of("Subj")) as PDFString | PDFHexString).decodeText());
+  expect(subjects.filter((t) => t === "Branch pipe")).toHaveLength(3);
+  expect(subjects.filter((t) => t === "Sprinkler pipe")).toHaveLength(1);
+  expect(subjects.filter((t) => t === "Wall distance").length).toBeGreaterThan(1);
+  expect(subjects.length).toBeGreaterThan(10);
+
+  await expect(page.getByText("Saved", { exact: true })).toBeVisible();
+  await page.reload();
+  await open(page);
+  await clickAt(page, 170, 175);
+  await expect(panel(page).getByRole("combobox", { name: "Pipe adds" })).toHaveText("Branch to heads");
+});

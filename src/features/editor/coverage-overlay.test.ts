@@ -3,11 +3,11 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { factorForRatio } from "@/core/calibration/calibration";
 import type { Markup, ZoneMarkup } from "@/core/schema/markup";
-import { headMarkup, pageScaleOf } from "@/core/sprinkler/heads";
+import { headMarkup, manualHead, pageScaleOf } from "@/core/sprinkler/heads";
 import { newZone, withUse } from "@/core/sprinkler/zone";
 import type { LayerView } from "@/features/viewer";
 
-import { COVERAGE_COLOR, COVERAGE_FADE_MS, coverageAlpha, coverageStore, holdCoverage, paintCoverage, resetCoverage, revealCoverage, setCoverageOn, setCoverageShape, zoneCoverage } from "./coverage-overlay";
+import { COVERAGE_COLOR, COVERAGE_FADE_MS, coverageAlpha, coverageStore, holdCoverage, paintCoverage, freeCoverage, paintGhostCoverage, resetCoverage, revealCoverage, setCoverageOn, setCoverageShape, zoneCoverage } from "./coverage-overlay";
 
 const k100 = factorForRatio(100);
 const CAL = { xFactor: k100, yFactor: k100 };
@@ -107,6 +107,25 @@ describe("coverage overlay (Story 9.9)", () => {
     expect(square).not.toBe(first[0].rings);
     const moved = head(a, 5100, 4000, h1.id);
     expect(zoneCoverage([a, moved], CAL, 1)[0].rings).not.toBe(square);
+  });
+
+  it("a head in no zone shows its whole circle at its hazard class's radius, and so does the one about to be placed", () => {
+    const s = pageScaleOf(CAL);
+    const put = (hazard: "ELH" | "OH1", x: number) => manualHead({ x, y: 5000 }, "doc:0", null, hazard, s, `00000000-0000-7000-9000-00000000000${x / 1000}`, "t");
+    const heads = [put("OH1", 5000), put("ELH", 9000)];
+    const radii = freeCoverage(heads, CAL, 1).map((r, i) => r.map((p) => Math.hypot(p.x * s.x - (i ? 9000 : 5000), p.y * s.y - 5000)));
+    for (const r of radii[0]) expect(r).toBeCloseTo(2500, 3);
+    for (const r of radii[1]) expect(r).toBeCloseTo(3240, -1);
+    const on = recorder();
+    paintCoverage(on.c, VIEW, heads, CAL);
+    expect(on.calls.filter((x) => x.startsWith("moveTo("))).toHaveLength(2);
+    const ghost = recorder();
+    paintGhostCoverage(ghost.c, VIEW, heads[0], null, CAL);
+    expect(ghost.calls.filter((x) => x.startsWith("fill("))).toEqual(["fill(nonzero)"]);
+    setCoverageOn(false);
+    const off = recorder();
+    paintGhostCoverage(off.c, VIEW, heads[0], null, CAL);
+    expect(off.calls).toEqual([]);
   });
 
   it("paints one translucent fill of the coverage and its outline; nothing when off or uncalibrated", () => {

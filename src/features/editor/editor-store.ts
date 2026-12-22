@@ -56,7 +56,8 @@ export type CaptionDrag = { id: string; documentId: string; delta: Point };
 export type MoveDrag = { ids: readonly string[]; documentId: string; delta: Point };
 
 /** Story 5.2: a resize, rotation, vertex drag or copy in progress: markups changed (by id) and added, as they would be. */
-export type Preview = { documentId: string; changed: Readonly<Record<string, Markup>>; added: readonly Markup[] };
+/** `removed`: ids of markups the edit would take out (heads past a shortened pipe's end). */
+export type Preview = { documentId: string; changed: Readonly<Record<string, Markup>>; added: readonly Markup[]; removed?: readonly string[] };
 
 /** Story 5.3: the markups' context menu, open: its page as shown, the right-click (user space) and where it opens (client px). */
 /** `vertex`: the right-click was on a vertex of the one selected markup that can lose it (Delete vertex). */
@@ -105,7 +106,8 @@ export function gestureMarkups(state: EditorState, documentId: string, stored: r
   if (!move && !edit) return stored;
   const moving = move ? new Set(move.ids) : null;
   const pageId = stored[0]?.pageId;
-  const out = stored.map((m) => {
+  const removed = new Set(edit?.removed);
+  const out = (removed.size > 0 ? stored.filter((m) => !removed.has(m.id)) : stored).map((m) => {
     const changed = edit?.changed[m.id] ?? m;
     return moving?.has(m.id) ? translateMarkup(changed, move!.delta) : changed;
   });

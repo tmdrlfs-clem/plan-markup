@@ -142,7 +142,7 @@ export function resetFillWalls(): void {
 type Linework = NonNullable<PressContext["segments"]>;
 
 /** 1 for each of the page's styles that is a wall; null when every line stops the fill. */
-function wallMask(segments: Linework, walls: readonly string[]): Uint8Array | null {
+export function wallMask(segments: Linework, walls: readonly string[]): Uint8Array | null {
   if (walls.length === 0 || !segments.styles || !segments.styleKeys) return null;
   const mask = new Uint8Array(segments.styleKeys.length);
   const wanted = new Set(walls);

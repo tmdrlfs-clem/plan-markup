@@ -2,8 +2,12 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 vi.mock("@/features/activity/actions", () => ({ recordActivity: vi.fn(async () => ({ ok: true, data: null })) }));
 vi.mock("@/features/markup-set/actions", () => ({ ensureMarkupSet: vi.fn(), saveSetCalibrations: vi.fn(), applyMarkupOps: vi.fn(), loadMarkupSet: vi.fn(), hasMarkupsOnOtherVersion: vi.fn(), listMyMarkupSets: vi.fn(), loadMarkupSetPages: vi.fn() }));
 
-import { pageIdOf } from "@/core/calibration/calibration";
+import { factorForRatio, pageIdOf } from "@/core/calibration/calibration";
+import type { ExportJob } from "@/core/export/from-app";
 import { DEFAULT_MARKUP_STYLE, type Markup } from "@/core/schema/markup";
+import { manualHead } from "@/core/sprinkler/heads";
+import { pipeWithHeads } from "@/core/sprinkler/pipes";
+import { wallDimension } from "@/core/sprinkler/wall-dimensions";
 import { resetEditor, setDocLayers, setDocMarkups } from "@/features/editor";
 import { viewerStore } from "@/features/viewer";
 
@@ -151,5 +155,38 @@ describe("Print (Story 8.3)", () => {
     expect(await runPrint(choice, { decode: async () => null, build, print: async () => true })).toEqual({ ok: false, reason: STAND_IN });
     expect(isPrintShortcut({ key: "p", ctrlKey: true, metaKey: false, shiftKey: false, altKey: false })).toBe(true);
     expect(isPrintShortcut({ key: "P", ctrlKey: true, metaKey: false, shiftKey: true, altKey: false })).toBe(false);
+  });
+});
+
+// Founder 2026-12-23: what joins heads to a pipe is not stored, so the export makes it.
+describe("a pipe that connects heads", () => {
+  it("is written with its hoses; a wall distance over the maximum in red; not those of a hidden layer", async () => {
+    const k = factorForRatio(100);
+    const scale = { x: k, y: k };
+    const page = pageIdOf(SHA, 0);
+    show({ calibrations: { [page]: { xFactor: k, yFactor: k, unit: "mm", precision: "0", source: "ratio", ratio: 100 } } });
+    const at = "2026-12-23T00:00:00.000Z";
+    const id = () => `00000000-0000-7000-8000-${String(++n).padStart(12, "0")}`;
+    const heads = [1000, 4000].map((x) => manualHead({ x, y: 1000 }, page, null, "OH1", scale, id(), at));
+    const pipe = (layerId?: string) => pipeWithHeads({ x: 0, y: 0 }, { x: 5000 / k, y: 0 }, page, { spacing: 4000, first: 0, connect: { kind: "flexi", reach: 1500 } }, "OH1", scale, at, [], id).map((m) => (layerId ? { ...m, layerId } : m));
+    const wall = wallDimension({ x: 1000, y: 1000 }, { x: 1000, y: 4000 }, page, scale, at, id());
+    const jobs: ExportJob[] = [];
+    const write: ExportDeps["write"] = async (_, job) => {
+      jobs.push(job);
+      return { bytes: new Uint8Array(), annotations: 0, flattened: 0, pages: 1 };
+    };
+    const deps: ExportDeps = { decode: async () => null, write, save: () => undefined };
+    const subjects = (job: ExportJob) => job.pages[0].model.markups.map((m) => m.subject);
+    setDocMarkups(SHA, [...pipe(), ...heads, wall]);
+    expect((await runExport({ pages: [0], includeHidden: true }, deps)).ok).toBe(true);
+    expect(subjects(jobs[0]).filter((s) => s === "Flexi hose")).toHaveLength(2);
+    // #c8243a, each part of 255.
+    expect((jobs[0].pages[0].model.markups.find((m) => m.subject === "Wall distance") as { color?: number[] }).color?.map((v) => Math.round(v * 255))).toEqual([0xc8, 0x24, 0x3a]);
+    setDocLayers(SHA, [{ id: HIDDEN, name: "Pipes", hidden: true }]);
+    setDocMarkups(SHA, [...pipe(HIDDEN), ...heads]);
+    await runExport({ pages: [0], includeHidden: false }, deps);
+    expect(subjects(jobs[1])).not.toContain("Flexi hose");
+    await runExport({ pages: [0], includeHidden: true }, deps);
+    expect(subjects(jobs[2]).filter((s) => s === "Flexi hose")).toHaveLength(2);
   });
 });

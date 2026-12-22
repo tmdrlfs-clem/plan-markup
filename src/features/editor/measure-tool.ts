@@ -152,9 +152,13 @@ import { revisionLabel, revisionText } from "@/core/markup/revision";
 import { ZONE_FILL_OPACITY, isZone } from "@/core/sprinkler/zone";
 import { ADD_HEAD_LINE, guideOf, makesGuide } from "./guide-draw";
 import { ADD_ZONE, makesZone, zoneOf } from "./zone-draw";
-import { paintCoverage } from "./coverage-overlay";
-import { headDimensionsOf } from "./head-dimensions";
-import { headAt, placeHeadAt, placingHeads } from "./head-place";
+import { paintCoverage, paintGhostCoverage, paintOpenCoverage } from "./coverage-overlay";
+import { connectionMarkupsOf } from "./connections";
+import { headDimensionsOf, openDimensionsOf } from "./head-dimensions";
+import { scaleOfPage } from "./page-scale";
+import { wallLook, wallsDuring } from "./wall-dimensions";
+import { makesPipe, notePipeScale, pipeAt, placePipe } from "./pipe-draw";
+import { headAt, placeHeadAt, placingHeads, zoneUnder } from "./head-place";
 import { paintRuleMarkers } from "./rule-markers";
 import { ADD_REVISION, placeRevision, revisionAt } from "./revision-tool";
 import { LEGEND_EMPTY, LEGEND_QTY, LEGEND_TEXT, LEGEND_TOTAL, fitSymbol, legendLabel, legendLayout, legendRows, legendScopeMarkups, legendTotal, type LegendRow, type MeasureText } from "@/core/markup/legend";
@@ -1106,14 +1110,15 @@ function liveValue(tool: DrawTool, points: readonly Point[], calibration: Calibr
 }
 
 /** What painting a list of markups collects (layer 2's captions, caption boxes, the selection painted). */
-type PaintSink = { selected: ReadonlySet<string>; captions: string[]; boxes: CaptionBox[]; selectedShown: Markup[] };
+/** `look`: how a markup is drawn when not as it is stored (a wall distance over its maximum: red). */
+type PaintSink = { selected: ReadonlySet<string>; captions: string[]; boxes: CaptionBox[]; selectedShown: Markup[]; look?: (m: Markup) => Markup };
 
 /** Paints `markups` in order (the page's static layer, and Story 7.2's tool previews). */
 function paintList(c: CanvasRenderingContext2D, markups: readonly Markup[], view: LayerView, calibration: Calibration | null, sink: PaintSink): void {
   const { selected, captions, boxes, selectedShown } = sink;
   c.save();
   for (const one of markups) {
-    const any = shown(one);
+    const any = sink.look ? sink.look(shown(one)) : shown(one);
     if (selected.has(any.id)) selectedShown.push(any);
     // Founder 2026-12-09 (Revu's Highlight): the markup tints what is under it.
     c.globalCompositeOperation = any.style.highlight ? "multiply" : "source-over";
@@ -1297,6 +1302,31 @@ export function paintMarkupsPreview(c: CanvasRenderingContext2D, markups: readon
   paintList(c, markups, view, calibration, { selected: new Set(), captions: [], boxes: [], selectedShown: [] });
 }
 
+/** Ids for the pipe being drawn and its heads: the same each time, and none of a stored markup's. */
+const ghostId = (n: number) => `00000000-0000-7000-9000-${n.toString(16).padStart(12, "0")}`;
+
+/**
+ * Founder 2026-12-22: the pipe a second click would add: its heads with their coverage (or the hoses
+ * and branches to the heads it joins), the distances along it and to the pipes beside it, and its
+ * length and head count at the pointer.
+ */
+function paintPipeGhost(c: CanvasRenderingContext2D, view: LayerView, from: Point, to: Point): string | null {
+  let n = 0;
+  const ghost = pipeAt(from, to, view.documentId, view.pageIndex, () => ghostId(n++));
+  if (!ghost) return null;
+  const calibration = calibrationOf(view.documentId, view.pageIndex);
+  const [pipe, ...heads] = ghost;
+  paintOpenCoverage(c, view, heads, calibration);
+  const stored = pageMarkups(editorStore.getState(), view.documentId, pipe.pageId);
+  const joins = connectionMarkupsOf([...stored, ...ghost], scaleOfPage, pipe.id);
+  paintMarkupsPreview(c, [...joins, ...ghost, ...openDimensionsOf([...stored, ...ghost], () => ({ calibration, userUnit: view.userUnit }), pipe.id)], view, calibration);
+  const length = lengthCaption(pipe.points, calibration, view.userUnit);
+  const count = pipe.pipe.connect ? joins.length : heads.length;
+  const text = `${length.text} · ${count} ${count === 1 ? "head" : "heads"}`;
+  liveLabel(c, view.toDevice(to), text, length.scaled, view);
+  return text;
+}
+
 /**
  * Founder 2026-12-09: White-out draws its cover into the PDF at once (features/export registers how);
  * true when it did. Until then the cover is shown as it will look; when it cannot, it stays a markup.
@@ -1334,7 +1364,12 @@ export const measurePainter: MarkupPainter = {
     // Story 5.2: copies being dragged are painted on top.
     const preview = editorStore.getState().tools.preview;
     const added = preview && preview.documentId === view.documentId ? preview.added.filter((m) => m.pageId === pageIdOf(view.documentId, view.pageIndex)) : [];
-    const markups = added.length > 0 ? [...stored, ...added] : stored;
+    const removed = new Set(preview?.documentId === view.documentId ? preview.removed : undefined);
+    const kept = removed.size > 0 ? stored.filter((m) => !removed.has(m.id)) : stored;
+    const now = gestureMarkups(editorStore.getState(), view.documentId, stored);
+    // Founder 2026-12-23: heads' wall distances go with the heads being moved.
+    const following = wallsDuring(kept, now);
+    const markups = added.length > 0 ? [...following, ...added] : following;
     if (markups.length === 0) {
       captionBoxes = null;
       noteView(view);
@@ -1349,10 +1384,13 @@ export const measurePainter: MarkupPainter = {
     const selectedShown: Markup[] = [];
     // Story 9.9: the coverage overlay, under the markups (the heads are drawn over it).
     // Story 9.10: heads being dragged carry their coverage with them.
-    paintCoverage(c, view, gestureMarkups(editorStore.getState(), view.documentId, stored), calibration);
-    paintList(c, markups, view, calibration, { selected, captions, boxes, selectedShown });
+    paintCoverage(c, view, now, calibration);
+    // Founder 2026-12-23: the hoses and branches from pipes to the heads beside them.
+    const joins = connectionMarkupsOf(now, scaleOfPage);
+    if (joins.length > 0) paintMarkupsPreview(c, joins, view, calibration);
+    paintList(c, markups, view, calibration, { selected, captions, boxes, selectedShown, look: wallLook(now) });
     // Head dimensions (the 4541 panel's toggle), over the markups; they are not picked or listed.
-    const dims = headDimensionsOf(gestureMarkups(editorStore.getState(), view.documentId, stored), () => ({ calibration, userUnit: view.userUnit }));
+    const dims = headDimensionsOf(now, () => ({ calibration, userUnit: view.userUnit }));
     if (dims.length > 0) paintList(c, dims, view, calibration, { selected: new Set(), captions: [], boxes: [], selectedShown: [] });
     // Story 5.2: the selection's handles, over everything.
     const handles = handlesOf(selectedShown.filter((m) => !isLocked(m)), view);
@@ -1406,7 +1444,9 @@ export const measurePainter: MarkupPainter = {
       // Story 9.10: the head a click would add, at half strength.
       if (placingHeads()) {
         const ghost = pointer ? headAt(pointer, view.documentId, view.pageIndex) : null;
-        if (ghost) {
+        if (ghost && pointer) {
+          // How far this head would cover, before it is placed (founder 2026-12-22).
+          paintGhostCoverage(c, view, ghost, zoneUnder(pointer, view.documentId, view.pageIndex), calibrationOf(view.documentId, view.pageIndex));
           c.save();
           c.globalAlpha = 0.5;
           paintMarkupsPreview(c, [ghost], view, calibrationOf(view.documentId, view.pageIndex));
@@ -1464,6 +1504,8 @@ export const measurePainter: MarkupPainter = {
     }
     if (d.points.length === 0) return null;
     const points = [...d.points, pointer];
+    // Founder 2026-12-22: the pipe so far, its heads, how far they cover and the distances between them.
+    if (d.tool === "line" && makesPipe()) return paintPipeGhost(c, view, points[0], pointer);
     if (d.tool === "callout") {
       // The leader from the pointer (where the text goes) to the tip.
       strokeShape(c, "arrow", devicePoints(leaderTo([pointer, pointer, pointer, pointer], d.points[0]), view), previewStyle(d.tool, DEFAULT_MARKUP_STYLE), view);
@@ -1556,7 +1598,7 @@ export const measurePainter: MarkupPainter = {
       return "done";
     }
     // Story 7.3: the armed tool, its top-left corner at the click; it stays armed (Esc returns to Select).
-    // Story 9.10: in head mode (the 4541 panel's Add head) a click adds a manual head.
+    // Story 9.10: in head mode (the Sprinkler panel's Head) a click adds a manual head.
     if (tool === "stamp" && placingHeads()) return placeHeadAt(point, at.documentId, at.pageIndex) ? "done" : "ignored";
     if (tool === "stamp") return placeStamp(stampStore.getState().armed, point, at.documentId, at.pageIndex) ? "done" : "ignored";
     // Story 7.7: a revision stamp centred on the click.
@@ -1576,6 +1618,10 @@ export const measurePainter: MarkupPainter = {
         },
       });
       return "done";
+    }
+    if (tool === "line" && makesPipe() && !calibrationOf(at.documentId, at.pageIndex)) {
+      notePipeScale();
+      return "ignored";
     }
     const d = drawing();
     if (!d || d.pageId !== pageId || d.tool !== tool) {
@@ -2053,6 +2099,12 @@ function commit(documentId: string, tabId?: string): "done" | "continue" {
         executeOp({ kind: "markups.add", documentId, markups: [link] }, ADD_LINK, tab);
       },
     });
+    return "done";
+  }
+  // The Sprinkler panel's Pipe: the line is a pipe, and its heads come with it.
+  if (d.tool === "line" && makesPipe()) {
+    setDrawing(null);
+    placePipe(d.points[0], d.points[1], documentId, d.pageIndex, tabId);
     return "done";
   }
   const markup = withDefaultStyle(markupOf(d));

@@ -9,8 +9,8 @@ import type { ZoneMarkup } from "@/core/schema/markup";
 import { setArmedStamp, stampStore } from "@/features/tool-chest/stamp-store";
 import { setTool, viewerStore } from "@/features/viewer";
 
-import { editorStore, gestureMarkups, markupsOf, pageMarkups, resetEditor, setDocMarkups, setMoveDrag, setPreview } from "./editor-store";
-import { ADD_HEAD, OUTSIDE_ZONES, armHeadPlace, endHeadPlace } from "./head-place";
+import { editorStore, gestureMarkups, markupsOf, pageMarkups, resetEditor, setDocMarkups, setMoveDrag, setPreview, setSelection } from "./editor-store";
+import { ADD_HEAD, CALIBRATE_FOR_HEADS, CHANGE_HEAD_HAZARD, armHeadPlace, chooseHeadHazard, endHeadPlace, headHazardStore } from "./head-place";
 import { installMeasureTools, measurePainter } from "./measure-tool";
 import { selectionKey } from "./select-tool";
 import { activeUndoLabels, clearUndo, undoActive } from "./undo-store";
@@ -41,6 +41,7 @@ beforeEach(() => {
 afterEach(() => {
   uninstall();
   endHeadPlace();
+  headHazardStore.setState({ hazard: "OH1" });
   setTool("select");
   resetEditor();
   clearUndo();
@@ -55,7 +56,7 @@ describe("Add head (Story 9.10)", () => {
     expect(measurePainter.place({ x: 250, y: 200 }, AT)).toBe("done");
     expect(heads()).toHaveLength(2);
     const [h] = heads();
-    expect(h.head).toEqual({ zoneId: a.id, kind: "manual" });
+    expect(h.head).toEqual({ zoneId: a.id, kind: "manual", hazard: "ELH" }); // the zone's class, not the panel's
     expect(headCentre(h).x).toBeCloseTo(150, 6);
     expect(headCentre(h).y).toBeCloseTo(150, 6);
     expect(h.device?.label).toBe("Sprinkler head");
@@ -64,11 +65,35 @@ describe("Add head (Story 9.10)", () => {
     expect(heads()).toHaveLength(1);
   });
 
-  it("a click outside every zone adds nothing and says so", () => {
+  it("needs no zone: a click outside every zone adds a head for the chosen hazard class", () => {
+    chooseHeadHazard("OH3", SHA);
+    armHeadPlace();
+    expect(measurePainter.place({ x: 20, y: 20 }, AT)).toBe("done");
+    expect(heads().map((h) => h.head)).toEqual([{ kind: "manual", hazard: "OH3" }]);
+    expect(toastStore.getState().visible).toEqual([]);
+  });
+
+  it("on an uncalibrated page adds nothing and says why", () => {
+    viewerStore.setState({ calibrations: {} });
     armHeadPlace();
     expect(measurePainter.place({ x: 20, y: 20 }, AT)).toBe("ignored");
     expect(heads()).toEqual([]);
-    expect(toastStore.getState().visible.map((t) => t.title)).toEqual([OUTSIDE_ZONES]);
+    expect(toastStore.getState().visible.map((t) => t.title)).toEqual([CALIBRATE_FOR_HEADS]);
+  });
+
+  it("choosing a hazard class changes the selected free heads in one undo step, not a zone's heads", () => {
+    armHeadPlace();
+    measurePainter.place({ x: 20, y: 20 }, AT);
+    measurePainter.place({ x: 40, y: 20 }, AT);
+    measurePainter.place({ x: 150, y: 150 }, AT);
+    const classes = () => heads().map((h) => h.head.hazard);
+    expect(classes()).toEqual(["OH1", "OH1", "ELH"]);
+    setSelection(heads().slice(1).map((h) => h.id));
+    chooseHeadHazard("OH2", SHA);
+    expect(classes()).toEqual(["OH1", "OH2", "ELH"]);
+    expect(activeUndoLabels(editorStore.getState(), "t1").undo).toBe(CHANGE_HEAD_HAZARD);
+    expect(undoActive()).toBe(true);
+    expect(classes()).toEqual(["OH1", "OH1", "ELH"]);
   });
 
   it("ends when another tool is chosen or a Tool Chest tool is armed", () => {

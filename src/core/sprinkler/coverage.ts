@@ -174,6 +174,15 @@ export function coverageOf(
   });
 }
 
+/** The coverage of heads with no zone round them (mm): the whole shape, clipped by nothing; the square sits square to the page. */
+export function openCoverageOf(heads: readonly CoverageHead[], R: number, shape: CoverageShape = "circle"): HeadCoverage[] {
+  if (!(R > 0)) return heads.map((h) => ({ id: h.id, ring: [] }));
+  const n = shape === "circle" ? 96 : 4;
+  const from = shape === "circle" ? 0 : Math.PI / 4;
+  const unit = Array.from({ length: n }, (_, i) => ({ x: R * Math.cos(from + (i * TAU) / n), y: R * Math.sin(from + (i * TAU) / n) }));
+  return heads.map((h) => ({ id: h.id, ring: unit.map((p) => ({ x: h.x + p.x, y: h.y + p.y })) }));
+}
+
 /** A ring's area (shoelace, absolute). */
 export function ringAreaOf(ring: readonly Point[]): number {
   let s = 0;

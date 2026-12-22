@@ -39,6 +39,7 @@ export {
   isMarkupTool,
   isMeasureTool,
   isTextTool,
+  pickTool,
   setTool,
   viewerStore,
   type ViewerState,

@@ -141,18 +141,38 @@ export function headMarkup(
   createdAt: string,
   rules?: RuleSetRef,
 ): HeadMarkup {
-  const c = toPage(head, scale);
+  return headSymbol(head, zone.pageId, { zoneId: zone.id, kind: head.kind, ...(rules ? { rules: { id: rules.id, version: rules.version } } : {}) }, scale, id, createdAt);
+}
+
+/**
+ * A head the designer puts at `at` (mm) by hand (founder 2026-12-22: no zone needed). It carries the
+ * hazard class it was placed for, so its coverage shows with or without a zone round it.
+ */
+export function manualHead(at: Point, pageId: string, zoneId: string | null, hazard: Hazard, scale: PageScale, id: string, createdAt: string): HeadMarkup {
+  return headSymbol(at, pageId, { ...(zoneId ? { zoneId } : {}), kind: "manual", hazard }, scale, id, createdAt);
+}
+
+export type FreeHead = HeadMarkup & { head: HeadMeta & { hazard: Hazard } };
+
+/** The heads of `markups` no zone there holds (never in one, or theirs was deleted) that know their hazard class. */
+export function freeHeads(markups: readonly Markup[]): FreeHead[] {
+  const zones = new Set(markups.filter(isZone).map((z) => z.id));
+  return markups.filter((m): m is FreeHead => isHead(m) && m.head.hazard !== undefined && !(m.head.zoneId && zones.has(m.head.zoneId)));
+}
+
+function headSymbol(at: Point, pageId: string, meta: HeadMeta, scale: PageScale, id: string, createdAt: string): HeadMarkup {
+  const c = toPage(at, scale);
   const rx = HEAD_DIAMETER_MM / 2 / scale.x;
   const ry = HEAD_DIAMETER_MM / 2 / scale.y;
   return {
     id,
-    pageId: zone.pageId,
+    pageId,
     createdAt,
     type: "ellipse",
     style: HEAD_STYLE,
     subject: HEAD_SUBJECT,
     device: HEAD_DEVICE,
-    head: { zoneId: zone.id, kind: head.kind, ...(rules ? { rules: { id: rules.id, version: rules.version } } : {}) },
+    head: meta,
     points: [
       { x: c.x - rx, y: c.y - ry },
       { x: c.x + rx, y: c.y - ry },
@@ -172,7 +192,9 @@ export function zoneAt(p: Point, zones: readonly ZoneMarkup[]): ZoneMarkup | nul
  * Story 9.10 (FR76, D2): a head the designer edits stops being the engine's. A head moved, resized
  * or rotated (its points changed), or a head copied or pasted (a new head that is not a restore),
  * becomes `manual` (a `locked` head stays locked), and it joins the zone its centre now sits in
- * (it keeps its zone when it sits in none). Re-running placement keeps manual heads where they are.
+ * (when it sits in none, a head with a hazard class of its own leaves its zone; any other keeps it). Re-running placement keeps manual heads where they are.
+ * A zone drawn or reshaped round heads that are in no zone takes them in, in the same step, so an
+ * outline drawn after the heads checks them (founder 2026-12-22).
  * Everything else in `op` is returned as it is. `markups`: the document's markups (for the zones).
  */
 export function refineHeadEdits(op: DocOp, markups: readonly Markup[]): DocOp {
@@ -180,7 +202,33 @@ export function refineHeadEdits(op: DocOp, markups: readonly Markup[]): DocOp {
     const ops = op.ops.map((o) => refineSimple(o, markups));
     return ops.every((o, i) => o === op.ops[i]) ? op : { ...op, ops };
   }
-  return refineSimple(op, markups);
+  const refined = refineSimple(op, markups);
+  const joining = headsTakenIn(refined, markups);
+  return joining ? { kind: "compound", documentId: op.documentId, ops: [refined, joining] } : refined;
+}
+
+/** The update that puts the free heads inside `op`'s new or reshaped zones into them; null: none. */
+function headsTakenIn(op: SimpleDocOp, markups: readonly Markup[]): SimpleDocOp | null {
+  if (op.kind !== "markups.update" && (op.kind !== "markups.add" || op.at)) return null;
+  const was = new Map(op.kind === "markups.update" ? op.before.map((m) => [m.id, m]) : []);
+  const own = op.kind === "markups.update" ? op.after : op.markups;
+  const zones = zonesByPage(
+    own.filter((m) => {
+      const b = was.get(m.id);
+      return isZone(m) && !(b && isZone(b) && samePoints(b.points, m.points) && b.holes === m.holes);
+    }),
+  );
+  if (zones.size === 0) return null;
+  const ids = new Set(own.map((m) => m.id));
+  const before: HeadMarkup[] = [];
+  const after: HeadMarkup[] = [];
+  for (const h of freeHeads(markups)) {
+    const zone = ids.has(h.id) ? null : zoneAt(headCentre(h), zones.get(h.pageId) ?? []);
+    if (!zone) continue;
+    before.push(h);
+    after.push({ ...h, head: { ...h.head, zoneId: zone.id } });
+  }
+  return before.length > 0 ? { kind: "markups.update", documentId: op.documentId, before, after } : null;
 }
 
 function refineSimple(op: SimpleDocOp, markups: readonly Markup[]): SimpleDocOp {
@@ -218,8 +266,9 @@ function zonesByPage(markups: readonly Markup[]): Map<string, ZoneMarkup[]> {
 
 function edited(h: HeadMarkup, zones: ReadonlyMap<string, readonly ZoneMarkup[]>): HeadMarkup {
   const kind = h.head.kind === "locked" ? "locked" : "manual";
-  const zoneId = zoneAt(headCentre(h), zones.get(h.pageId) ?? [])?.id ?? h.head.zoneId;
-  return kind === h.head.kind && zoneId === h.head.zoneId ? h : { ...h, head: { zoneId, kind } };
+  const { hazard } = h.head;
+  const zoneId = zoneAt(headCentre(h), zones.get(h.pageId) ?? [])?.id ?? (hazard ? undefined : h.head.zoneId);
+  return kind === h.head.kind && zoneId === h.head.zoneId ? h : { ...h, head: { ...(zoneId ? { zoneId } : {}), kind, ...(hazard ? { hazard } : {}) } };
 }
 
 function samePoints(a: readonly Point[], b: readonly Point[]): boolean {

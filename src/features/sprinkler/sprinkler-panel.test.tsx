@@ -10,12 +10,14 @@ import { newZone, withUse } from "@/core/sprinkler/zone";
 import { calibrateStore } from "@/features/calibration";
 import { editorStore, markupsOf, resetEditor, setDocMarkups } from "@/features/editor/editor-store";
 import { undoActive } from "@/features/editor/undo-store";
+import { chooseHeadHazard, headHazardStore, rememberedHazard } from "@/features/editor/head-place";
 import { zoneDrawStore } from "@/features/editor/zone-draw";
 import { guideDrawStore } from "@/features/editor/guide-draw";
-import { headDimensionsOf, headDimensionsStore, resetHeadDimensions } from "@/features/editor/head-dimensions";
+import { headDimensionsOf, headDimensionsStore, resetHeadDimensions, setHeadDimensionsOn } from "@/features/editor/head-dimensions";
+import { endPipeDraw, pipeSettingsStore, setPipeSettings } from "@/features/editor/pipe-draw";
 import { tipsStore } from "@/features/tips";
 import { registerViewerEngine } from "@/features/viewer/viewer-commands";
-import { setTool, viewerStore } from "@/features/viewer/viewer-store";
+import { pickTool, setTool, viewerStore } from "@/features/viewer/viewer-store";
 import { resetViewer } from "@/features/viewer/viewer-tabs";
 
 import { EngineHost } from "@/workers/engine.worker";
@@ -28,6 +30,7 @@ import { translateMarkup } from "@/core/markup/geometry";
 import { executeOp } from "@/features/editor/undo-store";
 import { setArmedStamp, stampStore } from "@/features/tool-chest/stamp-store";
 
+import { AUTO_PLACE_KEY } from "./auto-place";
 import { stopLiveCheck, zoneCheckStore } from "./live-check";
 import { resetPlaceRun, setEngineChannelFactory } from "./place-run";
 import { CALIBRATE_FIRST, NO_ZONES, SprinklerPanel, UNMAPPED_USE, ZONES_TIP, placedWithText } from "./sprinkler-panel";
@@ -121,11 +124,15 @@ beforeEach(() => {
   getUseHazardMap.mockResolvedValue({ ok: false, code: "INTERNAL", message: "" });
   getRuleSetInUse.mockReset();
   getRuleSetInUse.mockResolvedValue({ ok: false, code: "INTERNAL", message: "" });
+  // Auto placement is set aside in the app; these tests keep it working.
+  localStorage.setItem(AUTO_PLACE_KEY, "1");
 });
 
 afterEach(() => {
   unregister();
   reveal.mockReset();
+  localStorage.clear();
+  headHazardStore.setState({ hazard: "OH1" });
   act(() => {
     stopLiveCheck();
     zoneDrawStore.setState({ tool: null });
@@ -143,6 +150,23 @@ describe("SprinklerPanel (Story 9.2)", () => {
     expect(screen.queryByTestId("sprinkler-checklist")).toBeNull();
     await user.click(screen.getByRole("button", { name: "Calibrate" }));
     expect(calibrateStore.getState().open).toBe(true);
+  });
+
+  it("by default offers the Head tool with its figures and coverage, no zone needed, and no auto placement", async () => {
+    localStorage.clear();
+    const user = setup([]);
+    for (const id of ["place-heads", "add-head-line", "sprinkler-checklist"]) expect(screen.queryByTestId(id)).toBeNull();
+    expect(screen.getByTestId("coverage-controls")).toBeTruthy();
+    expect(screen.getByTestId("head-figures").textContent).toBe("Covers 2.5 m radius · max spacing 4 m · max 12 m² per head");
+    await user.click(screen.getByRole("combobox", { name: "Hazard class" }));
+    await user.click(await screen.findByRole("option", { name: "ELH" }));
+    expect(headHazardStore.getState().hazard).toBe("ELH");
+    expect(rememberedHazard()).toBe("ELH");
+    localStorage.setItem("pm.head-hazard.v1", "OH9");
+    expect(rememberedHazard()).toBe("OH1");
+    expect(screen.getByTestId("head-figures").textContent).toBe("Covers 3.24 m radius · max spacing 4.6 m · max 21 m² per head");
+    await user.click(screen.getByRole("button", { name: "Head" }));
+    expect(stampStore.getState().heads).toBe(true);
   });
 
   it("shows the tip, the empty checklist and arms Polygon zone (Fill zone is hidden)", async () => {
@@ -317,14 +341,15 @@ describe("SprinklerPanel Place heads (Story 9.8)", () => {
       resetPlaceRun();
       resetCoverage();
       resetHeadDimensions();
+      endPipeDraw();
+      setPipeSettings({ spacing: null, first: 0 });
     });
     setEngineChannelFactory(null);
   });
 
-  it("is disabled without zones; no coverage controls before heads", () => {
+  it("is disabled without zones", () => {
     setup([]);
     expect((screen.getByTestId("place-heads") as HTMLButtonElement).disabled).toBe(true);
-    expect(screen.queryByTestId("coverage-controls")).toBeNull();
   });
 
   it("places heads in every zone, reports the outcome and ticks the checklist", async () => {
@@ -431,6 +456,44 @@ describe("SprinklerPanel Place heads (Story 9.8)", () => {
     expect(dims.length).toBeGreaterThan(0);
     await user.click(screen.getByTestId("head-dimensions"));
     expect(headDimensionsStore.getState().on).toBe(false);
+  });
+  it("Pipe arms the Line tool in pipe mode and switches the dimensions on; picking Line again ends it", async () => {
+    const user = setup([]);
+    await user.click(screen.getByTestId("add-pipe"));
+    expect(viewerStore.getState().tool).toBe("line");
+    expect(screen.getByTestId("add-pipe").getAttribute("aria-pressed")).toBe("true");
+    expect(headDimensionsStore.getState().on).toBe(true);
+    act(() => pickTool("line"));
+    expect(viewerStore.getState().tool).toBe("line");
+    expect(screen.getByTestId("add-pipe").getAttribute("aria-pressed")).toBe("false");
+    // Dimensions the designer switched off stay off.
+    act(() => setHeadDimensionsOn(false));
+    await user.click(screen.getByTestId("add-pipe"));
+    expect(headDimensionsStore.getState().on).toBe(false);
+    act(() => setTool("select"));
+    expect(screen.getByTestId("add-pipe").getAttribute("aria-pressed")).toBe("false");
+  });
+  it("Head spacing is the class's maximum until one is set, and says what it allows", async () => {
+    const user = setup([]);
+    const field = () => screen.getByLabelText("Head spacing") as HTMLInputElement;
+    expect(field().value.replace(/\D/g, "")).toBe("4000");
+    expect(screen.getByTestId("pipe-figures").textContent).toBe("Next pipe: at most 3 m away");
+    act(() => chooseHeadHazard("ELH", "doc"));
+    expect(field().value.replace(/\D/g, "")).toBe("4600");
+    const set = async (v: string) => {
+      await user.clear(field());
+      await user.type(field(), `${v}{Enter}`);
+    };
+    await set("5000");
+    expect(screen.getByTestId("pipe-figures").textContent).toBe("Over the maximum spacing of 4.6 m");
+    await set("1500");
+    expect(screen.getByTestId("pipe-figures").textContent).toBe("Under the minimum spacing of 1.8 m");
+    await set("3000");
+    act(() => chooseHeadHazard("OH1", "doc"));
+    expect(field().value.replace(/\D/g, "")).toBe("3000");
+    expect(screen.getByTestId("pipe-figures").textContent).toBe("Next pipe: at most 4 m away");
+    await set("4000");
+    expect(pipeSettingsStore.getState().spacing).toBeNull();
   });
   it("Add head line arms the Line tool in head-line mode; another tool ends it", async () => {
     const user = setup([zone()]);

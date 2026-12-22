@@ -11,10 +11,22 @@ import type { Calibration } from "@/core/calibration/calibration";
 import type { Point } from "@/core/markup/geometry";
 import type { DimensionMarkup, MarkupStyle, ZoneMarkup } from "@/core/schema/markup";
 
-import { headCentre, pageScaleOf, toMm, toPage, type HeadMarkup } from "./heads";
+import { connectionsOf } from "./connections";
+import { headCentre, pageScaleOf, toMm, toPage, type HeadMarkup, type PageScale } from "./heads";
+import { headsOnPipe, nearestOn, pipeLine, type PipeMarkup } from "./pipes";
+import { rowSpacingLimit, type HazardRule } from "./rules/rules";
 
 /** Thin and small, in a blue that is neither a head nor a markup default. */
 export const HEAD_DIMENSION_STYLE: MarkupStyle = { color: "#1d4ed8", width: 0.35, fontSize: 5 };
+
+/** A distance outside the rules. */
+export const BAD_DIMENSION_STYLE: MarkupStyle = { ...HEAD_DIMENSION_STYLE, color: "#c8243a", width: 0.8 };
+/** The figures along pipes and between heads laid out by hand: as large as their distance has room for (page points). */
+const OPEN_FONT_PT = { min: 5, max: 9, share: 0.09 };
+/** The figure's size for a distance `length` long (page points). */
+export const openFontSize = (length: number): number => Math.min(OPEN_FONT_PT.max, Math.max(OPEN_FONT_PT.min, length * OPEN_FONT_PT.share));
+/** How far a pipe's dimensions stand off it (page points: clear of the head symbols at the usual scales). */
+const PIPE_DIMENSION_OFFSET_PT = 9;
 
 /** Heads within this of one line (mm, across the rows) are one row. */
 const ROW_TOL = 150;
@@ -164,6 +176,179 @@ export function headDimensions(
       type: "dimension" as const,
       // The dimension line runs through the measured points themselves (no offset).
       points: [pa, pb, { x: (pa.x + pb.x) / 2, y: (pa.y + pb.y) / 2 }],
+    };
+  });
+}
+
+/** A distance between heads or pipes outside the rooms (mm), whether it breaks a rule, and the pipes it is measured on. */
+export type OpenDimension = { a: Point; b: Point; bad: boolean; pipes: readonly string[]; offset: boolean };
+
+/** Two pipes within this angle (radians) run alongside each other. */
+const PARALLEL = (2 * Math.PI) / 180;
+/** Heads or pipes farther apart than this many times the maximum spacing are not neighbours. */
+const NEIGHBOUR_PIPES = 2;
+const NEIGHBOUR_HEADS = 1.5;
+
+/**
+ * Founder 2026-12-22: the distances of heads laid out by hand. Along each pipe: its start to the first
+ * head, head to head, and the last head to its end; from each pipe to the next one alongside; and
+ * between heads on no pipe and in no zone that line up with each other. One over the maximum
+ * or under the minimum spacing is `bad`; so is a pipe farther from the next than the area per head
+ * allows at its head spacing. `ruleOf`: a head's figures (null: no hazard class, never bad).
+ * Heads joined to a pipe by a flexi or a branch have their distances along the pipe (founder
+ * 2026-12-23): at the heads when they are in one row, else along the pipe; a branch has its length.
+ * `zones`: the ids of the page's zones; heads that share one are left to its own dimensions.
+ * Walls are not known here, so a distance may cross one.
+ */
+export function openDimensions(
+  pipes: readonly PipeMarkup[],
+  heads: readonly HeadMarkup[],
+  ruleOf: (h: HeadMarkup) => HazardRule | null,
+  s: PageScale,
+  zones: ReadonlySet<string> = new Set(),
+): OpenDimension[] {
+  const out: OpenDimension[] = [];
+  const add = (a: Point, b: Point, bad: boolean, on: readonly string[], offset: boolean) => {
+    if (Math.hypot(b.x - a.x, b.y - a.y) >= MIN_DIM) out.push({ a, b, bad, pipes: on, offset });
+  };
+  const outside = (d: number, max: number, min: number) => d > max + 1 || d < min - 1;
+  const onPipe = new Set<string>();
+  const zoneOf = (h: HeadMarkup | undefined) => (h?.head.zoneId && zones.has(h.head.zoneId) ? h.head.zoneId : null);
+  const sameZone = (a: HeadMarkup | undefined, b: HeadMarkup | undefined) => zoneOf(a) !== null && zoneOf(a) === zoneOf(b);
+
+  const runs = pipes.map((pipe) => {
+    const line = pipeLine(pipe, s);
+    const on = headsOnPipe(pipe, heads, s);
+    on.forEach((h) => onPipe.add(h.head.id));
+    const dir = { x: (line.b.x - line.a.x) / (line.length || 1), y: (line.b.y - line.a.y) / (line.length || 1) };
+    const at = (t: number): Point => ({ x: line.a.x + dir.x * t, y: line.a.y + dir.y * t });
+    const rule = on.length > 0 ? ruleOf(on[0].head) : null;
+    let widest = 0;
+    on.forEach(({ head, t }, i) => {
+      if (i === 0) return;
+      const gap = t - on[i - 1].t;
+      widest = Math.max(widest, gap);
+      const r = ruleOf(head);
+      if (!sameZone(head, on[i - 1].head)) add(at(on[i - 1].t), at(t), r !== null && outside(gap, r.Smax * 1000, r.Smin * 1000), [pipe.id], true);
+    });
+    if (on.length > 0) {
+      add(at(0), at(on[0].t), false, [pipe.id], true);
+      add(at(on[on.length - 1].t), at(line.length), false, [pipe.id], true);
+    }
+    return { pipe, ...line, dir, on, rule, widest, at };
+  });
+
+  // Pipe to pipe: each to the nearest one alongside it on either side, every pair once.
+  type Run = (typeof runs)[number];
+  const pairs = new Set<string>();
+  for (const p of runs) {
+    if (!p.rule || p.length < MIN_DIM) continue;
+    const best: { left?: { d: number; from: Point; to: Point; q: Run }; right?: { d: number; from: Point; to: Point; q: Run } } = {};
+    for (const q of runs) {
+      if (q === p || !q.rule || q.pipe.pageId !== p.pipe.pageId || q.length < MIN_DIM) continue;
+      if (Math.abs(p.dir.x * q.dir.y - p.dir.y * q.dir.x) > Math.sin(PARALLEL)) continue;
+      // The stretch of p that q runs beside, and a head of p in it (else its middle).
+      const t0 = (q.a.x - p.a.x) * p.dir.x + (q.a.y - p.a.y) * p.dir.y;
+      const t1 = (q.b.x - p.a.x) * p.dir.x + (q.b.y - p.a.y) * p.dir.y;
+      const lo = Math.max(0, Math.min(t0, t1));
+      const hi = Math.min(p.length, Math.max(t0, t1));
+      if (hi - lo < MIN_DIM) continue;
+      const head = p.on.find((h) => h.t >= lo - 1 && h.t <= hi + 1);
+      if (head && q.on.some((h) => sameZone(h.head, head.head))) continue;
+      const from = p.at(head?.t ?? (lo + hi) / 2);
+      const n = nearestOn(q.a, q.b, from);
+      if (n.d < MIN_DIM || n.d > NEIGHBOUR_PIPES * p.rule.Smax * 1000) continue;
+      const side = p.dir.x * (n.at.y - from.y) - p.dir.y * (n.at.x - from.x) > 0 ? "left" : "right";
+      if (!best[side] || n.d < best[side].d) best[side] = { d: n.d, from, to: n.at, q };
+    }
+    for (const b of [best.left, best.right]) {
+      if (!b) continue;
+      const pair = [p.pipe.id, b.q.pipe.id].sort().join(" ");
+      if (pairs.has(pair)) continue;
+      pairs.add(pair);
+      const spacing = Math.max(p.widest, b.q.widest) / 1000;
+      const limit = spacing > 0 ? rowSpacingLimit(p.rule, Math.min(spacing, p.rule.Smax)) : p.rule.Smax;
+      add(b.from, b.to, outside(b.d, limit * 1000, p.rule.Smin * 1000), [p.pipe.id, b.q.pipe.id], false);
+    }
+  }
+
+  // Heads joined to a pipe: from one to the next along it (heads opposite each other are one place).
+  const connections = connectionsOf(pipes, heads, s);
+  const chained = new Map<string, Run>();
+  for (const run of runs) {
+    const mine = connections.filter((c) => c.pipe === run.pipe).sort((x, y) => x.t - y.t);
+    if (mine.length === 0) continue;
+    for (const c of mine) if (c.kind === "branch") add(c.line[0], c.line[1], false, [run.pipe.id], true);
+    const sides = mine.map((c) => c.side);
+    const inRow = Math.max(...sides) - Math.min(...sides) <= ROW_TOL;
+    // The pipe's own heads have their figures along it: heads either side are left to the figures below.
+    if (!inRow && run.on.length > 0) continue;
+    let last = mine[0];
+    chained.set(last.head.id, run);
+    for (const c of mine.slice(1)) {
+      chained.set(c.head.id, run);
+      const gap = c.t - last.t;
+      if (gap < ROW_TOL) continue;
+      const from = toMm(headCentre(last.head), s);
+      const to = toMm(headCentre(c.head), s);
+      const r = ruleOf(c.head);
+      const bad = r !== null && (gap > r.Smax * 1000 + 1 || Math.hypot(to.x - from.x, to.y - from.y) < r.Smin * 1000 - 1);
+      if (!sameZone(c.head, last.head)) add(inRow ? from : run.at(last.t), inRow ? to : run.at(c.t), bad, [run.pipe.id], !inRow);
+      last = c;
+    }
+  }
+
+  // Heads on their own: to the next one across and the next one up the page that is in line with it.
+  // A figure the row before shows at the same place is not shown again.
+  const alone = heads.filter((h) => !onPipe.has(h.id) && zoneOf(h) === null).map((h) => ({ h, c: toMm(headCentre(h), s) }));
+  for (const [u, v] of [
+    ["x", "y"],
+    ["y", "x"],
+  ] as const) {
+    const seen: { page: string; from: number; d: number; row: number }[] = [];
+    for (const { h, c } of [...alone].sort((a, b) => a.c[v] - b.c[v])) {
+      const rule = ruleOf(h);
+      if (!rule) continue;
+      const reach = NEIGHBOUR_HEADS * rule.Smax * 1000;
+      let next: { d: number; c: Point } | null = null;
+      for (const o of alone) {
+        const d = o.c[u] - c[u];
+        if (o.h === h || o.h.pageId !== h.pageId || d <= MIN_DIM || d > reach || Math.abs(o.c[v] - c[v]) > ROW_TOL) continue;
+        // Along the pipe both are joined to: shown already.
+        const run = chained.get(h.id);
+        if (run && run === chained.get(o.h.id) && Math.abs(run.dir[u]) > Math.SQRT1_2) continue;
+        if (!next || d < next.d) next = { d, c: o.c };
+      }
+      if (!next) continue;
+      const { d } = next;
+      const bad = outside(d, rule.Smax * 1000, rule.Smin * 1000);
+      const before = seen.find((k) => k.page === h.pageId && Math.abs(k.from - c[u]) <= ROW_TOL && Math.abs(k.d - d) <= SAME && c[v] - k.row <= reach);
+      if (before) before.row = c[v];
+      else seen.push({ page: h.pageId, from: c[u], d, row: c[v] });
+      if (!before || bad) add(c, next.c, bad, [], false);
+    }
+  }
+  return out;
+}
+
+/** `dims` as dimension markups on `pageId` (ids from `firstId` up; never stored). */
+export function openDimensionMarkups(dims: readonly OpenDimension[], pageId: string, s: PageScale, firstId: number): DimensionMarkup[] {
+  return dims.map((d, i) => {
+    const a = toPage(d.a, s);
+    const b = toPage(d.b, s);
+    const mid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+    const len = Math.hypot(b.x - a.x, b.y - a.y) || 1;
+    // Off the pipe to the upper side of the page (the left of a pipe that runs straight up it).
+    let n = { x: -(b.y - a.y) / len, y: (b.x - a.x) / len };
+    if (n.y < -1e-6 || (Math.abs(n.y) <= 1e-6 && n.x > 0)) n = { x: -n.x, y: -n.y };
+    const o = d.offset ? PIPE_DIMENSION_OFFSET_PT : 0;
+    return {
+      id: dimId(firstId + i),
+      pageId,
+      createdAt: "",
+      style: { ...(d.bad ? BAD_DIMENSION_STYLE : HEAD_DIMENSION_STYLE), fontSize: openFontSize(len) },
+      type: "dimension" as const,
+      points: [a, b, { x: mid.x + n.x * o, y: mid.y + n.y * o }],
     };
   });
 }
