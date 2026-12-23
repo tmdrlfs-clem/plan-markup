@@ -15,14 +15,16 @@
 // optional room check; auto placement is set aside (auto-place.ts). Pipe draws a pipe
 // with heads along it at the head spacing (the class's maximum unless set), or
 // (2026-12-23) joins the heads already placed beside it by flexis or branches.
+// The site dimensions are switched on and off here, all, by kind or one by one.
 // Story 9.10 (FR76): Add head; a re-run on zones that hold heads confirms its
 // scope first; each zone row shows the live check of its heads.
-import { Ban, Check, Circle, CircleDot, CirclePlus, Eye, EyeOff, Info, LandPlot, Minus, MoveHorizontal, Pentagon, Ruler, Square, SquareDashed, TriangleAlert, Waypoints, X } from "lucide-react";
+import { Ban, Check, Circle, CircleDot, CirclePlus, Eye, EyeOff, Info, LandPlot, Minus, MousePointerClick, MoveHorizontal, Pentagon, Ruler, Square, SquareDashed, TriangleAlert, Waypoints, X } from "lucide-react";
 import { memo, useEffect, useMemo, useRef, useState } from "react";
 import { useStore } from "zustand";
 
 import { AlertDialog } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import { NumberField } from "@/components/ui/number-field";
 import { Select } from "@/components/ui/select";
 import { cx } from "@/components/ui/cx";
@@ -35,12 +37,14 @@ import { HAZARDS, coverageRadius, rowSpacingLimit, rulesetLabel, type Hazard, ty
 import { MAPPING_SOURCE_LABELS, figureRows, figuresOf, useOptions, type MappingSource } from "@/core/sprinkler/use-map";
 import { HOLE_TAG_LABELS, ZONE_COLOR, formatZoneArea, holeTagOf, isZone, mappingChange, withHoleTag, withUse, zoneAreaM2, zoneChecklist, zoneHazard } from "@/core/sprinkler/zone";
 import { openCalibrate } from "@/features/calibration";
-import { MAX_REACH_MM, MAX_SPACING_MM, MIN_REACH_MM, MIN_SPACING_MM, armPipeDraw, choosePipeHeads, measureToWalls, pipeDrawStore, pipeSettingsStore, setPipeSettings, chooseHeadHazard, headHazardStore, revealFlag, armGuideDraw, guideDrawStore, headDimensionsStore, setHeadDimensionsOn, armHeadPlace, coverageStore, editorStore, executeOp, headPlaceStore, markupsOf, armZoneDraw, setCoverageOn, setCoverageShape, setSelection, zoneDrawStore, type PipeHeads } from "@/features/editor";
+import { MAX_REACH_MM, MAX_SPACING_MM, MIN_REACH_MM, MIN_SPACING_MM, armPipeDraw, choosePipeHeads, measureToWalls, pipeDrawStore, pipeSettingsStore, setPipeSettings, chooseHeadHazard, headHazardStore, revealFlag, armGuideDraw, guideDrawStore, DIMENSION_KINDS, armDimensionPick, dimensionPickStore, headDimensionsStore, setDimensionKind, setHeadDimensionsOn, switchDimensions, armHeadPlace, coverageStore, editorStore, executeOp, headPlaceStore, markupsOf, armZoneDraw, setCoverageOn, setCoverageShape, setSelection, zoneDrawStore, type PipeHeads } from "@/features/editor";
 import { FirstUseTip } from "@/features/tips";
 import { hasDocument, setTool, viewerCommands, viewerStore } from "@/features/viewer";
 
 import { freeHeads, headsOfZone, isHead, placedWith } from "@/core/sprinkler/heads";
 import { isPipe } from "@/core/sprinkler/pipes";
+import type { DimensionKind } from "@/core/sprinkler/dimensions";
+import { isWallDimension } from "@/core/sprinkler/wall-dimensions";
 
 import { getRuleSetInUse, getUseHazardMap } from "./actions";
 import { autoPlaceShown } from "./auto-place";
@@ -64,7 +68,10 @@ export const COVERAGE_HINT = "Show how far each head covers; in an outlined room
 export const PLACE_HEADS_HINT = "Auto place heads: lays heads out by the rules in the selected zones, or in every zone on this page when none is selected";
 /** Story 9.11: status changes are announced once they have held this long (ms). */
 export const ANNOUNCE_DELAY_MS = 600;
-export const DIMENSIONS_HINT = "Show the distances between heads and pipes (red: outside the spacing rules), and to the walls in an outlined room; they are exported and printed while this is on";
+export const DIMENSIONS_HINT = "Show the distances between heads and pipes (red: outside the spacing rules), and to the walls, sized to read on an A3 print; what is shown is exported and printed";
+/** Founder 2026-12-23: which site dimensions are shown. */
+export const DIMENSION_KIND_LABELS: Readonly<Record<DimensionKind, string>> = { heads: "Between heads", walls: "To walls", pipes: "Pipes" };
+export const CHOOSE_DIMENSIONS_HINT = "Choose: click a dimension to switch it off; those switched off are faint, click one to switch it on again (Esc to stop)";
 export const ADD_HEAD_LINE_HINT =
   "Add head line: draw a line in a zone where a row of heads should run (along the lights, say). A line across it marks where heads go along the row. Auto place heads then follows the lines. Esc to stop.";
 export const ADD_HEAD_HINT = "Head: click to add a head; the circle shows how far it covers (Esc to stop). Drag a head to move it; Delete removes it.";
@@ -147,6 +154,51 @@ function setHoleTag(documentId: string, z: ZoneMarkup, index: number, tag: HoleT
   executeOp({ kind: "markups.update", documentId, before: [z], after: [after] }, CHANGE_HOLE_TAG);
 }
 
+/** Founder 2026-12-23: the site dimensions, all of them, by kind, one by one, or those of the selected heads and pipes. */
+function DimensionControls({ documentId, pageIndex, selected }: { documentId: string; pageIndex: number; selected: boolean }) {
+  const { on, kinds } = useStore(headDimensionsStore, (s) => s);
+  const tool = useStore(viewerStore, (s) => s.tool);
+  const choosing = useStore(dimensionPickStore, (s) => s.dimensions === true) && tool === "stamp";
+  return (
+    <div className="flex flex-col gap-2" role="group" aria-label="Site dimensions" data-testid="dimension-controls">
+      <div className="flex flex-wrap items-center gap-2">
+        <Button size="sm" variant={on ? "primary" : "secondary"} aria-pressed={on} onClick={() => setHeadDimensionsOn(!on)} title={DIMENSIONS_HINT} data-testid="head-dimensions">
+          <Ruler size={14} aria-hidden="true" />
+          Dimensions
+        </Button>
+        {on ? (
+          <Button size="sm" variant={choosing ? "primary" : "secondary"} aria-pressed={choosing} onClick={() => (choosing ? setTool("select") : armDimensionPick())} title={CHOOSE_DIMENSIONS_HINT} data-testid="choose-dimensions">
+            <MousePointerClick size={14} aria-hidden="true" />
+            Choose
+          </Button>
+        ) : null}
+      </div>
+      {on ? (
+        <>
+          <div className="flex flex-wrap gap-x-3 gap-y-1">
+            {DIMENSION_KINDS.map((k) => (
+              <Checkbox key={k} label={DIMENSION_KIND_LABELS[k]} checked={kinds[k]} onCheckedChange={(v) => setDimensionKind(k, v === true)} />
+            ))}
+          </div>
+          <div className="flex flex-wrap items-center gap-2" role="group" aria-label={selected ? "Dimensions of the selection" : "Dimensions of this page"}>
+            <Button size="sm" variant="secondary" onClick={() => switchDimensions("show", documentId, pageIndex)}>
+              {selected ? "Show selected" : "Show all"}
+            </Button>
+            <Button size="sm" variant="secondary" onClick={() => switchDimensions("hide", documentId, pageIndex)}>
+              {selected ? "Hide selected" : "Hide all"}
+            </Button>
+            {selected ? (
+              <Button size="sm" variant="secondary" onClick={() => switchDimensions("only", documentId, pageIndex)}>
+                Only selected
+              </Button>
+            ) : null}
+          </div>
+        </>
+      ) : null}
+    </div>
+  );
+}
+
 export function SprinklerPanel({ emptyText }: { emptyText: string }) {
   const shown = useStore(viewerStore, hasDocument);
   const documentId = useStore(viewerStore, (s) => s.documentId);
@@ -165,7 +217,6 @@ export function SprinklerPanel({ emptyText }: { emptyText: string }) {
   const focus = useStore(zoneCheckStore, (s) => s.focus);
   const coverageOn = useStore(coverageStore, (s) => s.on);
   const coverageShape = useStore(coverageStore, (s) => s.shape);
-  const dimensionsOn = useStore(headDimensionsStore, (s) => s.on);
   const addingHeads = useStore(headPlaceStore, (s) => s.heads) && tool === "stamp";
   const addingGuides = useStore(guideDrawStore, (s) => s.on) && tool === "line";
   const addingPipes = useStore(pipeDrawStore, (s) => s.on) && tool === "line";
@@ -224,6 +275,8 @@ export function SprinklerPanel({ emptyText }: { emptyText: string }) {
   const pipeHeads: PipeHeads | "" = kinds.size === 0 ? pipeSettings.heads : kinds.size === 1 ? [...kinds][0] : "";
   const reach = pipesChosen.find((p) => p.pipe.connect)?.pipe.connect?.reach ?? pipeSettings.reach;
   const headsHere = markups.some((m) => isHead(m) && m.pageId === pageId);
+  const pipesHere = markups.some((m) => isPipe(m) && m.pageId === pageId);
+  const dimensionedSelected = markups.some((m) => m.pageId === pageId && selected.includes(m.id) && (isHead(m) || isPipe(m) || isWallDimension(m)));
   const running = run.status === "running";
   const polygonOn = armed === "area" && tool === "area";
   const current = zones.find((z) => selected.includes(z.id)) ?? null;
@@ -331,20 +384,8 @@ export function SprinklerPanel({ emptyText }: { emptyText: string }) {
               <SquareDashed size={14} aria-hidden="true" />
               Square
             </Button>
-            {headsHere ? (
-              <Button
-                size="sm"
-                variant={dimensionsOn ? "primary" : "secondary"}
-                aria-pressed={dimensionsOn}
-                onClick={() => setHeadDimensionsOn(!dimensionsOn)}
-                title={DIMENSIONS_HINT}
-                data-testid="head-dimensions"
-              >
-                <Ruler size={14} aria-hidden="true" />
-                Dimensions
-              </Button>
-            ) : null}
           </div>
+          {headsHere || pipesHere ? <DimensionControls documentId={documentId} pageIndex={pageIndex} selected={dimensionedSelected} /> : null}
         </section>
         <section className="flex flex-col gap-2 border-b border-border p-3" aria-label="Room check">
           <p className="text-ws-sm font-semibold">Room check</p>

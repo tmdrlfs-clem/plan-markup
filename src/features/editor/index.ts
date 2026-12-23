@@ -36,7 +36,8 @@ export {
 export type { UndoCommand } from "@/core/undo/stack";
 export { coverageStore, holdCoverage, revealCoverage, resetCoverage, setCoverageOn, setCoverageRules, setCoverageShape } from "./coverage-overlay";
 // Story 9.10: the Sprinkler panel's Head tool.
-export { headDimensionsOf, headDimensionsStore, resetHeadDimensions, setHeadDimensionsOn } from "./head-dimensions";
+export { DIMENSION_KINDS, headDimensionsOf, headDimensionsStore, resetHeadDimensions, setDimensionKind, setHeadDimensionsOn } from "./head-dimensions";
+export { armDimensionPick, dimensionPickStore, switchDimensions } from "./site-dimensions";
 export { MAX_REACH_MM, MAX_SPACING_MM, MIN_REACH_MM, MIN_SPACING_MM, armPipeDraw, choosePipeHeads, pipeDrawStore, pipeSettingsStore, setPipeSettings, type PipeHeads } from "./pipe-draw";
 export { connectionMarkupsOf } from "./connections";
 export { ADD_WALL_DISTANCES, measureToWalls, wallLook } from "./wall-dimensions";

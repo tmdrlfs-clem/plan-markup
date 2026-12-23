@@ -176,7 +176,7 @@ describe("a wall distance", () => {
 
   it("is drawn red over the class's maximum", () => {
     const look = wallLook(all());
-    const color = (w: WallDimension) => look(w).style.color;
+    const color = (w: WallDimension) => look(w)!.style.color;
     const down = walls().find((w) => mm(w)[1][1] === 5000)!;
     expect(color(down)).toBe("#c8243a");
     expect(color(left())).toBe(left().style.color);

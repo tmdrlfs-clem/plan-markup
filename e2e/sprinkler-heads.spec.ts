@@ -5,6 +5,7 @@
 // there checks them; the heads are there after a reload. Pipe: heads come up along the line as it
 // stretches; the pipe moves, copies, stretches and is deleted with its heads. Connect: the pipe
 // joins the heads beside it by flexis or branches; To walls: distances to the walls; both exported.
+// Dimensions: all, by kind, one by one (Choose) or the selected heads' only; exported as shown.
 import { readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { expect, test, type Page } from "@playwright/test";
@@ -269,4 +270,69 @@ test("Pipe connects heads by flexi or branch; To walls measures them; both are i
   await open(page);
   await clickAt(page, 170, 175);
   await expect(panel(page).getByRole("combobox", { name: "Pipe adds" })).toHaveText("Branch to heads");
+});
+
+// Founder 2026-12-23: all the dimensions at once are too many to read.
+test("Dimensions are switched on and off by kind, one by one and for the selected heads, and exported as shown", async ({ page }) => {
+  await openCalibrated(page);
+  const controls = panel(page).getByTestId("dimension-controls");
+  /** The texts of the dimensions in the exported PDF (whole millimetres), smallest first. */
+  const exported = async () => {
+    await page.getByRole("menubar").getByRole("menuitem", { name: "File" }).click();
+    await page.getByRole("menuitem", { name: "Export" }).click();
+    await page.getByRole("menuitem", { name: "Editable PDF…" }).click();
+    const dialog = page.getByRole("dialog", { name: "Export editable PDF" });
+    const download = page.waitForEvent("download");
+    await dialog.getByRole("button", { name: "Export" }).click();
+    const bytes = readFileSync(await (await download).path());
+    await expect(dialog).toBeHidden();
+    const annots = (await PDFDocument.load(bytes)).getPage(0).node.Annots();
+    const all = annots ? Array.from({ length: annots.size() }, (_, i) => annots.lookup(i, PDFDict)) : [];
+    return all.filter((a) => String(a.get(PDFName.of("IT"))) === "/LineDimension").map((a) => Number((a.lookup(PDFName.of("Contents")) as PDFString | PDFHexString).decodeText())).sort((a, b) => a - b);
+  };
+
+  // A row of three, 60 pt (2117 mm) and 85 pt (2999 mm) apart, away from the rectangle.
+  await panel(page).getByRole("button", { name: "Head", exact: true }).click();
+  for (const x of [450, 510, 595]) await clickAt(page, x, 400);
+  await controls.getByTestId("head-dimensions").click();
+  const first = await exported();
+  expect(first).toHaveLength(2);
+
+  // One by one: a click on it switches it off, a click where it was switches it on again.
+  await controls.getByTestId("choose-dimensions").click();
+  await expect(page.getByText(/^Choose dimensions: click one/)).toBeVisible();
+  await clickAt(page, 480, 400);
+  await shot(page, "20-one-off");
+  expect(await exported()).toEqual([first[1]]);
+  await clickAt(page, 480, 400);
+  expect(await exported()).toEqual(first);
+  await page.keyboard.press("Escape");
+  await expect(controls.getByTestId("choose-dimensions")).toHaveAttribute("aria-pressed", "false");
+
+  // The whole page's at once, one undo step.
+  await controls.getByRole("button", { name: "Hide all" }).click();
+  expect(await exported()).toEqual([]);
+  await canvas(page).focus();
+  await page.keyboard.press("Control+z");
+  expect(await exported()).toEqual(first);
+
+  // Only the first two heads'.
+  await clickAt(page, 450, 400);
+  await page.keyboard.down("Shift");
+  await clickAt(page, 510, 400);
+  await page.keyboard.up("Shift");
+  await controls.getByRole("button", { name: "Only selected" }).click();
+  await shot(page, "21-only-selected");
+  expect(await exported()).toEqual([first[0]]);
+  await controls.getByRole("button", { name: "Show selected" }).waitFor();
+  await clickAt(page, 700, 500);
+  await controls.getByRole("button", { name: "Show all" }).click();
+  expect(await exported()).toEqual(first);
+
+  // By kind.
+  await controls.getByRole("checkbox", { name: "Between heads" }).click();
+  expect(await exported()).toEqual([]);
+  await controls.getByRole("checkbox", { name: "Between heads" }).click();
+  await expect(page.getByText("Saved", { exact: true })).toBeVisible();
+  expect(await exported()).toEqual(first);
 });

@@ -54,6 +54,7 @@ import { boxOf, handleAt, handlesOf } from "./handles";
 import { executeOp, undoActive } from "./undo-store";
 import { paintFormat } from "./properties";
 import { scaleOfPage } from "./page-scale";
+import { headDimensionsStore, wallShown } from "./head-dimensions";
 import { wallStopsOf } from "./wall-dimensions";
 
 /** A press that moves less than this (CSS px) is a click. */
@@ -133,17 +134,18 @@ type Gesture = {
 let clipboard: readonly Markup[] = [];
 
 let gesture: Gesture | null = null;
-let cached: { markups: readonly Markup[]; layers: unknown; pageId: string; userUnit: number; index: MarkupIndex } | null = null;
+let cached: { markups: readonly Markup[]; layers: unknown; dimensions: unknown; pageId: string; userUnit: number; index: MarkupIndex } | null = null;
 
 /** The page's markups in an R-tree, built again only when the document's markups change. */
 function indexOf(documentId: string, pageIndex: number, userUnit: number): MarkupIndex {
   const state = editorStore.getState();
   const all = markupsOf(state, documentId);
   const layers = state.doc.layers[documentId];
+  const dimensions = headDimensionsStore.getState();
   const pageId = pageIdOf(documentId, pageIndex);
-  if (!cached || cached.markups !== all || cached.layers !== layers || cached.pageId !== pageId || cached.userUnit !== userUnit) {
-    // Story 5.12: a hidden layer's markups are not picked.
-    cached = { markups: all, layers, pageId, userUnit, index: new MarkupIndex(all.filter((m) => m.pageId === pageId && isShown(m, state)), userUnit) };
+  if (!cached || cached.markups !== all || cached.layers !== layers || cached.dimensions !== dimensions || cached.pageId !== pageId || cached.userUnit !== userUnit) {
+    // Story 5.12: a hidden layer's markups are not picked; nor is a wall distance switched off.
+    cached = { markups: all, layers, dimensions, pageId, userUnit, index: new MarkupIndex(all.filter((m) => m.pageId === pageId && isShown(m, state) && wallShown(m)), userUnit) };
   }
   return cached.index;
 }
@@ -499,7 +501,7 @@ export function selectionKey(key: SelectionKey, at: { documentId: string; pageIn
   switch (key.kind) {
     case "all": {
       const pageId = pageIdOf(at.documentId, at.pageIndex);
-      setSelection(markups.filter((m) => m.pageId === pageId && isShown(m)).map((m) => m.id));
+      setSelection(markups.filter((m) => m.pageId === pageId && isShown(m) && wallShown(m)).map((m) => m.id));
       return true;
     }
     case "nudge-end":

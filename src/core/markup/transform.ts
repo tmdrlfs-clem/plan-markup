@@ -106,9 +106,12 @@ export function copiesOf(markups: readonly Markup[], d: Point, pageId: string, n
   return markups.map((m) => {
     const id = newId();
     // A head's distance to a wall is a plain dimension once copied: it is no head's.
-    const { locked: _locked, wall: _wall, groupId, ...rest } = transformMarkup(m, move) as Markup & { wall?: true };
+    // What is switched off is a dimension to a head it was copied from: a copy shows its own.
+    const { locked: _locked, wall: _wall, off: _off, dimensionsOff: _dimensionsOff, groupId, ...rest } = transformMarkup(m, move) as Markup & { wall?: true; off?: true };
     void _locked;
     void _wall;
+    void _off;
+    void _dimensionsOff;
     if (groupId && !groups.has(groupId)) groups.set(groupId, id);
     return { ...rest, id, pageId, createdAt, ...(groupId ? { groupId: groups.get(groupId) } : {}) } as Markup;
   });

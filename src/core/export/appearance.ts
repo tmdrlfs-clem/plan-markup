@@ -228,7 +228,8 @@ function labelAngle(a: Pt, b: Pt, upright = 0): number {
   while (t > Math.PI) t -= 2 * Math.PI;
   while (t <= -Math.PI) t += 2 * Math.PI;
   if (t > Math.PI / 2 + 1e-9) t -= Math.PI;
-  if (t < -Math.PI / 2 - 1e-9) t += Math.PI;
+  // A line straight up or down the page reads upwards, as on screen, whichever way it was drawn.
+  if (t < -Math.PI / 2 + 1e-9) t += Math.PI;
   return t + upright;
 }
 

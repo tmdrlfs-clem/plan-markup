@@ -79,6 +79,39 @@ describe("proposeWalls", () => {
   });
 });
 
+describe("every head is set out from the walls (founder 2026-12-23)", () => {
+  const all = (targets: HeadMarkup[], links: { a: { x: number; y: number }; b: { x: number; y: number } }[] = [], walls: WallDimension[] = []) =>
+    proposeWalls({ targets, heads: targets, pipes: [], walls, links, ruleOf: rule, scale: s, lines: wallLines(work, targets.map((h) => ({ x: (h.points[0].x + h.points[2].x) / 2, y: (h.points[0].y + h.points[2].y) / 2 })), 16_000, s) });
+
+  it("a head no figure ties to a wall gets its own, over the heads in between", () => {
+    const heads = [head(1500, 1500), head(4000, 2100), head(6500, 1500)];
+    // The middle one is out of line and has heads either side: nothing else gives its place across.
+    const found = all(heads);
+    const middle = found.filter((f) => f.head === heads[1]);
+    expect(ends(middle)).toContainEqual([-4000, 0]);
+    // Each head has one across and one up or down, or is in line with one that has.
+    for (const h of [heads[0], heads[2]]) expect(ends(found.filter((f) => f.head === h)).some(([x]) => x !== 0)).toBe(true);
+  });
+
+  it("a head tied by a figure to one that has its wall needs none", () => {
+    const heads = [head(1500, 1500), head(4000, 1500), head(6500, 1500)];
+    const links = [{ a: { x: 1500, y: 1500 }, b: { x: 4000, y: 1500 } }, { a: { x: 4000, y: 1500 }, b: { x: 6500, y: 1500 } }];
+    expect(all(heads, links).some((f) => f.head === heads[1])).toBe(false);
+    // Without them the middle one is measured; asked again with it there, nothing is added.
+    const alone = all(heads);
+    expect(ends(alone.filter((f) => f.head === heads[1]))).toEqual([[-4000, 0]]);
+    expect(all(heads, [], alone.map((f) => wall(f.a.x, f.a.y, f.b.x, f.b.y)))).toEqual([]);
+  });
+
+  it("one that only sets a head out, past another, is not red", () => {
+    const heads = [head(1500, 1500), head(4000, 1500)];
+    const far = wall(4000, 1500, 0, 1500);
+    const color = (hs: HeadMarkup[]) => (wallsChecked([far], hs, rule, scaleOf)[0] as WallDimension).style.color;
+    expect(color(heads)).toBe(far.style.color);
+    expect(color([heads[1]])).toBe("#c8243a");
+  });
+});
+
 describe("a wall distance follows its head", () => {
   const h = head(1500, 1900);
   const left = wall(1500, 1900, 0, 1900);

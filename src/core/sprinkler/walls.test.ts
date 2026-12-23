@@ -24,6 +24,20 @@ describe("wallAhead", () => {
     expect(ahead(work(...hatch, [3000, -3000, 3000, 3000], [3090, -3000, 3090, 3000]))).toBe(3000);
   });
 
+  it("is not stopped by a closed box: the frame round a tag's text, a light 1200 by 300", () => {
+    const box = (x: number, w: number, h: number, t = 0): L[] => [
+      [x, -h / 2, x, h / 2, t],
+      [x, h / 2, x + w, h / 2, t],
+      [x + w, h / 2, x + w, -h / 2, t],
+      [x + w, -h / 2, x, -h / 2, t],
+    ];
+    const wall: L[] = [[3000, -3000, 3000, 3000], [3100, -3000, 3100, 3000]];
+    expect(ahead(work(...box(1000, 290, 1140), ...box(2000, 300, 1200), ...wall))).toBe(3000);
+    // A long thin one is a piece of wall between two doors; one open at an end is two lines of a wall.
+    expect(ahead(work(...box(1000, 100, 1500), ...wall))).toBe(1000);
+    expect(ahead(work(...box(1000, 290, 1140).slice(0, 3), ...wall))).toBe(1000);
+  });
+
   it("with walls picked, stops at the first line of theirs, single or short", () => {
     const w = work([1000, -3000, 1000, 3000, 0], [1080, -3000, 1080, 3000, 0], [2500, -150, 2500, 150, 1]);
     expect(ahead(w)).toBe(1000);

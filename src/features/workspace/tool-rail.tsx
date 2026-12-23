@@ -56,7 +56,7 @@ import { Menu, MenuContent, MenuRadioGroup, MenuRadioItem, MenuTrigger } from "@
 import { ArcIcon, TextCloudIcon, InsertTextIcon, ReplaceTextIcon, SprinklerHeadIcon, SquigglyIcon, TextHighlightIcon } from "@/components/ui/extra-icons";
 import { Toolbar, ToolbarButton, ToolbarSeparator, ToolbarToggleGroup, ToolbarToggleItem } from "@/components/ui/toolbar";
 import { dismissHint, showHint } from "@/components/ui/hint-store";
-import { headPlaceStore, pipeDrawStore, pipeSettingsStore, pickAttachmentFile, pickImageFile } from "@/features/editor";
+import { dimensionPickStore, headPlaceStore, pipeDrawStore, pipeSettingsStore, pickAttachmentFile, pickImageFile } from "@/features/editor";
 import { hasDocument, isCoverTool, isLineTool, isMeasureTool, isTextMarkTool, isTextTool, type CoverTool, type TextMarkTool, pickTool, viewerStore, type LineTool, type TextTool, type MeasureTool, type ViewerTool } from "@/features/viewer";
 
 import { COMMAND_ITEMS, NO_DRAWING, type CommandEnv } from "./command-items";
@@ -147,6 +147,8 @@ export const LEGEND_HINT = "Legend: click where it goes. It lists the devices pl
 export const STAMP_HINT = "Tool: click where it goes (its centre); it stays armed for the next. S arms the last tool again. Esc returns to Select.";
 /** The Stamp tool in head mode (the Sprinkler panel's Head). */
 export const HEAD_HINT = "Head: click where each sprinkler head goes; the circle shows how far it covers. Esc returns to Select; there, drag a head to move it.";
+/** The Stamp tool picking site dimensions (the Sprinkler panel's Choose). */
+export const PICK_DIMENSIONS_HINT = "Choose dimensions: click one to switch it off, or a faint one to switch it on again. Esc returns to Select.";
 /** The Line tool in pipe mode (the Sprinkler panel's Pipe). */
 export const PIPE_HINT = `Pipe: click its start, then its end; heads come up along it at the head spacing set in the Sprinkler panel. ${SNAPS} Esc cancels; Esc again returns to Select.`;
 /** The same while a pipe connects the heads beside it (flexi or branch). */
@@ -566,9 +568,10 @@ export function ToolRail({ onOpen = () => undefined, author = "" }: { onOpen?: (
   const active = useStore(viewerStore, (s) => s.tool);
   // Stories 4.1 / 4.5 / 4.6: while a measuring tool is armed (whatever armed it), the HintBar says how it works.
   const placingHeads = useStore(headPlaceStore, (s) => s.heads);
+  const pickingDimensions = useStore(dimensionPickStore, (s) => s.dimensions === true);
   const drawingPipes = useStore(pipeDrawStore, (s) => s.on);
   const connects = useStore(pipeSettingsStore, (s) => s.heads !== "along");
-  const hint = !open ? null : active === "stamp" && placingHeads ? HEAD_HINT : active === "line" && drawingPipes ? (connects ? PIPE_CONNECT_HINT : PIPE_HINT) : (TOOL_HINTS[active] ?? null);
+  const hint = !open ? null : active === "stamp" && placingHeads ? HEAD_HINT : active === "stamp" && pickingDimensions ? PICK_DIMENSIONS_HINT : active === "line" && drawingPipes ? (connects ? PIPE_CONNECT_HINT : PIPE_HINT) : (TOOL_HINTS[active] ?? null);
   const partial = useStore(viewerStore, (s) => s.snapPartial);
   useEffect(() => {
     if (!hint) return;
