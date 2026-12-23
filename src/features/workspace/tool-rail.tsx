@@ -13,7 +13,6 @@ import {
   Cloud,
   CloudCog,
   Diameter,
-  Droplets,
   Eraser,
   Hand,
   Hash,
@@ -54,7 +53,7 @@ import { useStore } from "zustand";
 import { createStore } from "zustand/vanilla";
 
 import { Menu, MenuContent, MenuRadioGroup, MenuRadioItem, MenuTrigger } from "@/components/ui/menu";
-import { ArcIcon, TextCloudIcon, InsertTextIcon, ReplaceTextIcon, SquigglyIcon, TextHighlightIcon } from "@/components/ui/extra-icons";
+import { ArcIcon, TextCloudIcon, InsertTextIcon, ReplaceTextIcon, SprinklerHeadIcon, SquigglyIcon, TextHighlightIcon } from "@/components/ui/extra-icons";
 import { Toolbar, ToolbarButton, ToolbarSeparator, ToolbarToggleGroup, ToolbarToggleItem } from "@/components/ui/toolbar";
 import { dismissHint, showHint } from "@/components/ui/hint-store";
 import { headPlaceStore, pipeDrawStore, pipeSettingsStore, pickAttachmentFile, pickImageFile } from "@/features/editor";
@@ -237,7 +236,7 @@ export const SINGLE_TOOLS: readonly Tool[] = [
   { id: "revision", label: "Revision stamp", icon: FileBadge },
   // Story 7.8: no key (D).
   { id: "legend", label: "Legend", icon: TableProperties },
-  { id: "sprinkler-zone", label: "Sprinkler zone", icon: Droplets, shortcut: "J" },
+  { id: "sprinkler-zone", label: "Sprinkler zone", icon: SprinklerHeadIcon, shortcut: "J" },
 ];
 const SINGLE_BY_ID: ReadonlyMap<string, Tool> = new Map(SINGLE_TOOLS.map((t) => [t.id, t]));
 

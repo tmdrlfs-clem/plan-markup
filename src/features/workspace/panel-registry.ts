@@ -1,5 +1,4 @@
 import {
-  Droplets,
   Images,
   Layers,
   Ruler,
@@ -8,6 +7,7 @@ import {
   Wrench,
   type LucideIcon,
 } from "lucide-react";
+import { SprinklerHeadIcon } from "@/components/ui/extra-icons";
 
 export const LEFT_PANEL_IDS = [
   "tool-chest",
@@ -54,7 +54,7 @@ export const LEFT_PANELS: readonly LeftPanelInfo[] = [
   {
     id: "sprinkler",
     title: "Sprinkler",
-    icon: Droplets,
+    icon: SprinklerHeadIcon,
     shortcut: "Alt+4",
     code: "Digit4",
     empty: "Open and calibrate a drawing to design sprinklers.",
