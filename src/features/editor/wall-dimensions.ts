@@ -5,16 +5,17 @@
 import { toast } from "@/components/ui/toast-store";
 import { pageIdOf } from "@/core/calibration/calibration";
 import type { Markup, ZoneMarkup } from "@/core/schema/markup";
+import { openDimensions } from "@/core/sprinkler/dimensions";
 import { headCentre, isHead, toMm } from "@/core/sprinkler/heads";
 import { isPipe, pipeHeadIds } from "@/core/sprinkler/pipes";
-import { WALL_REACH, isWallDimension, proposeWalls, wallDimension, wallsChecked, wallsFollowing, type WallDimension } from "@/core/sprinkler/wall-dimensions";
+import { FAR_REACH, isWallDimension, proposeWalls, wallDimension, wallsFollowing, type WallDimension } from "@/core/sprinkler/wall-dimensions";
 import { lineStops, wallLines } from "@/core/sprinkler/walls";
 import { isZone } from "@/core/sprinkler/zone";
 import { viewerCommands } from "@/features/viewer";
 
 import { editorStore, isLocked, pageMarkups } from "./editor-store";
 import { wallMask, wallsOf } from "./fill-tool";
-import { headRules, showHeadDimensions } from "./head-dimensions";
+import { headRules, showHeadDimensions, siteFigures } from "./head-dimensions";
 import { scaleOfPage } from "./page-scale";
 import { executeOp } from "./undo-store";
 
@@ -51,9 +52,12 @@ export function measureToWalls(documentId: string, pageIndex: number): number {
     return 0;
   }
   const ruleOf = headRules(zones);
-  const reach = WALL_REACH * 1000 * Math.max(0, ...targets.map((h) => ruleOf(h)?.Smax ?? 0));
+  const reach = FAR_REACH * 1000 * Math.max(0, ...targets.map((h) => ruleOf(h)?.Smax ?? 0));
   const lines = wallLines(work, targets.map(headCentre), reach, scale, wallMask(work, wallsOf(documentId)));
-  const ask = { targets, heads, pipes: markups.filter(isPipe), walls: markups.filter(isWallDimension), ruleOf, scale };
+  const pipes = markups.filter(isPipe);
+  // Founder 2026-12-23: the figures the drawing shows already; each head they do not set out gets a wall.
+  const links = openDimensions(pipes, heads, ruleOf, scale, new Set(zones.keys()));
+  const ask = { targets, heads, pipes, walls: markups.filter(isWallDimension), ruleOf, scale, links };
   let found = proposeWalls({ ...ask, lines });
   // A drawing whose walls are single lines: the nearest long line each way.
   if (found.length === 0 && !lines.any && ask.walls.length === 0) found = proposeWalls({ ...ask, lines: { ...lines, any: true } });
@@ -79,12 +83,28 @@ export function wallStopsOf(m: WallDimension, pageIndex: number): number[] {
   return d > 0 ? lineStops(work, a, { x: (b.x - a.x) / d, y: (b.y - a.y) / d }, STOPS_MM, scale) : [];
 }
 
-/** How each wall distance of `markups` is drawn: in red when it is over its head's maximum. */
-export function wallLook(markups: readonly Markup[]): (m: Markup) => Markup {
+/** How each wall distance of `markups` is drawn now: readable on A3, clear of the others, in red when it is over its head's maximum; null: switched off (`choosing`: faint). */
+export function wallLook(markups: readonly Markup[], choosing = false): (m: Markup) => Markup | null {
   if (!markups.some(isWallDimension)) return (m) => m;
-  const heads = markups.filter(isHead);
-  const ruleOf = headRules(zonesOf(markups));
-  return (m) => (isWallDimension(m) ? wallsChecked([m], heads, ruleOf, scaleOfPage)[0] : m);
+  const { walls, faintWalls } = siteFigures(markups, undefined, choosing);
+  const known = new Set(markups.map((m) => m.id));
+  return (m) => {
+    if (!isWallDimension(m) || !known.has(m.id)) return m;
+    const look = walls.get(m.id) ?? faintWalls.get(m.id);
+    return look ? { ...m, ...look } : null;
+  };
+}
+
+/** `now` with its wall distances as `following` (wallsDuring of `kept`) has them: those that go with a head being moved. */
+export function withWallsOf(now: readonly Markup[], following: readonly Markup[], kept: readonly Markup[]): readonly Markup[] {
+  if (following === kept) return now;
+  const stored = new Set(kept);
+  const walls = new Map(following.filter(isWallDimension).map((w) => [w.id, w]));
+  return now.flatMap((m) => {
+    if (!isWallDimension(m)) return [m];
+    const w = walls.get(m.id);
+    return !w ? [] : [stored.has(w) ? m : w];
+  });
 }
 
 /**

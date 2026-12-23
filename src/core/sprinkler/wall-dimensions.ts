@@ -15,7 +15,7 @@ import { BAD_DIMENSION_STYLE, HEAD_DIMENSION_STYLE, openFontSize } from "./dimen
 import { headCentre, isHead, toMm, toPage, type HeadMarkup, type PageScale } from "./heads";
 import { headsOnPipe, pipeLine, type PipeMarkup, type ScaleOf } from "./pipes";
 import type { HazardRule } from "./rules/rules";
-import { directionOf, wallsRound, type WallLines } from "./walls";
+import { directionOf, wallAhead, wallsRound, type WallLines } from "./walls";
 
 export type WallDimension = DimensionMarkup & { wall: true };
 export const WALL_DIMENSION_SUBJECT = "Wall distance";
@@ -29,6 +29,12 @@ export const WALL_REACH = 1.5;
 const BETWEEN = 0.6;
 /** Rows within this (mm) of the same distance are shown it once. */
 const SAME = 20;
+/** Heads this near one line (mm) are set out as one row: one figure places them all. */
+const IN_LINE = 25;
+/** A figure's end this near a head's place along it (mm) is at that head. */
+const AT_END = 5;
+/** A head no other figure places is measured to a wall as far off as this many times the maximum spacing. */
+export const FAR_REACH = 4;
 
 export function isWallDimension(m: Markup): m is WallDimension {
   return m.type === "dimension" && m.wall === true;
@@ -86,6 +92,8 @@ export type WallAsk = {
   lines: WallLines;
   ruleOf: (h: HeadMarkup) => HazardRule | null;
   scale: PageScale;
+  /** The other distances the drawing shows between heads and pipes (mm). Given, every head is set out: one no figure ties to a wall gets its own. */
+  links?: readonly { a: Point; b: Point }[];
 };
 
 /**
@@ -93,8 +101,11 @@ export type WallAsk = {
  * (or its pipe): the nearer wall, and the farther one too when it is over the maximum. None where
  * another head comes before the wall or the head already has one that way. Heads of a row the same
  * distance from the same wall are shown it once.
+ * Founder 2026-12-23 (heads are set out on site from the figures alone): with `links`, every head, or
+ * the row it is in, that no figure then ties to a wall across or along gets its distance to the nearer
+ * one, over other heads if need be.
  */
-export function proposeWalls({ targets, heads, pipes, walls, lines, ruleOf, scale: s }: WallAsk): { head: HeadMarkup; a: Point; b: Point }[] {
+export function proposeWalls({ targets, heads, pipes, walls, lines, ruleOf, scale: s, links }: WallAsk): { head: HeadMarkup; a: Point; b: Point }[] {
   const along = new Map<string, number>();
   const angle = (p: PipeMarkup) => {
     const { a, b } = pipeLine(p, s);
@@ -108,6 +119,7 @@ export function proposeWalls({ targets, heads, pipes, walls, lines, ruleOf, scal
   const out: { head: HeadMarkup; a: Point; b: Point }[] = [];
   const across = (dir: Point, p: Point) => ({ along: p.x * dir.x + p.y * dir.y, at: p.y * dir.x - p.x * dir.y });
   // A row's distance already there is not asked for again by its other heads (one head on its own always gets its own).
+  const frames: Frame[] = [];
   const rows: { dir: Point; wall: number; d: number; at: number }[] = targets.length < 2 ? [] : walls.map((w) => {
     const { a, d, dir } = lineOf(w, s);
     const { along: from, at } = across(dir, a);
@@ -119,6 +131,7 @@ export function proposeWalls({ targets, heads, pipes, walls, lines, ruleOf, scal
     const max = rule.Smax * 1000;
     const p = toMm(headCentre(head), s);
     const { axis, d } = wallsRound(lines, p, WALL_REACH * max, along.get(head.id) ?? null);
+    frames.push({ head, p, max, axis });
     const has = walls.filter((w) => headOfWall(w, [head], s)).map((w) => lineOf(w, s).dir);
     const ways = [0, 1, 2, 3].map((q) => {
       const dir = directionOf(axis, q);
@@ -150,6 +163,71 @@ export function proposeWalls({ targets, heads, pipes, walls, lines, ruleOf, scal
       });
     }
   }
+  if (!links) return out;
+  const tied = [...links, ...walls.map((w) => lineOf(w, s)), ...out];
+  const toWall = [...walls.map((w) => lineOf(w, s)), ...out];
+  out.push(...unplaced(frames, centres, tied, toWall, lines));
+  return out;
+}
+
+type Frame = { head: HeadMarkup; p: Point; max: number; axis: number };
+
+/**
+ * The distances to walls that place what the figures do not: along each way the heads are set out by,
+ * the heads in line and those a figure joins are one set; a set with no figure to a wall gets one, from
+ * the head of `frames` with the nearest wall that way (a wall over its maximum spacing away included).
+ */
+function unplaced(frames: readonly Frame[], centres: readonly { h: HeadMarkup; c: Point }[], links: readonly { a: Point; b: Point }[], toWall: readonly { a: Point; b: Point }[], lines: WallLines): { head: HeadMarkup; a: Point; b: Point }[] {
+  const out: { head: HeadMarkup; a: Point; b: Point }[] = [];
+  // The ways the heads are set out by, within a degree (a quarter turn is the same way).
+  const quarter = Math.PI / 2;
+  const turns = new Map<number, Frame[]>();
+  for (const f of frames) {
+    const a = ((f.axis % quarter) + quarter) % quarter;
+    const same = [...turns.keys()].find((k) => Math.min(Math.abs(k - a), quarter - Math.abs(k - a)) < Math.PI / 180);
+    if (same === undefined) turns.set(a, [f]);
+    else turns.get(same)!.push(f);
+  }
+  for (const [axis, mine] of turns)
+    for (const q of [0, 1]) {
+      const dir = directionOf(axis, q);
+      const place = (p: Point) => ({ u: p.x * dir.x + p.y * dir.y, v: p.y * dir.x - p.x * dir.y });
+      const reach = 2 * Math.max(...mine.map((f) => f.max));
+      const at = centres.map(({ h, c }) => ({ h, ...place(c) }));
+      const parent = at.map((_, i) => i);
+      const root = (i: number): number => {
+        while (parent[i] !== i) i = parent[i] = parent[parent[i]];
+        return i;
+      };
+      const join = (is: readonly number[]) => is.forEach((i) => (parent[root(i)] = root(is[0])));
+      const byU = at.map((_, i) => i).sort((i, j) => at[i].u - at[j].u);
+      byU.forEach((i, k) => {
+        for (let m = k + 1; m < byU.length && at[byU[m]].u - at[i].u <= IN_LINE; m++) if (Math.abs(at[byU[m]].v - at[i].v) <= reach) join([i, byU[m]]);
+      });
+      const headsAt = (p: Point) => {
+        const { u, v } = place(p);
+        return byU.filter((i) => Math.abs(at[i].u - u) <= AT_END && Math.abs(at[i].v - v) <= reach);
+      };
+      const runs = (l: { a: Point; b: Point }) => {
+        const [a, b] = [place(l.a), place(l.b)];
+        return Math.abs(a.v - b.v) <= 0.02 * Math.abs(a.u - b.u);
+      };
+      for (const l of links) if (runs(l)) join([...headsAt(l.a), ...headsAt(l.b)]);
+      const done = new Set<number>();
+      for (const w of toWall) if (runs(w)) headsAt(w.a).forEach((i) => done.add(root(i)));
+      const best = new Map<number, { head: HeadMarkup; a: Point; b: Point; d: number }>();
+      for (const f of mine) {
+        const set = root(at.findIndex((x) => x.h === f.head));
+        if (done.has(set)) continue;
+        for (const sign of [1, -1]) {
+          const way = { x: dir.x * sign, y: dir.y * sign };
+          const d = wallAhead(lines, f.p, way, FAR_REACH * f.max);
+          if (d === null || d < MIN || d >= (best.get(set)?.d ?? Infinity) - 1) continue;
+          best.set(set, { head: f.head, a: f.p, b: { x: f.p.x + way.x * d, y: f.p.y + way.y * d }, d });
+        }
+      }
+      for (const { head, a, b } of best.values()) out.push({ head, a, b });
+    }
   return out;
 }
 
@@ -247,7 +325,17 @@ export function wallsChecked(markups: readonly Markup[], heads: readonly HeadMar
     const s = scaleOf(m.pageId);
     const head = s ? headOfWall(m, heads, s) : null;
     const rule = head ? ruleOf(head) : null;
-    if (!s || !rule || lineOf(m, s).d <= rule.Wmax * 1000 + 1) return m;
+    if (!s || !head || !rule) return m;
+    const { a, d, dir } = lineOf(m, s);
+    if (d <= rule.Wmax * 1000 + 1) return m;
+    // Another head between it and the wall covers up to the wall: this one only sets the head out.
+    const between = heads.some((h) => {
+      if (h === head || h.pageId !== m.pageId) return false;
+      const c = toMm(headCentre(h), s);
+      const u = (c.x - a.x) * dir.x + (c.y - a.y) * dir.y;
+      return u > MIN && u < d && Math.abs((c.y - a.y) * dir.x - (c.x - a.x) * dir.y) <= BETWEEN * rule.Smax * 1000;
+    });
+    if (between) return m;
     return { ...m, style: { ...m.style, color: BAD_DIMENSION_STYLE.color, width: BAD_DIMENSION_STYLE.width } };
   });
 }

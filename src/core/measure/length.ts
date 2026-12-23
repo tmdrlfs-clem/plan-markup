@@ -43,6 +43,24 @@ export function lengthCaption(points: readonly Point[], calibration: Calibration
   return { text: formatMeasured(mm, calibration.unit, calibration.precision), scaled: true };
 }
 
+/** Units a site dimension is not given in millimetres in. */
+const IMPERIAL: ReadonlySet<string> = new Set(["in", "ft", "ft-in"]);
+
+/**
+ * A site dimension's figure (founder 2026-12-23), as on a building drawing: whole millimetres without
+ * the unit, whatever metric unit the page measures in; a page in feet or inches keeps its own.
+ */
+export function siteCaption(points: readonly Point[], calibration: Calibration | null, userUnit = 1): { text: string; scaled: boolean } {
+  const mm = lengthMm(points, calibration, userUnit);
+  if (mm === null || !calibration || IMPERIAL.has(calibration.unit)) return lengthCaption(points, calibration, userUnit);
+  return { text: String(Math.round(mm)), scaled: true };
+}
+
+/** A dimension's figure: a site dimension's (or a head's distance to a wall), else its length. */
+export function dimensionFigure(m: { points: readonly Point[]; site?: true; wall?: true }, calibration: Calibration | null, userUnit = 1): { text: string; scaled: boolean } {
+  return (m.site || m.wall ? siteCaption : lengthCaption)(m.points.slice(0, 2), calibration, userUnit);
+}
+
 /**
  * Story 4.6: the segment a polyline's caption sits along: the longest (in
  * user space, so on paper too), the first of equals. Two points: the line itself.

@@ -69,7 +69,7 @@ import { uuidv7 } from "@/core/ids/uuid";
 import { angleCaption, bisector } from "@/core/measure/angle";
 import { AREA_FILL_OPACITY, areaCaption, areaCaptionText, formatArea, polygonCentroid, selfIntersects } from "@/core/measure/area";
 import { circleCaption, circleThrough } from "@/core/measure/circle";
-import { SCALE_NOT_SET, captionPlacement, lengthCaption, polylineCaptionAnchor } from "@/core/measure/length";
+import { dimensionFigure, SCALE_NOT_SET, captionPlacement, lengthCaption, polylineCaptionAnchor } from "@/core/measure/length";
 import { outlinePoints, translateMarkup } from "@/core/markup/geometry";
 import { dimensionLine, dimensionOutline } from "@/core/markup/dimension";
 import { simplifyStroke, smoothPath, strokeHasLength } from "@/core/markup/ink";
@@ -154,9 +154,10 @@ import { ADD_HEAD_LINE, guideOf, makesGuide } from "./guide-draw";
 import { ADD_ZONE, makesZone, zoneOf } from "./zone-draw";
 import { paintCoverage, paintGhostCoverage, paintOpenCoverage } from "./coverage-overlay";
 import { connectionMarkupsOf } from "./connections";
-import { headDimensionsOf, openDimensionsOf } from "./head-dimensions";
+import { openDimensionsOf, siteFigures } from "./head-dimensions";
+import { dimensionAt, pickingDimensions, toggleDimensionAt } from "./site-dimensions";
 import { scaleOfPage } from "./page-scale";
-import { wallLook, wallsDuring } from "./wall-dimensions";
+import { wallLook, wallsDuring, withWallsOf } from "./wall-dimensions";
 import { makesPipe, notePipeScale, pipeAt, placePipe } from "./pipe-draw";
 import { headAt, placeHeadAt, placingHeads, zoneUnder } from "./head-place";
 import { paintRuleMarkers } from "./rule-markers";
@@ -584,7 +585,8 @@ function strokeInk(c: CanvasRenderingContext2D, pts: readonly Point[], style: Ma
  * near the measured points to a little past its line, the line with an arrow head at each end and
  * its caption above the line's middle, readable.
  */
-function paintDimension(c: CanvasRenderingContext2D, points: readonly Point[], style: MarkupStyle, view: LayerView, caption: { text: string; scaled: boolean }): void {
+/** `offset`: how far its caption stands off its usual place (user space). */
+function paintDimension(c: CanvasRenderingContext2D, points: readonly Point[], style: MarkupStyle, view: LayerView, caption: { text: string; scaled: boolean }, offset?: Point): void {
   const [a, b, at] = points;
   const line = dimensionLine(a, b, at);
   if (!line) return;
@@ -608,6 +610,11 @@ function paintDimension(c: CanvasRenderingContext2D, points: readonly Point[], s
   if (style.hideCaption) return;
   const size = style.fontSize * view.devicePerPt;
   const frame = captionPlacement(from, to, Math.max(1, style.width * view.devicePerPt) / 2 + size * 0.2);
+  if (offset) {
+    const [o, p] = devicePoints([a, { x: a.x + offset.x, y: a.y + offset.y }], view);
+    frame.x += p.x - o.x;
+    frame.y += p.y - o.y;
+  }
   drawCaption(c, { ...frame, size }, [caption.text], caption.scaled, style, view);
 }
 
@@ -1110,8 +1117,8 @@ function liveValue(tool: DrawTool, points: readonly Point[], calibration: Calibr
 }
 
 /** What painting a list of markups collects (layer 2's captions, caption boxes, the selection painted). */
-/** `look`: how a markup is drawn when not as it is stored (a wall distance over its maximum: red). */
-type PaintSink = { selected: ReadonlySet<string>; captions: string[]; boxes: CaptionBox[]; selectedShown: Markup[]; look?: (m: Markup) => Markup };
+/** `look`: how a markup is drawn when not as it is stored (a wall distance over its maximum: red; one switched off: null, not at all). */
+type PaintSink = { selected: ReadonlySet<string>; captions: string[]; boxes: CaptionBox[]; selectedShown: Markup[]; look?: (m: Markup) => Markup | null };
 
 /** Paints `markups` in order (the page's static layer, and Story 7.2's tool previews). */
 function paintList(c: CanvasRenderingContext2D, markups: readonly Markup[], view: LayerView, calibration: Calibration | null, sink: PaintSink): void {
@@ -1119,6 +1126,7 @@ function paintList(c: CanvasRenderingContext2D, markups: readonly Markup[], view
   c.save();
   for (const one of markups) {
     const any = sink.look ? sink.look(shown(one)) : shown(one);
+    if (!any) continue;
     if (selected.has(any.id)) selectedShown.push(any);
     // Founder 2026-12-09 (Revu's Highlight): the markup tints what is under it.
     c.globalCompositeOperation = any.style.highlight ? "multiply" : "source-over";
@@ -1210,7 +1218,7 @@ function paintList(c: CanvasRenderingContext2D, markups: readonly Markup[], view
       const pts = devicePoints(dimensionOutline(any.points), view);
       if (!onCanvas(pts, any.style, view)) continue;
       if (selected.has(any.id)) strokeSelection(c, pts, view);
-      withOpacity(c, any.style, () => paintDimension(c, any.points, any.style, view, caption));
+      withOpacity(c, any.style, () => paintDimension(c, any.points, any.style, view, caption, any.captionOffset));
       continue;
     }
     if (any.type === "whiteout") {
@@ -1302,6 +1310,9 @@ export function paintMarkupsPreview(c: CanvasRenderingContext2D, markups: readon
   paintList(c, markups, view, calibration, { selected: new Set(), captions: [], boxes: [], selectedShown: [] });
 }
 
+/** How near the pointer picks a dimension (CSS px). */
+const PICK_DIMENSION_PX = 8;
+
 /** Ids for the pipe being drawn and its heads: the same each time, and none of a stored markup's. */
 const ghostId = (n: number) => `00000000-0000-7000-9000-${n.toString(16).padStart(12, "0")}`;
 
@@ -1388,9 +1399,13 @@ export const measurePainter: MarkupPainter = {
     // Founder 2026-12-23: the hoses and branches from pipes to the heads beside them.
     const joins = connectionMarkupsOf(now, scaleOfPage);
     if (joins.length > 0) paintMarkupsPreview(c, joins, view, calibration);
-    paintList(c, markups, view, calibration, { selected, captions, boxes, selectedShown, look: wallLook(now) });
-    // Head dimensions (the 4541 panel's toggle), over the markups; they are not picked or listed.
-    const dims = headDimensionsOf(now, () => ({ calibration, userUnit: view.userUnit }));
+    // Founder 2026-12-23: the site dimensions as the gesture has them, those switched off faint while choosing.
+    const choosing = pickingDimensions();
+    const measured = withWallsOf(now, following, kept);
+    paintList(c, markups, view, calibration, { selected, captions, boxes, selectedShown, look: wallLook(measured, choosing) });
+    // Head dimensions (the 4541 panel's toggle), over the markups; they are not listed.
+    const figures = siteFigures(measured, undefined, choosing);
+    const dims = [...figures.faint, ...figures.shown];
     if (dims.length > 0) paintList(c, dims, view, calibration, { selected: new Set(), captions: [], boxes: [], selectedShown: [] });
     // Story 5.2: the selection's handles, over everything.
     const handles = handlesOf(selectedShown.filter((m) => !isLocked(m)), view);
@@ -1452,6 +1467,12 @@ export const measurePainter: MarkupPainter = {
           paintMarkupsPreview(c, [ghost], view, calibrationOf(view.documentId, view.pageIndex));
           c.restore();
         }
+        return null;
+      }
+      // Founder 2026-12-23: the dimension a click would switch on or off.
+      if (pickingDimensions()) {
+        const hit = pointer ? dimensionAt(pointer, view.documentId, view.pageIndex, (PICK_DIMENSION_PX * view.dpr) / Math.max(1e-6, view.devicePerPt * view.userUnit)) : null;
+        if (hit) paintMarkupsPreview(c, [{ ...hit.markup, style: { ...hit.markup.style, color: view.colors.selection, width: hit.markup.style.width * 3, opacity: 1 } }], view, calibrationOf(view.documentId, view.pageIndex));
         return null;
       }
       const armed = stampStore.getState().armed;
@@ -1600,6 +1621,8 @@ export const measurePainter: MarkupPainter = {
     // Story 7.3: the armed tool, its top-left corner at the click; it stays armed (Esc returns to Select).
     // Story 9.10: in head mode (the Sprinkler panel's Head) a click adds a manual head.
     if (tool === "stamp" && placingHeads()) return placeHeadAt(point, at.documentId, at.pageIndex) ? "done" : "ignored";
+    // Founder 2026-12-23: Choose switches the dimension at the click on or off.
+    if (tool === "stamp" && pickingDimensions()) return toggleDimensionAt(point, at.documentId, at.pageIndex, at.tolerance * 2) ? "done" : "ignored";
     if (tool === "stamp") return placeStamp(stampStore.getState().armed, point, at.documentId, at.pageIndex) ? "done" : "ignored";
     // Story 7.7: a revision stamp centred on the click.
     if (tool === "revision") return placeRevision(point, at.documentId, pageId);
@@ -1929,7 +1952,7 @@ function inkStroke(phase: "start" | "move" | "end" | "cancel", point: Point, at:
 
 /** Story 5.8: a dimension's caption, its measured points' calibrated length. */
 function dimensionCaption(m: DimensionMarkup, calibration: Calibration | null, userUnit: number): { text: string; scaled: boolean } {
-  return lengthCaption(m.points.slice(0, 2), calibration, userUnit);
+  return dimensionFigure(m, calibration, userUnit);
 }
 
 /** Story 5.8: adds the picked image centred at `point` ("Add image"), then selects it with Select. */

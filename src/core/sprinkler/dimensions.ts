@@ -6,10 +6,13 @@
  *
  * The dimensions are ordinary dimension markups made on the fly (never stored), so the canvas, the
  * exported PDF and the print all draw them the way they draw a dimension. Pure.
+ *
+ * Founder 2026-12-23: each can be switched off by itself, so each has a key made of the heads and
+ * pipes it is measured between; it is off when the first of them (its owner) lists the key.
  */
 import type { Calibration } from "@/core/calibration/calibration";
 import type { Point } from "@/core/markup/geometry";
-import type { DimensionMarkup, MarkupStyle, ZoneMarkup } from "@/core/schema/markup";
+import type { DimensionMarkup, Markup, MarkupStyle, ZoneMarkup } from "@/core/schema/markup";
 
 import { connectionsOf } from "./connections";
 import { headCentre, pageScaleOf, toMm, toPage, type HeadMarkup, type PageScale } from "./heads";
@@ -36,6 +39,22 @@ const MIN_DIM = 50;
 const SAME = 5;
 
 type Seg = [Point, Point];
+
+/** Which switch of the panel a dimension answers to: between heads, to a wall, or along and between pipes. */
+export type DimensionKind = "heads" | "walls" | "pipes";
+/** What a dimension is measured between: `key` names it, `touches` are the heads and pipes it is of (its owner first). */
+export type DimensionId = { key: string; kind: DimensionKind; touches: readonly string[] };
+/** A dimension on the page and whether it is switched off by itself. */
+export type SiteDimension = DimensionId & { markup: DimensionMarkup; off: boolean };
+
+/** The dimension between two heads, whichever way round. */
+const betweenHeads = (a: string, b: string): DimensionId => {
+  const touches = a < b ? [a, b] : [b, a];
+  return { key: `h|${touches.join("|")}`, kind: "heads", touches };
+};
+
+/** Whether `id` is switched off by itself: its owner says so. */
+export const isOff = (id: DimensionId, owners: ReadonlyMap<string, Pick<Markup, "dimensionsOff">>): boolean => owners.get(id.touches[0])?.dimensionsOff?.includes(id.key) ?? false;
 
 const rot = (p: Point, a: number): Point => ({ x: p.x * Math.cos(a) - p.y * Math.sin(a), y: p.x * Math.sin(a) + p.y * Math.cos(a) });
 
@@ -86,12 +105,20 @@ function rowAngle(heads: readonly Point[], outer: readonly Point[]): number {
 
 /** The dimension segments of one zone, in mm (zone frame undone): [from, to] each. */
 export function headDimensionSegments(outer: readonly Point[], holes: readonly (readonly Point[])[], heads: readonly Point[]): Seg[] {
+  return zoneSegments(outer, holes, heads).map((z) => z.seg);
+}
+
+/** `from`: the head (its place in `heads`) the segment is measured at; `to`: the other head, or the way to the wall (0 along the row, 1 up, 2 back, 3 down). */
+type ZoneSegment = { seg: Seg; from: number; to: { head: number } | { wall: number } };
+
+function zoneSegments(outer: readonly Point[], holes: readonly (readonly Point[])[], heads: readonly Point[]): ZoneSegment[] {
   if (heads.length === 0 || outer.length < 3) return [];
   const theta = rowAngle(heads, outer);
   const loc = (p: Point) => rot(p, -theta);
   const rings = [outer, ...holes].map((r) => r.map(loc));
-  const pts = heads.map(loc).sort((a, b) => a.y - b.y || a.x - b.x);
-  const rows: Point[][] = [];
+  type At = Point & { i: number };
+  const pts: At[] = heads.map((h, i) => ({ ...loc(h), i })).sort((a, b) => a.y - b.y || a.x - b.x);
+  const rows: At[][] = [];
   for (const p of pts) {
     const last = rows[rows.length - 1];
     if (last && p.y - last[last.length - 1].y <= ROW_TOL) last.push(p);
@@ -99,13 +126,13 @@ export function headDimensionSegments(outer: readonly Point[], holes: readonly (
   }
   for (const r of rows) r.sort((a, b) => a.x - b.x);
 
-  const out: Seg[] = [];
-  const push = (a: Point, b: Point) => {
-    if (Math.hypot(b.x - a.x, b.y - a.y) >= MIN_DIM) out.push([rot(a, theta), rot(b, theta)]);
+  const out: ZoneSegment[] = [];
+  const push = (a: Point, b: Point, from: number, to: ZoneSegment["to"]) => {
+    if (Math.hypot(b.x - a.x, b.y - a.y) >= MIN_DIM) out.push({ seg: [rot(a, theta), rot(b, theta)], from, to });
   };
-  const wall = (p: Point, dx: number, dy: number) => {
+  const wall = (p: At, dx: number, dy: number) => {
     const t = rayToWall(p, { x: dx, y: dy }, rings);
-    if (Number.isFinite(t)) push(p, { x: p.x + dx * t, y: p.y + dy * t });
+    if (Number.isFinite(t)) push(p, { x: p.x + dx * t, y: p.y + dy * t }, p.i, { wall: dx > 0 ? 0 : dy > 0 ? 1 : dx < 0 ? 2 : 3 });
     return t;
   };
 
@@ -127,16 +154,16 @@ export function headDimensionSegments(outer: readonly Point[], holes: readonly (
         if (rayToWall(a, { x: 1, y: 0 }, rings) < gap - 1) {
           wall(a, 1, 0);
           wall(b, -1, 0);
-        } else push(a, { x: b.x, y: a.y });
+        } else push(a, { x: b.x, y: a.y }, a.i, { head: b.i });
       }
       wall(last, 1, 0);
     }
     // Across the rows, at the row's first head: up to the row before (or the wall when it is nearer
     // or there is none), and down to the wall from the last row (or when a wall is nearer than the next row).
     const up = rayToWall(first, { x: 0, y: -1 }, rings);
-    const prevY = ri > 0 ? rows[ri - 1][0].y : null;
-    if (prevY === null || up < first.y - prevY - 1) wall(first, 0, -1);
-    else push({ x: first.x, y: prevY }, first);
+    const prev = ri > 0 ? rows[ri - 1][0] : null;
+    if (prev === null || up < first.y - prev.y - 1) wall(first, 0, -1);
+    else push({ x: first.x, y: prev.y }, first, prev.i, { head: first.i });
     const down = rayToWall(first, { x: 0, y: 1 }, rings);
     const nextY = ri + 1 < rows.length ? rows[ri + 1][0].y : null;
     if (nextY === null || down < nextY - first.y - 1) wall(first, 0, 1);
@@ -147,9 +174,46 @@ export function headDimensionSegments(outer: readonly Point[], holes: readonly (
 const dimId = (n: number) => `00000000-0000-7000-8000-${n.toString(16).padStart(12, "0")}`;
 
 /**
- * The head dimensions of `zone` as dimension markups on its page (ids from `firstId` up; they are
- * never stored). Empty on an uncalibrated page.
+ * The head dimensions of `zone` on its page (ids from `firstId` up; they are never stored). Empty on
+ * an uncalibrated page. `style`: how they are drawn.
  */
+export function zoneDimensions(
+  zone: ZoneMarkup,
+  heads: readonly HeadMarkup[],
+  calibration: Pick<Calibration, "xFactor" | "yFactor"> | null,
+  userUnit = 1,
+  firstId = 0,
+  style: MarkupStyle = HEAD_DIMENSION_STYLE,
+): (DimensionId & { markup: DimensionMarkup })[] {
+  if (!calibration || heads.length === 0) return [];
+  const s = pageScaleOf(calibration, userUnit);
+  const mm = (r: readonly Point[]) => r.map((p) => toMm(p, s));
+  const segs = zoneSegments(
+    mm(zone.points),
+    (zone.holes ?? []).map(mm),
+    heads.map((h) => toMm(headCentre(h), s)),
+  );
+  return segs.map(({ seg: [a, b], from, to }, i) => {
+    const pa = toPage(a, s);
+    const pb = toPage(b, s);
+    const at = heads[from].id;
+    return {
+      ...("head" in to ? betweenHeads(at, heads[to.head].id) : { key: `w|${at}|${to.wall}`, kind: "walls" as const, touches: [at] }),
+      markup: {
+        id: dimId(firstId + i),
+        pageId: zone.pageId,
+        createdAt: "",
+        style,
+        type: "dimension" as const,
+        site: true as const,
+        // The dimension line runs through the measured points themselves (no offset).
+        points: [pa, pb, { x: (pa.x + pb.x) / 2, y: (pa.y + pb.y) / 2 }],
+      },
+    };
+  });
+}
+
+/** The same, as dimension markups alone. */
 export function headDimensions(
   zone: ZoneMarkup,
   heads: readonly HeadMarkup[],
@@ -157,31 +221,11 @@ export function headDimensions(
   userUnit = 1,
   firstId = 0,
 ): DimensionMarkup[] {
-  if (!calibration || heads.length === 0) return [];
-  const s = pageScaleOf(calibration, userUnit);
-  const mm = (r: readonly Point[]) => r.map((p) => toMm(p, s));
-  const segs = headDimensionSegments(
-    mm(zone.points),
-    (zone.holes ?? []).map(mm),
-    heads.map((h) => toMm(headCentre(h), s)),
-  );
-  return segs.map(([a, b], i) => {
-    const pa = toPage(a, s);
-    const pb = toPage(b, s);
-    return {
-      id: dimId(firstId + i),
-      pageId: zone.pageId,
-      createdAt: "",
-      style: HEAD_DIMENSION_STYLE,
-      type: "dimension" as const,
-      // The dimension line runs through the measured points themselves (no offset).
-      points: [pa, pb, { x: (pa.x + pb.x) / 2, y: (pa.y + pb.y) / 2 }],
-    };
-  });
+  return zoneDimensions(zone, heads, calibration, userUnit, firstId).map((d) => d.markup);
 }
 
 /** A distance between heads or pipes outside the rooms (mm), whether it breaks a rule, and the pipes it is measured on. */
-export type OpenDimension = { a: Point; b: Point; bad: boolean; pipes: readonly string[]; offset: boolean };
+export type OpenDimension = { a: Point; b: Point; bad: boolean; pipes: readonly string[]; offset: boolean; id: DimensionId };
 
 /** Two pipes within this angle (radians) run alongside each other. */
 const PARALLEL = (2 * Math.PI) / 180;
@@ -208,9 +252,10 @@ export function openDimensions(
   zones: ReadonlySet<string> = new Set(),
 ): OpenDimension[] {
   const out: OpenDimension[] = [];
-  const add = (a: Point, b: Point, bad: boolean, on: readonly string[], offset: boolean) => {
-    if (Math.hypot(b.x - a.x, b.y - a.y) >= MIN_DIM) out.push({ a, b, bad, pipes: on, offset });
+  const add = (a: Point, b: Point, bad: boolean, on: readonly string[], offset: boolean, id: DimensionId) => {
+    if (Math.hypot(b.x - a.x, b.y - a.y) >= MIN_DIM) out.push({ a, b, bad, pipes: on, offset, id });
   };
+  const ofPipe = (what: string, ...touches: string[]): DimensionId => ({ key: [what, ...touches].join("|"), kind: "pipes", touches });
   const outside = (d: number, max: number, min: number) => d > max + 1 || d < min - 1;
   const onPipe = new Set<string>();
   const zoneOf = (h: HeadMarkup | undefined) => (h?.head.zoneId && zones.has(h.head.zoneId) ? h.head.zoneId : null);
@@ -229,11 +274,11 @@ export function openDimensions(
       const gap = t - on[i - 1].t;
       widest = Math.max(widest, gap);
       const r = ruleOf(head);
-      if (!sameZone(head, on[i - 1].head)) add(at(on[i - 1].t), at(t), r !== null && outside(gap, r.Smax * 1000, r.Smin * 1000), [pipe.id], true);
+      if (!sameZone(head, on[i - 1].head)) add(at(on[i - 1].t), at(t), r !== null && outside(gap, r.Smax * 1000, r.Smin * 1000), [pipe.id], true, betweenHeads(on[i - 1].head.id, head.id));
     });
     if (on.length > 0) {
-      add(at(0), at(on[0].t), false, [pipe.id], true);
-      add(at(on[on.length - 1].t), at(line.length), false, [pipe.id], true);
+      add(at(0), at(on[0].t), false, [pipe.id], true, ofPipe("s", pipe.id));
+      add(at(on[on.length - 1].t), at(line.length), false, [pipe.id], true, ofPipe("e", pipe.id));
     }
     return { pipe, ...line, dir, on, rule, widest, at };
   });
@@ -263,12 +308,13 @@ export function openDimensions(
     }
     for (const b of [best.left, best.right]) {
       if (!b) continue;
-      const pair = [p.pipe.id, b.q.pipe.id].sort().join(" ");
+      const two = [p.pipe.id, b.q.pipe.id].sort();
+      const pair = two.join(" ");
       if (pairs.has(pair)) continue;
       pairs.add(pair);
       const spacing = Math.max(p.widest, b.q.widest) / 1000;
       const limit = spacing > 0 ? rowSpacingLimit(p.rule, Math.min(spacing, p.rule.Smax)) : p.rule.Smax;
-      add(b.from, b.to, outside(b.d, limit * 1000, p.rule.Smin * 1000), [p.pipe.id, b.q.pipe.id], false);
+      add(b.from, b.to, outside(b.d, limit * 1000, p.rule.Smin * 1000), [p.pipe.id, b.q.pipe.id], false, ofPipe("p", ...two));
     }
   }
 
@@ -278,7 +324,7 @@ export function openDimensions(
   for (const run of runs) {
     const mine = connections.filter((c) => c.pipe === run.pipe).sort((x, y) => x.t - y.t);
     if (mine.length === 0) continue;
-    for (const c of mine) if (c.kind === "branch") add(c.line[0], c.line[1], false, [run.pipe.id], true);
+    for (const c of mine) if (c.kind === "branch") add(c.line[0], c.line[1], false, [run.pipe.id], true, ofPipe("b", c.head.id, run.pipe.id));
     const sides = mine.map((c) => c.side);
     const inRow = Math.max(...sides) - Math.min(...sides) <= ROW_TOL;
     // The pipe's own heads have their figures along it: heads either side are left to the figures below.
@@ -293,7 +339,7 @@ export function openDimensions(
       const to = toMm(headCentre(c.head), s);
       const r = ruleOf(c.head);
       const bad = r !== null && (gap > r.Smax * 1000 + 1 || Math.hypot(to.x - from.x, to.y - from.y) < r.Smin * 1000 - 1);
-      if (!sameZone(c.head, last.head)) add(inRow ? from : run.at(last.t), inRow ? to : run.at(c.t), bad, [run.pipe.id], !inRow);
+      if (!sameZone(c.head, last.head)) add(inRow ? from : run.at(last.t), inRow ? to : run.at(c.t), bad, [run.pipe.id], !inRow, betweenHeads(last.head.id, c.head.id));
       last = c;
     }
   }
@@ -310,14 +356,14 @@ export function openDimensions(
       const rule = ruleOf(h);
       if (!rule) continue;
       const reach = NEIGHBOUR_HEADS * rule.Smax * 1000;
-      let next: { d: number; c: Point } | null = null;
+      let next: { d: number; c: Point; id: string } | null = null;
       for (const o of alone) {
         const d = o.c[u] - c[u];
         if (o.h === h || o.h.pageId !== h.pageId || d <= MIN_DIM || d > reach || Math.abs(o.c[v] - c[v]) > ROW_TOL) continue;
         // Along the pipe both are joined to: shown already.
         const run = chained.get(h.id);
         if (run && run === chained.get(o.h.id) && Math.abs(run.dir[u]) > Math.SQRT1_2) continue;
-        if (!next || d < next.d) next = { d, c: o.c };
+        if (!next || d < next.d) next = { d, c: o.c, id: o.h.id };
       }
       if (!next) continue;
       const { d } = next;
@@ -325,14 +371,14 @@ export function openDimensions(
       const before = seen.find((k) => k.page === h.pageId && Math.abs(k.from - c[u]) <= ROW_TOL && Math.abs(k.d - d) <= SAME && c[v] - k.row <= reach);
       if (before) before.row = c[v];
       else seen.push({ page: h.pageId, from: c[u], d, row: c[v] });
-      if (!before || bad) add(c, next.c, bad, [], false);
+      if (!before || bad) add(c, next.c, bad, [], false, betweenHeads(h.id, next.id));
     }
   }
   return out;
 }
 
-/** `dims` as dimension markups on `pageId` (ids from `firstId` up; never stored). */
-export function openDimensionMarkups(dims: readonly OpenDimension[], pageId: string, s: PageScale, firstId: number): DimensionMarkup[] {
+/** `dims` as dimension markups on `pageId` (ids from `firstId` up; never stored). `size`: their figures' size, their line width and how far those along a pipe stand off it; absent: by their length. */
+export function openDimensionMarkups(dims: readonly OpenDimension[], pageId: string, s: PageScale, firstId: number, size?: { fontSize: number; width: number; offset: number }): DimensionMarkup[] {
   return dims.map((d, i) => {
     const a = toPage(d.a, s);
     const b = toPage(d.b, s);
@@ -341,13 +387,14 @@ export function openDimensionMarkups(dims: readonly OpenDimension[], pageId: str
     // Off the pipe to the upper side of the page (the left of a pipe that runs straight up it).
     let n = { x: -(b.y - a.y) / len, y: (b.x - a.x) / len };
     if (n.y < -1e-6 || (Math.abs(n.y) <= 1e-6 && n.x > 0)) n = { x: -n.x, y: -n.y };
-    const o = d.offset ? PIPE_DIMENSION_OFFSET_PT : 0;
+    const o = d.offset ? (size?.offset ?? PIPE_DIMENSION_OFFSET_PT) : 0;
     return {
       id: dimId(firstId + i),
       pageId,
       createdAt: "",
-      style: { ...(d.bad ? BAD_DIMENSION_STYLE : HEAD_DIMENSION_STYLE), fontSize: openFontSize(len) },
+      style: { ...(d.bad ? BAD_DIMENSION_STYLE : HEAD_DIMENSION_STYLE), ...(size ? { fontSize: size.fontSize, width: size.width * (d.bad ? 2 : 1) } : { fontSize: openFontSize(len) }) },
       type: "dimension" as const,
+      site: true as const,
       points: [a, b, { x: mid.x + n.x * o, y: mid.y + n.y * o }],
     };
   });

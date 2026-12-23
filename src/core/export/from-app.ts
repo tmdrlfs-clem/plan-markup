@@ -21,7 +21,7 @@ import { angleCaption } from "@/core/measure/angle";
 import { areaCaption, areaCaptionText } from "@/core/measure/area";
 import { circleCaption, circleThrough } from "@/core/measure/circle";
 import { arcGeometry } from "@/core/markup/arc";
-import { lengthCaption } from "@/core/measure/length";
+import { dimensionFigure, lengthCaption } from "@/core/measure/length";
 import type { Layer as AppLayer } from "@/core/schema/layer";
 import type { Markup as AppMarkup, MarkupStyle } from "@/core/schema/markup";
 
@@ -112,7 +112,7 @@ export function captionText(m: AppMarkup, cal: AppCalibration | null, userUnit: 
     case "polylength":
       return lengthCaption(m.points, cal, userUnit).text;
     case "dimension":
-      return lengthCaption(m.points.slice(0, 2), cal, userUnit).text;
+      return dimensionFigure(m, cal, userUnit).text;
     default:
       return undefined;
   }

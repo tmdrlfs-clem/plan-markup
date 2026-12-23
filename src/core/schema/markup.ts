@@ -134,6 +134,8 @@ const base = {
   guide: z.literal(true).optional(),
   /** A sprinkler pipe: a line heads sit on (absent: not one). */
   pipe: pipeMetaSchema.optional(),
+  /** Founder 2026-12-23: the site dimensions starting at this head or pipe that are switched off, by their keys (core/sprinkler/dimensions). */
+  dimensionsOff: z.array(z.string().max(120)).max(500).optional(),
 };
 
 /**
@@ -266,7 +268,18 @@ export const imageMarkupSchema = z.object({
  * (parallel to them); its length comes from the page's calibration when shown, never stored.
  */
 /** `wall` (founder 2026-12-23): a sprinkler head's distance to a wall: it starts at the head, follows it, and ends on the wall. */
-export const dimensionMarkupSchema = z.object({ ...base, type: z.literal("dimension"), points: threePoints, wall: z.literal(true).optional() });
+export const dimensionMarkupSchema = z.object({
+  ...base,
+  type: z.literal("dimension"),
+  points: threePoints,
+  wall: z.literal(true).optional(),
+  /** A wall distance switched off by itself (absent: shown). */
+  off: z.literal(true).optional(),
+  /** A dimension worked out from heads and pipes: made on the fly, never stored. */
+  site: z.literal(true).optional(),
+  /** Its caption moved off its usual place, clear of others (page units); made on the fly too. */
+  captionOffset: pointSchema.optional(),
+});
 
 /**
  * Story 5.9: an underline or a strikethrough of PDF text: the selected glyph boxes, four points a

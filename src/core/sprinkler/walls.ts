@@ -4,7 +4,7 @@
  * and furniture are lines too. When the designer has shown which lines are walls (Dynamic fill's
  * Alt+click) only those count. Otherwise a wall is taken to be
  * two long lines side by side, a wall's thickness apart: its two faces, drawn or the edges of a filled
- * shape. It is a proposal; the designer drags an end that is wrong. Lengths mm. Framework-free.
+ * shape. The frame round a tag's text and a long light are closed boxes, not walls. It is a proposal; the designer drags an end that is wrong. Lengths mm. Framework-free.
  */
 import type { Point } from "@/core/markup/geometry";
 
@@ -19,6 +19,10 @@ const MIN_WALL_LINE = 700;
 const MIN_PICKED_LINE = 100;
 /** The faces of a wall are this far apart (mm). */
 const THICKNESS = { min: 50, max: 450 } as const;
+/** A closed box no longer than this many times its width is a tag's frame, a light or a grille, not a piece of wall. */
+const BOX = 6;
+/** The corners of a box meet within this (mm). */
+const CORNER = 5;
 /** A line this far (radians) from square to the direction measured is not the wall that stops it. */
 const SQUARE = (10 * Math.PI) / 180;
 /** How many of the ways the lines run are tried. */
@@ -30,6 +34,51 @@ type Line = { a: Point; b: Point; style: number };
 
 /** The lines near a point, in mm, long enough to be walls. `any`: each of them is one, not only two side by side. */
 export type WallLines = { lines: readonly Line[]; any: boolean };
+
+/** `lines` without the two long sides of closed boxes (BOX); `work`: every line of the page, for the short sides. */
+function withoutBoxes(lines: readonly Line[], { coords, count }: Linework, s: Scale): readonly Line[] {
+  const long = lines.filter(({ a, b }) => Math.hypot(b.x - a.x, b.y - a.y) <= BOX * THICKNESS.max);
+  if (long.length < 2) return lines;
+  const cell = (v: number) => Math.round(v / CORNER);
+  const near = (p: Point, q: Point) => Math.abs(p.x - q.x) <= CORNER && Math.abs(p.y - q.y) <= CORNER;
+  // The short lines that start at an end of a long one, by that end's cell.
+  const from = new Map<string, Point[]>();
+  for (const { a, b } of long) for (const p of [a, b]) for (const i of [-1, 0, 1]) for (const j of [-1, 0, 1]) from.set(`${cell(p.x) + i},${cell(p.y) + j}`, []);
+  for (let i = 0; i < count; i++) {
+    const p = { x: coords[4 * i] * s.x, y: coords[4 * i + 1] * s.y };
+    const q = { x: coords[4 * i + 2] * s.x, y: coords[4 * i + 3] * s.y };
+    const L = Math.hypot(q.x - p.x, q.y - p.y);
+    if (L < THICKNESS.min || L > THICKNESS.max) continue;
+    from.get(`${cell(p.x)},${cell(p.y)}`)?.push(p, q);
+    from.get(`${cell(q.x)},${cell(q.y)}`)?.push(q, p);
+  }
+  /** Where the short lines from `p` go, seen from it. */
+  const sides = (p: Point): Point[] => {
+    const out: Point[] = [];
+    for (const i of [-1, 0, 1])
+      for (const j of [-1, 0, 1]) {
+        const ends = from.get(`${cell(p.x) + i},${cell(p.y) + j}`) ?? [];
+        for (let k = 0; k < ends.length; k += 2) if (near(ends[k], p)) out.push({ x: ends[k + 1].x - ends[k].x, y: ends[k + 1].y - ends[k].y });
+      }
+    return out;
+  };
+  const boxed = new Set<Line>();
+  for (const line of long) {
+    const { a, b } = line;
+    const L = Math.hypot(b.x - a.x, b.y - a.y);
+    const ends = sides(b);
+    const closed = sides(a).some((u) => {
+      const t = Math.hypot(u.x, u.y);
+      if (L > BOX * t || Math.abs(u.x * (b.x - a.x) + u.y * (b.y - a.y)) > Math.sin(SQUARE) * t * L) return false;
+      if (!ends.some((v) => near(u, v))) return false;
+      const c = { x: a.x + u.x, y: a.y + u.y };
+      const d = { x: b.x + u.x, y: b.y + u.y };
+      return long.some((o) => o !== line && ((near(o.a, c) && near(o.b, d)) || (near(o.a, d) && near(o.b, c))));
+    });
+    if (closed) boxed.add(line);
+  }
+  return boxed.size > 0 ? lines.filter((l) => !boxed.has(l)) : lines;
+}
 
 /**
  * The lines within `reach` (mm) of any of `around` (page points) that may be walls. `walls`: 1 for each
@@ -55,7 +104,7 @@ export function wallLines(work: Linework, around: readonly Point[], reach: numbe
     if (Math.hypot(bx - ax, by - ay) < min) continue;
     lines.push({ a: { x: ax, y: ay }, b: { x: bx, y: by }, style: styles?.[i] ?? 0 });
   }
-  return { lines, any: picked };
+  return { lines: picked ? lines : withoutBoxes(lines, work, s), any: picked };
 }
 
 /** The directions (radians, 0 to 90°) most of the lines near `p` (mm) run in or square to, the longest in all first. */

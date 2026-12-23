@@ -90,15 +90,12 @@ export async function prepare(choice: Pick<ExportChoice, "pages" | "includeHidde
   const state = editorStore.getState();
   // Story 9.2: zones are design data, never exported or printed.
   const stored = markupsOf(state, documentId);
-  // Head dimensions are exported and printed while the 4541 panel's toggle is on.
-  const dims = headDimensionsOf(stored, (pageId) => {
-    const i = v.pages.findIndex((_, k) => pageIdOf(documentId, k) === pageId);
-    const u = v.pages[i]?.userUnit;
-    return i < 0 ? null : { calibration: v.calibrations[pageId] ?? null, userUnit: u && u > 0 ? u : 1 };
-  });
+  // Head dimensions are exported and printed as they are shown: those switched off are not.
+  const dims = headDimensionsOf(stored);
   // Founder 2026-12-23: so are the hoses and branches that join heads to pipes, always.
   const joins = connectionMarkupsOf(choice.includeHidden ? stored : stored.filter((m) => isShown(m, state)), scaleOfPage);
-  const markups = [...joins, ...stored.filter((m) => m.type !== "zone" && !m.guide).map(wallLook(stored)), ...dims];
+  const look = wallLook(stored);
+  const markups = [...joins, ...stored.filter((m) => m.type !== "zone" && !m.guide).flatMap((m) => look(m) ?? []), ...dims];
   const pages = choice.pages
     .filter((i) => i >= 0 && i < v.pageCount)
     .map((i) => {

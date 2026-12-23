@@ -8,7 +8,7 @@ import { DEFAULT_MARKUP_STYLE, type Markup } from "@/core/schema/markup";
 import { manualHead } from "@/core/sprinkler/heads";
 import { pipeWithHeads } from "@/core/sprinkler/pipes";
 import { wallDimension } from "@/core/sprinkler/wall-dimensions";
-import { resetEditor, setDocLayers, setDocMarkups } from "@/features/editor";
+import { resetEditor, resetHeadDimensions, setDimensionKind, setDocLayers, setDocMarkups, setHeadDimensionsOn } from "@/features/editor";
 import { viewerStore } from "@/features/viewer";
 
 import { isFlattenShortcut } from "./export-dialog";
@@ -50,6 +50,7 @@ function show(over: object = {}) {
 }
 
 afterEach(() => {
+  resetHeadDimensions();
   resetEditor();
   viewerStore.setState({ file: null, documentId: null, pageCount: 0, pages: [], standIn: false, calibrations: {} } as never);
 });
@@ -188,5 +189,43 @@ describe("a pipe that connects heads", () => {
     expect(subjects(jobs[1])).not.toContain("Flexi hose");
     await runExport({ pages: [0], includeHidden: true }, deps);
     expect(subjects(jobs[2]).filter((s) => s === "Flexi hose")).toHaveLength(2);
+  });
+});
+
+// Founder 2026-12-23: the print shows the site dimensions as the screen does.
+describe("site dimensions", () => {
+  it("are written as shown: sized for A3, in millimetres without the unit; not those switched off", async () => {
+    const k = factorForRatio(100);
+    const scale = { x: k, y: k };
+    const page = pageIdOf(SHA, 0);
+    // An A1 sheet: twice the length of A3.
+    show({ pages: [{ width: 2383.94, height: 1683.78, rotate: 0 }], pageCount: 1, calibrations: { [page]: { xFactor: k, yFactor: k, unit: "m", precision: "0.00", source: "ratio", ratio: 100 } } });
+    const at = "2026-12-23T00:00:00.000Z";
+    const id = () => `00000000-0000-7000-8000-${String(++n).padStart(12, "0")}`;
+    const [a, b] = [1000, 4600].map((x) => manualHead({ x, y: 1000 }, page, null, "OH1", scale, id(), at));
+    const wall = wallDimension({ x: 1000, y: 1000 }, { x: 0, y: 1000 }, page, scale, at, id());
+    const jobs: ExportJob[] = [];
+    const write: ExportDeps["write"] = async (_, job) => {
+      jobs.push(job);
+      return { bytes: new Uint8Array(), annotations: 0, flattened: 0, pages: 1 };
+    };
+    const written = async (markups: Markup[]) => {
+      setDocMarkups(SHA, markups);
+      await runExport({ pages: [0], includeHidden: true }, { decode: async () => null, write, save: () => undefined });
+      return jobs
+        .at(-1)!
+        .pages[0].model.markups.filter((m) => m.type === "dimension")
+        .map((m) => [m.valueText, Math.round(m.labelSize!)]);
+    };
+    // A wall distance is there until the dimensions are switched off; the worked-out ones once they are on.
+    expect(await written([a, b, wall])).toEqual([["1000", 14]]);
+    setHeadDimensionsOn(true);
+    expect(await written([a, b, wall])).toEqual([["1000", 14], ["3600", 14]]);
+    setDimensionKind("walls", false);
+    expect(await written([a, b, wall])).toEqual([["3600", 14]]);
+    setDimensionKind("walls", true);
+    expect(await written([{ ...a, dimensionsOff: [`h|${[a.id, b.id].sort().join("|")}`] } as Markup, b, { ...wall, off: true } as Markup])).toEqual([]);
+    setHeadDimensionsOn(false);
+    expect(await written([a, b, wall])).toEqual([]);
   });
 });
