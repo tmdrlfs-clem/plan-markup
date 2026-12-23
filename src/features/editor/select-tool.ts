@@ -26,7 +26,7 @@ import { toast } from "@/components/ui/toast-store";
 import { invertOp, removeMarkupsOp, reorderMarkupsOp, type DocOp } from "@/core/commands/ops";
 import { pageIdOf } from "@/core/calibration/calibration";
 import { uuidv7 } from "@/core/ids/uuid";
-import { rectOf, translateMarkup, type Point, type Rect } from "@/core/markup/geometry";
+import { markupBounds, rectOf, translateMarkup, type Point, type Rect } from "@/core/markup/geometry";
 import { alignOffsets, stepOrder, unitsOf, withGroups, withPageOrder, type OrderStep } from "@/core/markup/arrange";
 import { MarkupIndex } from "@/core/markup/markup-index";
 import {
@@ -43,6 +43,9 @@ import {
 } from "@/core/markup/transform";
 import { selfIntersects } from "@/core/measure/area";
 import type { Markup } from "@/core/schema/markup";
+import { headCentre, isHead } from "@/core/sprinkler/heads";
+import { isPipe, ontoPipeDelta, pipeEffects, pipeHeadIds } from "@/core/sprinkler/pipes";
+import { attachedWalls, isWallDimension, withWallEnd, type WallDimension } from "@/core/sprinkler/wall-dimensions";
 import { LOCKED_CURSOR, notifyMarkups, type LayerView, type SelectContext, type SelectionKey } from "@/features/viewer";
 
 import { revealFlag, ruleMarkerAt } from "./rule-markers";
@@ -50,6 +53,8 @@ import { editorStore, isLocked, isShown, markupsOf, setMarkupMenu, setMoveDrag, 
 import { boxOf, handleAt, handlesOf } from "./handles";
 import { executeOp, undoActive } from "./undo-store";
 import { paintFormat } from "./properties";
+import { scaleOfPage } from "./page-scale";
+import { wallStopsOf } from "./wall-dimensions";
 
 /** A press that moves less than this (CSS px) is a click. */
 export const CLICK_PX = 3;
@@ -70,6 +75,10 @@ export const ADD_VERTEX = "Add vertex";
 export const DELETE_VERTEX = "Delete vertex";
 export const CROSSING_AREA_DELETE = "Without that vertex the area would cross itself, so it stays.";
 export const CROSSING_ZONE_DELETE = "Without that vertex the zone would cross itself, so it stays.";
+/** Founder 2026-12-23: a wall distance's end put onto another line. */
+export const MOVE_WALL_END = "Move wall end";
+/** The end stops at a line this near the pointer (CSS px). */
+const WALL_STOP_PX = 10;
 export const COPY_MARKUP = "Copy markup";
 export const COPY_MARKUPS = "Copy markups";
 export const PASTE_MARKUP = "Paste markup";
@@ -101,7 +110,8 @@ const ROTATE_FINE_STEP = 1;
 type Edit =
   | { kind: "resize"; at: HandleAt; box: Rect; before: Markup[] }
   | { kind: "rotate"; box: Rect; before: Markup[] }
-  | { kind: "vertex"; index: number; before: Markup[] }
+  /** `stops`: a wall distance's end stops at these lines (founder 2026-12-23). */
+  | { kind: "vertex"; index: number; before: Markup[]; stops?: readonly number[] }
   /** Founder 2026-12-02: a vertex added after `index`, from the middle of its edge. */
   | { kind: "insert"; index: number; before: Markup[] }
   | { kind: "copy"; before: Markup[]; ids: string[] };
@@ -140,11 +150,16 @@ function indexOf(documentId: string, pageIndex: number, userUnit: number): Marku
 
 type CaptionAt = (view: LayerView, device: Point) => string | null;
 
+const inside = (r: Rect, p: Point) => p.x >= r.x && p.x <= r.x + r.width && p.y >= r.y && p.y <= r.y + r.height;
+
 /** The markup at the pointer: a caption first (it sits over its markup), then the geometry. */
 function hitAt(point: Point, at: SelectContext, captionAt: CaptionAt): Markup | null {
   const index = indexOf(at.documentId, at.pageIndex, at.view.userUnit);
   const caption = captionAt(at.view, at.device);
-  return (caption ? index.markups.find((m) => m.id === caption) : undefined) ?? index.hit(point, at.tolerance);
+  const hit = (caption ? index.markups.find((m) => m.id === caption) : undefined) ?? index.hit(point, at.tolerance);
+  // A wall distance starts at its head's centre: on the head's symbol it is the head that is picked.
+  if (hit && isWallDimension(hit)) return index.markups.find((m) => isHead(m) && inside(markupBounds(m), point)) ?? hit;
+  return hit;
 }
 
 /** The selected markups on the context's page, as stored, in drawing order. */
@@ -166,6 +181,50 @@ function grouped(at: { documentId: string; pageIndex: number }, ids: readonly st
     markupsOf(editorStore.getState(), at.documentId).filter((m) => m.pageId === pageId),
     ids,
   );
+}
+
+/** `markups` and the heads on the pipes among them, in drawing order: a pipe and its heads act as one (founder 2026-12-22). */
+function withPipeHeads(at: { documentId: string }, markups: Markup[]): Markup[] {
+  if (!markups.some(isPipe)) return markups;
+  const all = markupsOf(editorStore.getState(), at.documentId);
+  const ids = markups.map((m) => m.id);
+  const wanted = new Set([...ids, ...pipeHeadIds(ids, all, scaleOfPage)]);
+  return all.filter((m) => wanted.has(m.id));
+}
+
+/** `markups` without the wall distances that are a head's: they follow it, the wall stays (founder 2026-12-23). */
+function withoutWalls(at: { documentId: string }, markups: Markup[]): Markup[] {
+  if (!markups.some(isWallDimension)) return markups;
+  const attached = attachedWalls(markupsOf(editorStore.getState(), at.documentId), scaleOfPage);
+  return markups.filter((m) => !attached.has(m.id));
+}
+
+/** The markups a move takes along: the selected ones that may change, with their pipes' heads. */
+function movingIds(at: { documentId: string; pageIndex: number }): string[] {
+  return withoutWalls(at, withPipeHeads(at, editableOnPage(at)))
+    .filter((m) => !isLocked(m))
+    .map((m) => m.id);
+}
+
+/** What copying `markups` copies: with their pipes' heads, without wall distances (a copy has walls of its own) unless there is nothing else. */
+function copied(at: { documentId: string }, markups: Markup[]): Markup[] {
+  const kept = withoutWalls(at, withPipeHeads(at, markups));
+  return kept.length > 0 ? kept : markups;
+}
+
+/** The edit that drags the wall end of the wall distance `m`. */
+function wallEdit(m: WallDimension, at: SelectContext): Edit {
+  return { kind: "vertex", index: 1, before: [m], stops: wallStopsOf(m, at.pageIndex) };
+}
+
+/** A drag by `d`: heads dragged by one of them go onto a pipe within its reach (founder 2026-12-22). */
+function dragDelta(g: Gesture, d: Point): Point {
+  if (!g.hit || !isHead(g.hit) || g.at.ctrl) return d;
+  const moving = editableOnPage(g.at);
+  const scale = scaleOfPage(g.hit.pageId);
+  if (!scale || moving.some((m) => !isHead(m))) return d;
+  const pipes = markupsOf(editorStore.getState(), g.at.documentId).filter(isPipe).filter((p) => p.pageId === g.hit!.pageId && isShown(p));
+  return pipes.length > 0 ? ontoPipeDelta(headCentre(g.hit), d, pipes, scale) : d;
 }
 
 let lockedNoteAt = -Infinity;
@@ -226,6 +285,9 @@ function edited(e: Edit, g: Gesture, point: Point): Markup[] {
     case "vertex": {
       const [m] = e.before;
       const v = m.points[e.index];
+      const scale = isWallDimension(m) ? scaleOfPage(m.pageId) : null;
+      // A wall distance's end stays on its line and stops at the drawing's lines.
+      if (isWallDimension(m) && scale) return [withWallEnd(m, { x: v.x + d.x, y: v.y + d.y }, e.stops ?? [], WALL_STOP_PX * g.at.px * scale.x, scale)];
       return [setVertex(m, e.index, { x: v.x + d.x, y: v.y + d.y })];
     }
     case "insert": {
@@ -246,7 +308,12 @@ function edited(e: Edit, g: Gesture, point: Point): Markup[] {
 function showEdit(e: Edit, g: Gesture, point: Point): void {
   const after = edited(e, g, point);
   if (e.kind === "copy") setPreview({ documentId: g.at.documentId, changed: {}, added: after });
-  else setPreview({ documentId: g.at.documentId, changed: Object.fromEntries(after.map((m) => [m.id, m])), added: [] });
+  else {
+    // A pipe's heads follow its edit, come up on its new length or go with what is cut off.
+    const all = e.before.some(isPipe) ? markupsOf(editorStore.getState(), g.at.documentId) : [];
+    const { after: changed, added, dropped } = pipeEffects(e.before, after, all, scaleOfPage);
+    setPreview({ documentId: g.at.documentId, changed: Object.fromEntries(changed.map((m) => [m.id, m])), added, removed: dropped.map((h) => h.id) });
+  }
 }
 
 /** Story 5.2: keeps an edit as one undo step (an area edited into a crossing outline goes back, D6). */
@@ -264,7 +331,7 @@ function commitEdit(e: Edit, g: Gesture, point: Point): void {
     toast({ title: after[0].type === "zone" ? CROSSING_ZONE : CROSSING_AREA, variant: "info" });
     return;
   }
-  const label = e.kind === "insert" ? ADD_VERTEX : e.kind === "vertex" ? MOVE_VERTEX : e.kind === "resize" ? (many ? RESIZE_MARKUPS : RESIZE_MARKUP) : many ? ROTATE_MARKUPS : ROTATE_MARKUP;
+  const label = isWallDimension(e.before[0]) && e.kind === "vertex" ? MOVE_WALL_END : e.kind === "insert" ? ADD_VERTEX : e.kind === "vertex" ? MOVE_VERTEX : e.kind === "resize" ? (many ? RESIZE_MARKUPS : RESIZE_MARKUP) : many ? ROTATE_MARKUPS : ROTATE_MARKUP;
   executeOp({ kind: "markups.update", documentId, before: e.before, after }, label);
 }
 
@@ -319,15 +386,19 @@ export function selectGesture(phase: "start" | "move" | "end" | "cancel", point:
     const selected = editableOnPage(at);
     const handles = handlesOf(selected, at.view);
     const handle = handleAt(handles, at.device, at.view.dpr);
+    // What a resize or a turn of several markups changes.
+    const changing = selected.length > 1 ? withoutWalls(at, selected) : selected;
     if (handle && handles) {
       const edit: Edit =
         handle.kind === "resize"
-          ? { kind: "resize", at: handle.at, box: handles.box, before: selected }
+          ? { kind: "resize", at: handle.at, box: handles.box, before: changing }
           : handle.kind === "rotate"
-            ? { kind: "rotate", box: handles.box, before: selected }
+            ? { kind: "rotate", box: handles.box, before: changing }
             : handle.kind === "insert"
               ? { kind: "insert", index: handle.index, before: selected }
-              : { kind: "vertex", index: handle.index, before: selected };
+              : isWallDimension(selected[0])
+                ? wallEdit(selected[0], at)
+                : { kind: "vertex", index: handle.index, before: selected };
       gesture = { at, start: point, hit: null, kind: "edit", points: [point], moved: false, edit };
       return;
     }
@@ -354,7 +425,7 @@ export function selectGesture(phase: "start" | "move" | "end" | "cancel", point:
       // Story 5.2: Ctrl + drag copies the selection (a markup not selected is selected first).
       const selected = editorStore.getState().selection.ids;
       if (!selected.includes(g.hit.id)) setSelection(grouped(g.at, [g.hit.id]));
-      const before = selectedOnPage(g.at);
+      const before = copied(g.at, selectedOnPage(g.at));
       g.kind = "edit";
       g.edit = { kind: "copy", before, ids: before.map(() => uuidv7()) };
     } else if (g.kind === "press" && g.hit && !g.at.shift) {
@@ -367,9 +438,13 @@ export function selectGesture(phase: "start" | "move" | "end" | "cancel", point:
       if (isLocked(g.hit) || editableOnPage(g.at).length === 0) {
         lockedNote();
         g.kind = "locked";
+      } else if (isWallDimension(g.hit) && ids.length === 1) {
+        // Founder 2026-12-23: a wall distance pulled anywhere along it moves its wall end; its head keeps the other.
+        g.kind = "edit";
+        g.edit = wallEdit(g.hit, g.at);
       } else g.kind = "move";
     }
-    if (g.kind === "move") setMoveDrag({ ids: editableOnPage(g.at).map((m) => m.id), documentId: g.at.documentId, delta: { x: point.x - g.start.x, y: point.y - g.start.y } });
+    if (g.kind === "move") setMoveDrag({ ids: movingIds(g.at), documentId: g.at.documentId, delta: dragDelta(g, { x: point.x - g.start.x, y: point.y - g.start.y }) });
     else if (g.kind === "edit" && g.edit) showEdit(g.edit, g, point);
     else if (g.kind === "marquee") g.points = [point];
     else if (g.kind === "lasso") {
@@ -383,7 +458,7 @@ export function selectGesture(phase: "start" | "move" | "end" | "cancel", point:
   gesture = null;
   const index = indexOf(g.at.documentId, g.at.pageIndex, g.at.view.userUnit);
   if (g.kind === "move") {
-    setMoveDrag({ ids: editableOnPage(g.at).map((m) => m.id), documentId: g.at.documentId, delta: { x: point.x - g.start.x, y: point.y - g.start.y } });
+    setMoveDrag({ ids: movingIds(g.at), documentId: g.at.documentId, delta: dragDelta(g, { x: point.x - g.start.x, y: point.y - g.start.y }) });
     commitMove();
   } else if (g.kind === "edit") {
     // A handle pressed without moving does nothing (an edge's middle: adds the vertex there).
@@ -432,9 +507,9 @@ export function selectionKey(key: SelectionKey, at: { documentId: string; pageIn
     case "nudge": {
       if (ids.length === 0 || gesture) return false;
       // Story 5.3: locked markups stay.
-      const free = editableOnPage(at).map((m) => m.id);
+      const free = movingIds(at);
       if (free.length === 0) {
-        lockedNote();
+        if (editableOnPage(at).length === 0) lockedNote();
         return true;
       }
       const drag = state.tools.moveDrag;
@@ -445,7 +520,10 @@ export function selectionKey(key: SelectionKey, at: { documentId: string; pageIn
     case "copy": {
       if (ids.length === 0) return false;
       const wanted = new Set(ids);
-      clipboard = markups.filter((m) => wanted.has(m.id));
+      clipboard = copied(
+        at,
+        markups.filter((m) => wanted.has(m.id)),
+      );
       return true;
     }
     case "paste": {
@@ -464,8 +542,9 @@ export function selectionKey(key: SelectionKey, at: { documentId: string; pageIn
       commitMove();
       // Story 5.3: locked markups are kept (and the toast says so).
       const locked = new Set(markups.filter((m) => isLocked(m)).map((m) => m.id));
-      const free = ids.filter((id) => !locked.has(id));
-      const kept = ids.length - free.length;
+      const chosen = ids.filter((id) => !locked.has(id));
+      const free = [...chosen, ...pipeHeadIds(chosen, markups, scaleOfPage).filter((id) => !locked.has(id))];
+      const kept = ids.length - chosen.length;
       if (free.length === 0) {
         lockedNote();
         return true;
@@ -495,7 +574,7 @@ type ArrangeKey = Extract<SelectionKey, { kind: "group" | "ungroup" | "lock" | "
 /** Story 5.3: group, ungroup, lock / unlock, the drawing order and align, each one undo step; false when nothing changed. */
 function arrange(key: ArrangeKey, at: { documentId: string; pageIndex: number; view?: LayerView }): boolean {
   const documentId = at.documentId;
-  const selected = selectedOnPage(at);
+  const selected = key.kind === "align" ? withoutWalls(at, selectedOnPage(at)) : selectedOnPage(at);
   const update = (before: Markup[], after: Markup[], label: string) => {
     if (before.length === 0) return false;
     executeOp({ kind: "markups.update", documentId, before, after }, label);

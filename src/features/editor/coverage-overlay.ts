@@ -1,7 +1,9 @@
 // Story 9.9 (FR75, NFR7, UX-DR25): the 4541 coverage overlay. Each placed
 // head's coverage polygon (circle by default, square on toggle; clipped by
 // spray shadows, core/sprinkler/coverage) is filled translucent info-blue as
-// one union; whatever of a zone with heads is left uncovered is hatched. The
+// one union; whatever of a zone with heads is left uncovered is hatched. A head
+// outside every zone (founder 2026-12-22) shows its whole circle, and so does the
+// head under the pointer before the click that adds it. The
 // overlay fades in when a placement finishes (instantly under
 // prefers-reduced-motion). Polygons are cached per zone, so a toggle is a
 // repaint.
@@ -11,8 +13,8 @@ import { createStore } from "zustand/vanilla";
 import type { Calibration } from "@/core/calibration/calibration";
 import type { Point } from "@/core/markup/geometry";
 import type { Markup, ZoneMarkup } from "@/core/schema/markup";
-import { coverageOf, coverageRadiusMm, type CoverageShape } from "@/core/sprinkler/coverage";
-import { engineZoneOf, headCentre, isHead, pageScaleOf, toMm, toPage, type HeadMarkup } from "@/core/sprinkler/heads";
+import { coverageOf, coverageRadiusMm, openCoverageOf, type CoverageShape } from "@/core/sprinkler/coverage";
+import { engineZoneOf, freeHeads, headCentre, isHead, pageScaleOf, toMm, toPage, type HeadMarkup } from "@/core/sprinkler/heads";
 import { NZS4541_V1, type RuleSet } from "@/core/sprinkler/rules/rules";
 import { isZone, zoneHazard } from "@/core/sprinkler/zone";
 import { useMapStore } from "@/features/sprinkler/use-map-store";
@@ -102,7 +104,7 @@ export function zoneCoverage(markups: readonly Markup[], calibration: Pick<Calib
   const map = useMapStore.getState().map;
   const byZone = new Map<string, HeadMarkup[]>();
   for (const m of markups) {
-    if (!isHead(m)) continue;
+    if (!isHead(m) || !m.head.zoneId) continue;
     const list = byZone.get(m.head.zoneId);
     if (list) list.push(m);
     else byZone.set(m.head.zoneId, [m]);
@@ -133,6 +135,36 @@ export function zoneCoverage(markups: readonly Markup[], calibration: Pick<Calib
   return out;
 }
 
+/** The coverage rings (page points) of the heads no zone holds, each by its own hazard class. */
+export function freeCoverage(markups: readonly Markup[], calibration: Pick<Calibration, "xFactor" | "yFactor">, userUnit: number): Point[][] {
+  const { shape, rules } = coverageStore.getState();
+  const scale = pageScaleOf(calibration, userUnit);
+  return freeHeads(markups).flatMap((h) =>
+    openCoverageOf([{ id: h.id, ...toMm(headCentre(h), scale) }], coverageRadiusMm(rules.hazards[h.head.hazard]), shape).map((c) => c.ring.map((p) => toPage(p, scale))),
+  );
+}
+
+/** The coverage of the head a click would add, clipped by the walls of the zone it would join (`zone`). */
+export function paintGhostCoverage(c: CanvasRenderingContext2D, view: LayerView, head: HeadMarkup, zone: ZoneMarkup | null, calibration: Pick<Calibration, "xFactor" | "yFactor"> | null): void {
+  const { on, shape, rules } = coverageStore.getState();
+  if (!on || !calibration || !head.head.hazard) return;
+  const scale = pageScaleOf(calibration, view.userUnit);
+  const at = [{ id: head.id, ...toMm(headCentre(head), scale) }];
+  const R = coverageRadiusMm(rules.hazards[head.head.hazard]);
+  const cov = zone ? coverageOf(engineZoneOf(zone, head.head.hazard, calibration, view.userUnit).barriers, at, R, shape) : openCoverageOf(at, R, shape);
+  c.save();
+  paintRings(c, cov.map((k) => k.ring.map((p) => toPage(p, scale))), view, 1);
+  c.restore();
+}
+
+/** The coverage of heads not placed yet (a pipe being drawn), each by its own hazard class; no walls. */
+export function paintOpenCoverage(c: CanvasRenderingContext2D, view: LayerView, heads: readonly HeadMarkup[], calibration: Pick<Calibration, "xFactor" | "yFactor"> | null): void {
+  if (!coverageStore.getState().on || !calibration || heads.length === 0) return;
+  c.save();
+  paintRings(c, freeCoverage(heads, calibration, view.userUnit), view, 1);
+  c.restore();
+}
+
 function tracePath(c: CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D, rings: readonly (readonly Point[])[], view: LayerView): void {
   for (const r of rings) {
     r.forEach((p, i) => {
@@ -159,11 +191,13 @@ export function paintCoverage(c: CanvasRenderingContext2D, view: LayerView, mark
   const alpha = coverageAlpha();
   if (alpha <= 0 || !calibration) return;
   const zones = zoneCoverage(markups, calibration, view.userUnit);
-  if (zones.length === 0) return;
+  const free = freeCoverage(markups, calibration, view.userUnit);
+  if (zones.length === 0 && free.length === 0) return;
+  // Only a zone's own heads count for its gaps: a head outside it is behind its walls.
   const all = zones.flatMap((z) => z.rings);
   c.save();
   // Gaps: each zone's area hatched, the union of the coverage cut out of it.
-  const g = scratch(view.width, view.height);
+  const g = zones.length > 0 ? scratch(view.width, view.height) : null;
   if (g) {
     g.beginPath();
     tracePath(
@@ -190,9 +224,14 @@ export function paintCoverage(c: CanvasRenderingContext2D, view: LayerView, mark
     c.globalAlpha = alpha * 0.8;
     c.drawImage(g.canvas, 0, 0);
   }
-  // Coverage: one fill of all the rings (nonzero: overlaps are not darker), then thin outlines.
+  paintRings(c, [...all, ...free], view, alpha);
+  c.restore();
+}
+
+/** One fill of all the rings (nonzero: overlaps are not darker), then thin outlines. */
+function paintRings(c: CanvasRenderingContext2D, rings: readonly (readonly Point[])[], view: LayerView, alpha: number): void {
   c.beginPath();
-  tracePath(c, all, view);
+  tracePath(c, rings, view);
   c.globalAlpha = alpha * COVERAGE_FILL_ALPHA;
   c.fillStyle = COVERAGE_COLOR;
   c.fill("nonzero");
@@ -200,5 +239,4 @@ export function paintCoverage(c: CanvasRenderingContext2D, view: LayerView, mark
   c.strokeStyle = COVERAGE_COLOR;
   c.lineWidth = Math.max(0.75, 0.75 * view.dpr);
   c.stroke();
-  c.restore();
 }

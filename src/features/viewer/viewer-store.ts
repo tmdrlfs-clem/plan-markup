@@ -191,6 +191,8 @@ export interface ViewerState {
   memoryPressure: boolean;
   /** The active tool (kept across documents). */
   tool: ViewerTool;
+  /** Counts the tools the user picked (a button or a key): picking the Line tool while it draws pipes makes it draw lines again. */
+  toolPicks: number;
   /** Space or the middle button is held: pan without leaving `tool`. */
   tempPan: boolean;
   /**
@@ -233,6 +235,7 @@ export const INITIAL_VIEWER_STATE: ViewerState = {
   zoom: null,
   memoryPressure: false,
   tool: "select",
+  toolPicks: 0,
   tempPan: false,
   snapPartial: false,
   pageScales: {},
@@ -246,6 +249,11 @@ export const viewerStore = createStore<ViewerState>(() => INITIAL_VIEWER_STATE);
 /** Selects a tool (V, Shift+V, Z, the ToolRail). */
 export function setTool(tool: ViewerTool): void {
   viewerStore.setState({ tool });
+}
+
+/** The user picked `tool` by its button or key: the plain tool, whatever special use it was armed for. */
+export function pickTool(tool: ViewerTool): void {
+  viewerStore.setState((s) => ({ tool, toolPicks: s.toolPicks + 1 }));
 }
 
 /** The user dismissed notice `id` for the shown document (kept per tab). */

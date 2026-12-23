@@ -6,6 +6,7 @@ import { createStore } from "zustand/vanilla";
 
 import type { DocumentSearch } from "./document-search";
 import type { SelectionCommand } from "./markup-layer";
+import type { PageSegments } from "./snap-controller";
 import type { CalibrationPickListener, ThumbnailBox, ThumbnailListener } from "./viewer-engine";
 
 export interface ViewerCommandTarget {
@@ -31,6 +32,8 @@ export interface ViewerCommandTarget {
   clearCalibrationLine?(): void;
   /** Story 4.11 (absent on test doubles): see ViewerEngine.revealUserRect. */
   revealUserRect?(page: number, rect: { x: number; y: number; width: number; height: number }): void;
+  /** Founder 2026-12-23 (absent on test doubles): see ViewerEngine.linework. */
+  linework?(index: number): PageSegments | null;
   /** Story 5.3 (absent on test doubles): see ViewerEngine.selectionKey. */
   selectionKey?(key: SelectionCommand): boolean;
 }
@@ -70,6 +73,8 @@ export const viewerCommands = {
   focusCanvas: () => target?.focusCanvas(),
   /** Story 4.11: shows a measurement (its page, a user-space box) from the Measurements panel. */
   revealMarkup: (page: number, rect: { x: number; y: number; width: number; height: number }) => target?.revealUserRect?.(page, rect),
+  /** Founder 2026-12-23: the lines of page `index` (0-based) in user space; null until they have been read. */
+  linework: (index: number): PageSegments | null => target?.linework?.(index) ?? null,
   /** Story 5.3: a selection command from the Edit menu or the context menu, on the shown page. */
   selection: (key: SelectionCommand): boolean => target?.selectionKey?.(key) ?? false,
 };
@@ -93,4 +98,4 @@ export const viewerCalibration = {
 };
 
 /** The commands without arguments (toolbar buttons and menu items). */
-export type ViewerCommand = Exclude<keyof typeof viewerCommands, "goToPage" | "zoomTo" | "revealMarkup" | "selection">;
+export type ViewerCommand = Exclude<keyof typeof viewerCommands, "goToPage" | "zoomTo" | "revealMarkup" | "selection" | "linework">;

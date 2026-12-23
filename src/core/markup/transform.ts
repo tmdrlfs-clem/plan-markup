@@ -105,8 +105,10 @@ export function copiesOf(markups: readonly Markup[], d: Point, pageId: string, n
   const groups = new Map<string, string>();
   return markups.map((m) => {
     const id = newId();
-    const { locked: _locked, groupId, ...rest } = transformMarkup(m, move);
+    // A head's distance to a wall is a plain dimension once copied: it is no head's.
+    const { locked: _locked, wall: _wall, groupId, ...rest } = transformMarkup(m, move) as Markup & { wall?: true };
     void _locked;
+    void _wall;
     if (groupId && !groups.has(groupId)) groups.set(groupId, id);
     return { ...rest, id, pageId, createdAt, ...(groupId ? { groupId: groups.get(groupId) } : {}) } as Markup;
   });

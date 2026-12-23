@@ -21,7 +21,7 @@ import type { Point, Rect } from "@/core/render/view";
 import { isMacPlatform } from "@/components/ui/shortcut";
 import { straightFrom } from "@/core/markup/ink";
 
-import { hasDocument, isBoxTool, isClosedTool, isDrawTool, isInkTool, isTextMarkTool, setTempPan, setTool, viewerStore, type ViewerTool } from "./viewer-store";
+import { hasDocument, isBoxTool, isClosedTool, isDrawTool, isInkTool, isTextMarkTool, pickTool, setTempPan, setTool, viewerStore, type ViewerTool } from "./viewer-store";
 import { LOCKED_CURSOR, LOCKED_TOOLTIP, type PressBrush, type SelectionCommand } from "./markup-layer";
 
 /** CSS px per wheel "line" (deltaMode 1, e.g. Firefox: 3 lines per notch). */
@@ -749,7 +749,7 @@ export class ViewerInput {
         if (!e.repeat) this.target.fitWidth();
         return;
       case "tool":
-        if (!e.repeat) setTool(action.tool);
+        if (!e.repeat) pickTool(action.tool);
         return;
       case "temp-pan":
         setTempPan(true);

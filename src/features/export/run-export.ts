@@ -24,7 +24,7 @@ import { exportJob, type DecodedImage, type ExportJob } from "@/core/export/from
 import type { Paper, PrintOptions, PrintScale } from "@/core/export/print";
 import type { Markup } from "@/core/schema/markup";
 import { recordActivity } from "@/features/activity/actions";
-import { editorStore, headDimensionsOf, layersOf, markupsOf } from "@/features/editor";
+import { connectionMarkupsOf, editorStore, headDimensionsOf, isShown, layersOf, markupsOf, scaleOfPage, wallLook } from "@/features/editor";
 import { markupSetIdOf } from "@/features/markup-set/sync";
 import { viewerStore } from "@/features/viewer";
 import type { FlattenRecord } from "@/core/export/flatten-record";
@@ -96,7 +96,9 @@ export async function prepare(choice: Pick<ExportChoice, "pages" | "includeHidde
     const u = v.pages[i]?.userUnit;
     return i < 0 ? null : { calibration: v.calibrations[pageId] ?? null, userUnit: u && u > 0 ? u : 1 };
   });
-  const markups = [...stored.filter((m) => m.type !== "zone" && !m.guide), ...dims];
+  // Founder 2026-12-23: so are the hoses and branches that join heads to pipes, always.
+  const joins = connectionMarkupsOf(choice.includeHidden ? stored : stored.filter((m) => isShown(m, state)), scaleOfPage);
+  const markups = [...joins, ...stored.filter((m) => m.type !== "zone" && !m.guide).map(wallLook(stored)), ...dims];
   const pages = choice.pages
     .filter((i) => i >= 0 && i < v.pageCount)
     .map((i) => {

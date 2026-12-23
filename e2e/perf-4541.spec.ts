@@ -85,6 +85,8 @@ async function timedPlace(page: Page, zones: number) {
 test("NFR6: one 196 m² zone and a 600 m² floor of 15 zones, timed, with no long main-thread task", async ({ page }) => {
   test.setTimeout(180_000);
   await page.setViewportSize({ width: 1600, height: 900 });
+  // Auto placement is set aside in the app (src/features/sprinkler/auto-place.ts); this test keeps it working.
+  await page.addInitScript(() => localStorage.setItem("pm.auto-place.v1", "1"));
   await page.goto("/sign-in");
   await signIn(page, "admin@plan-markup.test");
   await expect(page).toHaveURL("/workspace");

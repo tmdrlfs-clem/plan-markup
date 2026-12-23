@@ -5,7 +5,7 @@ import { markupSchema, type ZoneMarkup } from "@/core/schema/markup";
 
 import { translateMarkup } from "@/core/markup/geometry";
 
-import { FIRST_RULES, GUIDE_STYLE, GUIDE_SUBJECT, HEAD_DEVICE, HEAD_DIAMETER_MM, engineZoneOf, guidesOfZone, isGuide, headCentre, headMarkup, headsOfZone, isHead, pageScaleOf, placedWith, refineHeadEdits, toMm, toPage, zoneAt, zoneOptions, type HeadMarkup } from "./heads";
+import { FIRST_RULES, GUIDE_STYLE, GUIDE_SUBJECT, HEAD_DEVICE, HEAD_DIAMETER_MM, engineZoneOf, guidesOfZone, isGuide, headCentre, headMarkup, headsOfZone, isHead, pageScaleOf, placedWith, refineHeadEdits, toMm, toPage, zoneAt, zoneOptions, type HeadMarkup, freeHeads, manualHead } from "./heads";
 import { newZone } from "./zone";
 
 const k100 = factorForRatio(100);
@@ -151,6 +151,43 @@ describe("hand edits (Story 9.10)", () => {
     expect(withZone.kind === "markups.add" && (withZone.markups[1] as HeadMarkup).head.zoneId).toBe(copy.id);
     const compound = refineHeadEdits({ kind: "compound", documentId: "doc", ops: [{ kind: "markups.add", documentId: "doc", markups: [h] }] }, doc);
     expect(compound.kind === "compound" && compound.ops[0].kind === "markups.add" && (compound.ops[0].markups[0] as HeadMarkup).head.kind).toBe("manual");
+  });
+
+  it("a head outside every zone needs none, joins the zone it is dragged into and leaves it again", () => {
+    const id = "00000000-0000-7000-9000-0000000000f1";
+    const free = manualHead(toMm({ x: 50, y: 50 }, s), "doc:0", null, "ELH", s, id, "t");
+    expect(free.head).toEqual({ kind: "manual", hazard: "ELH" });
+    expect(markupSchema.safeParse(free).success).toBe(true);
+    expect(freeHeads([...doc, free, at(200, 200)]).map((h) => h.id)).toEqual([id]);
+    const move = (h: HeadMarkup, x: number) => refineHeadEdits({ kind: "markups.update", documentId: "doc", before: [h], after: [translateMarkup(h, { x, y: 70 * Math.sign(x) })] }, doc);
+    const into = move(free, 70);
+    const inside = into.kind === "markups.update" ? (into.after[0] as HeadMarkup) : null;
+    expect(inside?.head).toEqual({ zoneId: a.id, kind: "manual", hazard: "ELH" });
+    const out = move(inside!, -70);
+    expect(out.kind === "markups.update" && (out.after[0] as HeadMarkup).head).toEqual({ kind: "manual", hazard: "ELH" });
+    // Its zone deleted: it stands on its own again.
+    expect(freeHeads([b, inside!])).toEqual([inside]);
+  });
+
+  it("a zone drawn or reshaped round free heads takes them in, in the same step", () => {
+    const put = (x: number, n: number) => manualHead(toMm({ x, y: 200 }, s), "doc:0", null, "OH1", s, `00000000-0000-7000-9000-0000000000e${n}`, "t");
+    const inB = put(400, 1);
+    const outside = put(600, 2);
+    const drawn = refineHeadEdits({ kind: "markups.add", documentId: "doc", markups: [b] }, [a, inB, outside]);
+    expect(drawn).toEqual({
+      kind: "compound",
+      documentId: "doc",
+      ops: [
+        { kind: "markups.add", documentId: "doc", markups: [b] },
+        { kind: "markups.update", documentId: "doc", before: [inB], after: [{ ...inB, head: { ...inB.head, zoneId: b.id } }] },
+      ],
+    });
+    const wider = { ...b, points: b.points.map((p) => (p.x > 400 ? { ...p, x: 700 } : p)) };
+    const reshaped = refineHeadEdits({ kind: "markups.update", documentId: "doc", before: [b], after: [wider] }, [b, outside]);
+    expect(reshaped.kind === "compound" && reshaped.ops[1].kind === "markups.update" && (reshaped.ops[1].after[0] as HeadMarkup).head.zoneId).toBe(b.id);
+    // A use change does not touch the outline, so it takes nothing in.
+    const renamed = { kind: "markups.update" as const, documentId: "doc", before: [b], after: [{ ...b, zone: { ...b.zone, name: "Store" } }] };
+    expect(refineHeadEdits(renamed, [b, inB])).toBe(renamed);
   });
 
   it("Story 10.13: an engine head carries the ruleset version it was placed with", () => {

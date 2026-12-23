@@ -88,7 +88,7 @@ import type { PageText } from "@/core/markup/text-select";
 import { WorkerRequestError, type RenderClient } from "@/workers/rpc";
 
 import { DocumentSearch } from "./document-search";
-import { SNAP_TOLERANCE_PX, SnapController, isSnappingTool } from "./snap-controller";
+import { SNAP_TOLERANCE_PX, SnapController, isSnappingTool, type PageSegments } from "./snap-controller";
 import { constraintFor, projectOnto } from "@/core/snap/constrain";
 import type { SnapResult, SnapType } from "@/core/snap/resolve";
 import type { SnapModifiers } from "./viewer-input";
@@ -2180,6 +2180,11 @@ export class ViewerEngine {
       },
       brush,
     );
+  }
+
+  /** Founder 2026-12-23: the lines of page `index` (0-based) in user space; null until its snap index is built. */
+  linework(index: number): PageSegments | null {
+    return this.snap.segments(index);
   }
 
   /** Story 5.7: a Pen or Highlight stroke's press, drag, release or cancel (viewport CSS px). */

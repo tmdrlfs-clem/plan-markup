@@ -11,6 +11,7 @@
 import { markupBounds, type Point, type Rect } from "@/core/markup/geometry";
 import { boxPoint, type HandleAt } from "@/core/markup/transform";
 import { MAX_POLYLINE_POINTS, type Markup } from "@/core/schema/markup";
+import { isWallDimension } from "@/core/sprinkler/wall-dimensions";
 import type { LayerView } from "@/features/viewer";
 
 /** A handle's side, in CSS px (the --canvas-handle-size token's default; founder 2026-12-05: 8 was too big). */
@@ -80,7 +81,9 @@ export function handlesOf(markups: readonly Markup[], view: LayerView): Handles 
   // D2: a flat box (a straight line) has none. Founder 2026-11-22: a small one (a Tool Chest
   // symbol) has them all the same (they sit outside its box), so it can be resized.
   const min = 2 * view.dpr;
-  if (d.x1 - d.x0 >= min && d.y1 - d.y0 >= min) {
+  // A head's distance to a wall only has its wall end moved (founder 2026-12-23).
+  const wall = markups.length === 1 && isWallDimension(markups[0]);
+  if (!wall && d.x1 - d.x0 >= min && d.y1 - d.y0 >= min) {
     const gap = HANDLE_GAP_PX * view.dpr;
     for (const at of RESIZE_AT) {
       const p = view.toDevice(boxPoint(box, at));
@@ -90,7 +93,7 @@ export function handlesOf(markups: readonly Markup[], view: LayerView): Handles 
     }
   }
   // Review R2: a point (one count marker) has nothing to turn.
-  if (box.width > 0 || box.height > 0) handles.push({ kind: "rotate", device: { x: centre.x, y: d.y0 - ROTATE_GAP_PX * view.dpr }, cursor: "crosshair" });
+  if (!wall && (box.width > 0 || box.height > 0)) handles.push({ kind: "rotate", device: { x: centre.x, y: d.y0 - ROTATE_GAP_PX * view.dpr }, cursor: "crosshair" });
   if (markups.length === 1) {
     const m = markups[0];
     for (const index of vertexIndices(m)) handles.push({ kind: "vertex", index, device: view.toDevice(m.points[index]), cursor: "crosshair" });
@@ -137,6 +140,8 @@ export function vertexIndices(m: Markup): number[] {
       return [4];
     case "cloudplus":
       return all(m.points.length - 4);
+    case "dimension":
+      return m.wall ? [1] : all(m.points.length);
     default:
       return all(m.points.length);
   }

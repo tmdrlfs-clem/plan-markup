@@ -41,6 +41,8 @@ async function seriousViolations(page: Page) {
 test("keyboard only: zone, use, Place heads, read the report; axe clean", async ({ page }) => {
   test.setTimeout(90_000);
   await page.setViewportSize({ width: 1600, height: 900 });
+  // Auto placement is set aside in the app (src/features/sprinkler/auto-place.ts); this test keeps it working.
+  await page.addInitScript(() => localStorage.setItem("pm.auto-place.v1", "1"));
   await page.goto("/sign-in");
   await signIn(page, "admin@plan-markup.test");
   await expect(page).toHaveURL("/workspace");
