@@ -15,7 +15,7 @@ import { BAD_DIMENSION_STYLE, HEAD_DIMENSION_STYLE, openFontSize } from "./dimen
 import { headCentre, isHead, toMm, toPage, type HeadMarkup, type PageScale } from "./heads";
 import { headsOnPipe, pipeLine, type PipeMarkup, type ScaleOf } from "./pipes";
 import type { HazardRule } from "./rules/rules";
-import { directionOf, wallAhead, wallsRound, type WallLines } from "./walls";
+import { directionOf, openTo, wallAhead, type WallLines, wallsRound } from "./walls";
 
 export type WallDimension = DimensionMarkup & { wall: true };
 export const WALL_DIMENSION_SUBJECT = "Wall distance";
@@ -94,6 +94,8 @@ export type WallAsk = {
   scale: PageScale;
   /** The other distances the drawing shows between heads and pipes (mm). Given, every head is set out: one no figure ties to a wall gets its own. */
   links?: readonly { a: Point; b: Point }[];
+  /** Whether a wall stands between two places (mm): heads either side of one are set out each from their own room. */
+  between?: (a: Point, b: Point) => boolean;
 };
 
 /**
@@ -103,9 +105,9 @@ export type WallAsk = {
  * distance from the same wall are shown it once.
  * Founder 2026-12-23 (heads are set out on site from the figures alone): with `links`, every head, or
  * the row it is in, that no figure then ties to a wall across or along gets its distance to the nearer
- * one, over other heads if need be.
+ * one, over other heads if need be. A row ends at a wall (`between`): a tape does not go through it.
  */
-export function proposeWalls({ targets, heads, pipes, walls, lines, ruleOf, scale: s, links }: WallAsk): { head: HeadMarkup; a: Point; b: Point }[] {
+export function proposeWalls({ targets, heads, pipes, walls, lines, ruleOf, scale: s, links, between }: WallAsk): { head: HeadMarkup; a: Point; b: Point }[] {
   const along = new Map<string, number>();
   const angle = (p: PipeMarkup) => {
     const { a, b } = pipeLine(p, s);
@@ -135,7 +137,7 @@ export function proposeWalls({ targets, heads, pipes, walls, lines, ruleOf, scal
     const has = walls.filter((w) => headOfWall(w, [head], s)).map((w) => lineOf(w, s).dir);
     const ways = [0, 1, 2, 3].map((q) => {
       const dir = directionOf(axis, q);
-      const wall = d[q];
+      const wall = d[q] !== null && d[q] > max && !openTo(lines, p, dir, d[q]) ? null : d[q];
       const before = centres.some(({ h, c }) => {
         const u = (c.x - p.x) * dir.x + (c.y - p.y) * dir.y;
         const v = Math.abs((c.y - p.y) * dir.x - (c.x - p.x) * dir.y);
@@ -164,9 +166,9 @@ export function proposeWalls({ targets, heads, pipes, walls, lines, ruleOf, scal
     }
   }
   if (!links) return out;
-  const tied = [...links, ...walls.map((w) => lineOf(w, s)), ...out];
+  const tied = [...links.filter((l) => !between?.(l.a, l.b)), ...walls.map((w) => lineOf(w, s)), ...out];
   const toWall = [...walls.map((w) => lineOf(w, s)), ...out];
-  out.push(...unplaced(frames, centres, tied, toWall, lines));
+  out.push(...unplaced(frames, centres, tied, toWall, lines, between));
   return out;
 }
 
@@ -177,7 +179,7 @@ type Frame = { head: HeadMarkup; p: Point; max: number; axis: number };
  * the heads in line and those a figure joins are one set; a set with no figure to a wall gets one, from
  * the head of `frames` with the nearest wall that way (a wall over its maximum spacing away included).
  */
-function unplaced(frames: readonly Frame[], centres: readonly { h: HeadMarkup; c: Point }[], links: readonly { a: Point; b: Point }[], toWall: readonly { a: Point; b: Point }[], lines: WallLines): { head: HeadMarkup; a: Point; b: Point }[] {
+function unplaced(frames: readonly Frame[], centres: readonly { h: HeadMarkup; c: Point }[], links: readonly { a: Point; b: Point }[], toWall: readonly { a: Point; b: Point }[], lines: WallLines, between: WallAsk["between"] = () => false): { head: HeadMarkup; a: Point; b: Point }[] {
   const out: { head: HeadMarkup; a: Point; b: Point }[] = [];
   // The ways the heads are set out by, within a degree (a quarter turn is the same way).
   const quarter = Math.PI / 2;
@@ -193,7 +195,7 @@ function unplaced(frames: readonly Frame[], centres: readonly { h: HeadMarkup; c
       const dir = directionOf(axis, q);
       const place = (p: Point) => ({ u: p.x * dir.x + p.y * dir.y, v: p.y * dir.x - p.x * dir.y });
       const reach = 2 * Math.max(...mine.map((f) => f.max));
-      const at = centres.map(({ h, c }) => ({ h, ...place(c) }));
+      const at = centres.map(({ h, c }) => ({ h, c, ...place(c) }));
       const parent = at.map((_, i) => i);
       const root = (i: number): number => {
         while (parent[i] !== i) i = parent[i] = parent[parent[i]];
@@ -202,11 +204,11 @@ function unplaced(frames: readonly Frame[], centres: readonly { h: HeadMarkup; c
       const join = (is: readonly number[]) => is.forEach((i) => (parent[root(i)] = root(is[0])));
       const byU = at.map((_, i) => i).sort((i, j) => at[i].u - at[j].u);
       byU.forEach((i, k) => {
-        for (let m = k + 1; m < byU.length && at[byU[m]].u - at[i].u <= IN_LINE; m++) if (Math.abs(at[byU[m]].v - at[i].v) <= reach) join([i, byU[m]]);
+        for (let m = k + 1; m < byU.length && at[byU[m]].u - at[i].u <= IN_LINE; m++) if (Math.abs(at[byU[m]].v - at[i].v) <= reach && root(i) !== root(byU[m]) && !between(at[i].c, at[byU[m]].c)) join([i, byU[m]]);
       });
       const headsAt = (p: Point) => {
         const { u, v } = place(p);
-        return byU.filter((i) => Math.abs(at[i].u - u) <= AT_END && Math.abs(at[i].v - v) <= reach);
+        return byU.filter((i) => Math.abs(at[i].u - u) <= AT_END && Math.abs(at[i].v - v) <= reach && !between(p, at[i].c));
       };
       const runs = (l: { a: Point; b: Point }) => {
         const [a, b] = [place(l.a), place(l.b)];
@@ -223,6 +225,8 @@ function unplaced(frames: readonly Frame[], centres: readonly { h: HeadMarkup; c
           const way = { x: dir.x * sign, y: dir.y * sign };
           const d = wallAhead(lines, f.p, way, FAR_REACH * f.max);
           if (d === null || d < MIN || d >= (best.get(set)?.d ?? Infinity) - 1) continue;
+          // Far off, only in the open: none is better than one through the rooms between (founder review 2026-12-24).
+          if (d > f.max && !openTo(lines, f.p, way, d)) continue;
           best.set(set, { head: f.head, a: f.p, b: { x: f.p.x + way.x * d, y: f.p.y + way.y * d }, d });
         }
       }
@@ -315,6 +319,48 @@ export function withWallEffects(op: DocOp, markups: readonly Markup[], scaleOf: 
   const rest = parts.filter((o) => o.kind !== "markups.remove");
   ops.push(...rest.filter((o) => o.kind !== "markups.add"), remove, ...rest.filter((o) => o.kind === "markups.add"));
   return ops.length === 1 ? ops[0] : { kind: "compound", documentId, ops };
+}
+
+/**
+ * `op` with the wall distances of the heads it takes into a room outlined round them taken away, as one
+ * undo step (founder review 2026-12-24: two sets of figures, not always the same): the room's outline is
+ * where its walls are, and its own figures are measured to it. Other ops are returned as they are.
+ */
+export function withRoomWalls(op: DocOp, markups: readonly Markup[], scaleOf: ScaleOf): DocOp {
+  const joined: HeadMarkup[] = [];
+  for (const o of opParts(op)) {
+    if (o.kind !== "markups.update") continue;
+    const was = new Map(o.before.map((m) => [m.id, m]));
+    for (const m of o.after) {
+      const b = was.get(m.id);
+      if (!isHead(m) || !b || !isHead(b) || b.head.zoneId === m.head.zoneId || !m.head.zoneId) continue;
+      const [p, q] = [headCentre(b), headCentre(m)];
+      if (p.x === q.x && p.y === q.y) joined.push(m);
+    }
+  }
+  if (joined.length === 0) return op;
+  const at: number[] = [];
+  const removed: Markup[] = [];
+  markups.forEach((m, i) => {
+    if (!isWallDimension(m) || m.locked) return;
+    const s = scaleOf(m.pageId);
+    if (!s || !headOfWall(m, joined, s)) return;
+    at.push(i);
+    removed.push(m);
+  });
+  if (removed.length === 0) return op;
+  return { kind: "compound", documentId: op.documentId, ops: [...opParts(op), { kind: "markups.remove", documentId: op.documentId, markups: removed, at }] };
+}
+
+/** Whether `own`, a head's stored wall distance, says what `other`, a room's figure to a wall, does: the same way, from the same head, or to the same wall from one in line with it. */
+export function sameWallFigure(own: { a: Point; b: Point; head: string }, other: { a: Point; b: Point; head: string }): boolean {
+  const [u, v] = [own, other].map(({ a, b }) => {
+    const d = Math.hypot(b.x - a.x, b.y - a.y) || 1;
+    return { x: (b.x - a.x) / d, y: (b.y - a.y) / d, d };
+  });
+  if (u.x * v.x + u.y * v.y < Math.cos(Math.PI / 18)) return false;
+  if (own.head === other.head) return true;
+  return Math.abs((other.a.x - own.a.x) * u.x + (other.a.y - own.a.y) * u.y) <= IN_LINE && Math.abs(u.d - v.d) <= MIN;
 }
 
 /** `markups` with every wall distance over its head's maximum drawn as a broken rule. */

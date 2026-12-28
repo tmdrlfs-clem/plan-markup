@@ -24,7 +24,7 @@ import { exportJob, type DecodedImage, type ExportJob } from "@/core/export/from
 import type { Paper, PrintOptions, PrintScale } from "@/core/export/print";
 import type { Markup } from "@/core/schema/markup";
 import { recordActivity } from "@/features/activity/actions";
-import { connectionMarkupsOf, editorStore, headDimensionsOf, isShown, layersOf, markupsOf, scaleOfPage, wallLook } from "@/features/editor";
+import { connectionMarkupsOf, editorStore, headDimensionsForPdf, isShown, layersOf, markupsOf, scaleOfPage, wallLook } from "@/features/editor";
 import { markupSetIdOf } from "@/features/markup-set/sync";
 import { viewerStore } from "@/features/viewer";
 import type { FlattenRecord } from "@/core/export/flatten-record";
@@ -90,11 +90,14 @@ export async function prepare(choice: Pick<ExportChoice, "pages" | "includeHidde
   const state = editorStore.getState();
   // Story 9.2: zones are design data, never exported or printed.
   const stored = markupsOf(state, documentId);
+  // What is worked out from the markups is worked out from those written, as the canvas does from those it
+  // shows: a head on a hidden layer has no distances without its head (founder review 2026-12-24).
+  const written = choice.includeHidden ? stored : stored.filter((m) => isShown(m, state));
   // Head dimensions are exported and printed as they are shown: those switched off are not.
-  const dims = headDimensionsOf(stored);
+  const dims = headDimensionsForPdf(written, new Set(layersOf(state, documentId).filter((l) => l.hidden).map((l) => l.id)));
   // Founder 2026-12-23: so are the hoses and branches that join heads to pipes, always.
-  const joins = connectionMarkupsOf(choice.includeHidden ? stored : stored.filter((m) => isShown(m, state)), scaleOfPage);
-  const look = wallLook(stored);
+  const joins = connectionMarkupsOf(written, scaleOfPage);
+  const look = wallLook(written);
   const markups = [...joins, ...stored.filter((m) => m.type !== "zone" && !m.guide).flatMap((m) => look(m) ?? []), ...dims];
   const pages = choice.pages
     .filter((i) => i >= 0 && i < v.pageCount)

@@ -4,18 +4,20 @@
 // when it is asked again. They follow their heads, and one over the class's maximum is drawn red.
 import { toast } from "@/components/ui/toast-store";
 import { pageIdOf } from "@/core/calibration/calibration";
+import type { SimpleDocOp } from "@/core/commands/ops";
+import type { Point } from "@/core/markup/geometry";
 import type { Markup, ZoneMarkup } from "@/core/schema/markup";
-import { openDimensions } from "@/core/sprinkler/dimensions";
+import { isOff, openDimensions, type OpenDimension } from "@/core/sprinkler/dimensions";
 import { headCentre, isHead, toMm } from "@/core/sprinkler/heads";
 import { isPipe, pipeHeadIds } from "@/core/sprinkler/pipes";
 import { FAR_REACH, isWallDimension, proposeWalls, wallDimension, wallsFollowing, type WallDimension } from "@/core/sprinkler/wall-dimensions";
-import { lineStops, wallLines } from "@/core/sprinkler/walls";
+import { lineStops, wallBetween, wallLines } from "@/core/sprinkler/walls";
 import { isZone } from "@/core/sprinkler/zone";
 import { viewerCommands } from "@/features/viewer";
 
 import { editorStore, isLocked, pageMarkups } from "./editor-store";
 import { wallMask, wallsOf } from "./fill-tool";
-import { headRules, showHeadDimensions, siteFigures } from "./head-dimensions";
+import { headRules, showWallDistances, siteFigures } from "./head-dimensions";
 import { scaleOfPage } from "./page-scale";
 import { executeOp } from "./undo-store";
 
@@ -24,6 +26,8 @@ export const WALLS_NO_LINES = "The drawing's lines are still being read. Try aga
 export const WALLS_NO_HEADS = "Place or select heads first, then measure them to the walls.";
 export const WALLS_NONE_FOUND = "No new walls found near these heads";
 export const WALLS_NONE_HINT = "Show the app which lines are walls: with Dynamic fill, Alt+click a wall. Or draw the distance with the Dimension tool.";
+export const WALLS_HIDDEN_HINT = "They ran through a wall into the next room. Choose, or Show all, brings them back.";
+export const wallsHidden = (n: number) => `${n} ${n === 1 ? "distance" : "distances"} through walls switched off`;
 /** How far a wall end can be dragged and still stop at lines (mm). */
 const STOPS_MM = 20_000;
 
@@ -57,19 +61,42 @@ export function measureToWalls(documentId: string, pageIndex: number): number {
   const pipes = markups.filter(isPipe);
   // Founder 2026-12-23: the figures the drawing shows already; each head they do not set out gets a wall.
   const links = openDimensions(pipes, heads, ruleOf, scale, new Set(zones.keys()));
-  const ask = { targets, heads, pipes, walls: markups.filter(isWallDimension), ruleOf, scale, links };
+  const between = (a: Point, b: Point) => wallBetween(lines, a, b);
+  const ask = { targets, heads, pipes, walls: markups.filter(isWallDimension), ruleOf, scale, links, between };
   let found = proposeWalls({ ...ask, lines });
   // A drawing whose walls are single lines: the nearest long line each way.
-  if (found.length === 0 && !lines.any && ask.walls.length === 0) found = proposeWalls({ ...ask, lines: { ...lines, any: true } });
+  if (found.length === 0 && !lines.any && ask.walls.length === 0) found = proposeWalls({ ...ask, lines: { ...lines, any: true }, between: undefined });
+  // Asked for, so they are seen, those there already too.
+  if (found.length > 0 || ask.walls.length > 0) showWallDistances();
   if (found.length === 0) {
     toast({ title: WALLS_NONE_FOUND, description: WALLS_NONE_HINT, variant: "info" });
     return 0;
   }
   const createdAt = new Date().toISOString();
   const added = found.map(({ head, a, b }) => ({ ...wallDimension(a, b, pageId, scale, createdAt), ...(head.layerId ? { layerId: head.layerId } : {}) }));
-  executeOp({ kind: "markups.add", documentId, markups: added }, ADD_WALL_DISTANCES);
-  showHeadDimensions();
+  const add: SimpleDocOp = { kind: "markups.add", documentId, markups: added };
+  const hide = throughWalls(links, new Set(found.map((f) => f.head.id)), markups, between);
+  executeOp(hide.after.length > 0 ? { kind: "compound", documentId, ops: [add, { kind: "markups.update", documentId, before: hide.before, after: hide.after }] } : add, ADD_WALL_DISTANCES);
+  if (hide.count > 0) toast({ title: wallsHidden(hide.count), description: WALLS_HIDDEN_HINT, variant: "info" });
   return added.length;
+}
+
+/**
+ * The heads `measured` just now with their distances to a head in the next room switched off (founder
+ * review 2026-12-24): no tape goes through the wall, and each has its own walls to go by. Along a pipe
+ * they stay: the pipe is cut and hung by them.
+ */
+function throughWalls(links: readonly OpenDimension[], measured: ReadonlySet<string>, markups: readonly Markup[], between: (a: Point, b: Point) => boolean): { before: Markup[]; after: Markup[]; count: number } {
+  const owners = new Map(markups.map((m) => [m.id, m]));
+  const keys = new Map<string, string[]>();
+  let count = 0;
+  for (const { a, b, id, pipes } of links) {
+    if (id.kind !== "heads" || pipes.length > 0 || isOff(id, owners) || !id.touches.some((t) => measured.has(t)) || !between(a, b)) continue;
+    keys.set(id.touches[0], [...(keys.get(id.touches[0]) ?? []), id.key]);
+    count++;
+  }
+  const before = markups.filter((m) => keys.has(m.id));
+  return { before, after: before.map((m) => ({ ...m, dimensionsOff: [...(m.dimensionsOff ?? []), ...keys.get(m.id)!] }) as Markup), count };
 }
 
 /** Where the wall end of `m` stops when dragged: the drawing's lines across it (mm from its head). */

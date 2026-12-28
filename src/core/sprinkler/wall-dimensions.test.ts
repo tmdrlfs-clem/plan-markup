@@ -5,11 +5,11 @@ import { applyMarkupsOp, invertOp, opParts, type DocOp } from "@/core/commands/o
 import { translateMarkup } from "@/core/markup/geometry";
 import { markupSchema, type Markup } from "@/core/schema/markup";
 
-import { manualHead, toMm, type HeadMarkup } from "./heads";
+import { headCentre, manualHead, toMm, type HeadMarkup } from "./heads";
 import { PIPE_STYLE, withPipeEffects, type PipeMarkup } from "./pipes";
 import { NZS4541_V1 } from "./rules/rules";
-import { attachedWalls, isWallDimension, proposeWalls, wallDimension, wallsChecked, withWallEffects, withWallEnd, type WallDimension } from "./wall-dimensions";
-import { wallLines } from "./walls";
+import { attachedWalls, isWallDimension, proposeWalls, sameWallFigure, wallDimension, wallsChecked, withRoomWalls, withWallEffects, withWallEnd, type WallDimension } from "./wall-dimensions";
+import { wallBetween, wallLines } from "./walls";
 
 const k = factorForRatio(100);
 const s = { x: k, y: k };
@@ -109,6 +109,61 @@ describe("every head is set out from the walls (founder 2026-12-23)", () => {
     const color = (hs: HeadMarkup[]) => (wallsChecked([far], hs, rule, scaleOf)[0] as WallDimension).style.color;
     expect(color(heads)).toBe(far.style.color);
     expect(color([heads[1]])).toBe("#c8243a");
+  });
+});
+
+// Founder review 2026-12-24: distances ran through walls into the next room.
+describe("heads in two rooms", () => {
+  /** The room above with a wall across it, x 5000 to 5100. */
+  const two = { coords: [...work.coords, ...[5000, 5100].flatMap((x) => [x, 0, x, 5000]).map((v) => v / k)], count: work.count + 2 };
+  const heads = [head(2500, 2000), head(7500, 2000)];
+  const lines = wallLines(two, heads.map(headCentre), 16_000, s);
+  const between = (a: { x: number; y: number }, b: { x: number; y: number }) => wallBetween(lines, a, b);
+  const links = [{ a: { x: 2500, y: 2000 }, b: { x: 7500, y: 2000 } }];
+  const found = (given: Partial<Parameters<typeof proposeWalls>[0]>) => proposeWalls({ targets: heads, heads, pipes: [], walls: [], links, ruleOf: rule, scale: s, lines, ...given });
+  const of = (all: ReturnType<typeof found>, i: number) => ends(all.filter((f) => f.head === heads[i]));
+  it("are each set out from their own room's walls, though in line and as far from the same one", () => {
+    const row = found({});
+    expect(of(row, 0)).toEqual([[2500, 0], [-2500, 0], [0, -2000], [0, 3000]]);
+    // As one row, the second is left to the first one's distances up and down, on the other side of the wall.
+    expect(of(row, 1)).toEqual([[-2400, 0], [2500, 0]]);
+    const rooms = found({ between });
+    expect(of(rooms, 0)).toEqual(of(row, 0));
+    expect(of(rooms, 1)).toEqual([[-2400, 0], [2500, 0], [0, -2000]]);
+  });
+});
+
+describe("a room outlined round heads with wall distances (founder review 2026-12-24: two sets of figures)", () => {
+  const zoneId = id(++n);
+  const h = head(1500, 1900);
+  const joined = { ...h, head: { ...h.head, zoneId } } as HeadMarkup;
+  const [left, up, kept, other] = [wall(1500, 1900, 0, 1900), wall(1500, 1900, 1500, 0), { ...wall(1500, 1900, 1500, 5000), locked: true } as WallDimension, wall(4000, 1900, 4000, 0)];
+  const all: Markup[] = [left, h, up, kept, other];
+  const taken: DocOp = { kind: "markups.update", documentId: SHA, before: [h], after: [joined] };
+
+  it("takes the place of those distances, not of a locked one or of another head's; one undo puts them back", () => {
+    const op = withRoomWalls(taken, all, scaleOf);
+    const after = apply(all, op);
+    expect(after.map((m) => m.id)).toEqual([h.id, kept.id, other.id]);
+    expect(apply(after, invertOp(op))).toEqual(all);
+  });
+
+  it("a head moved into a room keeps them, and other edits are left as they are", () => {
+    const moved = translateMarkup(joined, { x: 1, y: 0 });
+    for (const op of [{ ...taken, after: [moved] }, { ...taken, before: [joined], after: [h] }, { ...taken, before: [joined] }] as DocOp[]) expect(withRoomWalls(op, all, scaleOf)).toBe(op);
+  });
+
+  it("knows two figures that say the same", () => {
+    const at = (ax: number, ay: number, bx: number, by: number, name: string) => ({ a: { x: ax, y: ay }, b: { x: bx, y: by }, head: name });
+    const own = at(1500, 1900, 0, 1900, "a");
+    // The same head the same way, even where the outline is a little off the wall.
+    expect(sameWallFigure(own, at(1500, 1900, 40, 1900, "a"))).toBe(true);
+    // Another of its column, to the same wall.
+    expect(sameWallFigure(own, at(1500, 4900, 0, 4900, "b"))).toBe(true);
+    expect(sameWallFigure(own, at(1500, 1900, 1500, 0, "a"))).toBe(false);
+    expect(sameWallFigure(own, at(1500, 1900, 10000, 1900, "a"))).toBe(false);
+    expect(sameWallFigure(own, at(1900, 4900, 0, 4900, "b"))).toBe(false);
+    expect(sameWallFigure(own, at(1500, 4900, 600, 4900, "b"))).toBe(false);
   });
 });
 
