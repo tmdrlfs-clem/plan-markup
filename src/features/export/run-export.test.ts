@@ -228,4 +228,38 @@ describe("site dimensions", () => {
     setHeadDimensionsOn(false);
     expect(await written([a, b, wall])).toEqual([]);
   });
+
+  // Founder review 2026-12-24: the distances of heads on a hidden layer were printed without their heads.
+  it("those of heads on a hidden layer go with the layer", async () => {
+    const k = factorForRatio(100);
+    const scale = { x: k, y: k };
+    const page = pageIdOf(SHA, 0);
+    show({ calibrations: { [page]: { xFactor: k, yFactor: k, unit: "mm", precision: "0", source: "ratio", ratio: 100 } } });
+    const at = "2026-12-24T00:00:00.000Z";
+    const id = () => `00000000-0000-7000-8000-${String(++n).padStart(12, "0")}`;
+    const [a, b, c] = [1000, 3000, 4800].map((x) => manualHead({ x, y: 1000 }, page, null, "OH1", scale, id(), at));
+    const jobs: ExportJob[] = [];
+    const write: ExportDeps["write"] = async (_, job) => {
+      jobs.push(job);
+      return { bytes: new Uint8Array(), annotations: 0, flattened: 0, pages: 1 };
+    };
+    const written = async (markups: Markup[], includeHidden: boolean) => {
+      setDocMarkups(SHA, markups);
+      await runExport({ pages: [0], includeHidden }, { decode: async () => null, write, save: () => undefined });
+      return jobs
+        .at(-1)!
+        .pages[0].model.markups.filter((m) => m.type === "dimension")
+        .map((m) => [m.valueText, m.layer]);
+    };
+    setDocLayers(SHA, [{ id: HIDDEN, name: "Heads", hidden: true }]);
+    setHeadDimensionsOn(true);
+    const hidden = [{ ...a, layerId: HIDDEN }, { ...b, layerId: HIDDEN }] as Markup[];
+    expect(await written(hidden, false)).toEqual([]);
+    expect(await written(hidden, true)).toEqual([["2000", HIDDEN]]);
+    // One of them seen, the other not.
+    expect(await written([a, { ...b, layerId: HIDDEN } as Markup, c], true)).toEqual([["2000", HIDDEN], ["1800", HIDDEN]]);
+    expect(await written([a, { ...b, layerId: HIDDEN } as Markup, c], false)).toEqual([["3800", undefined]]);
+    setDocLayers(SHA, []);
+    expect(await written([a, b], true)).toEqual([["2000", undefined]]);
+  });
 });

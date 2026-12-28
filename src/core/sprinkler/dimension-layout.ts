@@ -18,8 +18,8 @@ export function siteSize(page: { width: number; height: number } | null | undefi
   return { fontSize: SITE_FONT_PT * f, width: SITE_WIDTH_PT * f };
 }
 
-/** A dimension to caption: its three points, and its figure with its size and line width. */
-export type Captioned = { points: readonly [Point, Point, Point]; text: string; fontSize: number; width: number };
+/** A dimension to caption: its three points, and its figure with its size and line width. `toWall`: its second point is on a wall. */
+export type Captioned = { points: readonly [Point, Point, Point]; text: string; fontSize: number; width: number; toWall?: boolean };
 type Box = { x0: number; y0: number; x1: number; y1: number };
 type Line = { a: Point; b: Point; own: number };
 
@@ -66,8 +66,10 @@ export function distanceToDimension(d: Captioned, offset: Point | undefined, p: 
   const t = Math.min(1, Math.max(0, ((p.x - f.from.x) * dx + (p.y - f.from.y) * dy) / (f.length * f.length || 1)));
   return Math.hypot(p.x - f.from.x - dx * t, p.y - f.from.y - dy * t);
 }
-/** What a figure over one of these costs, and what leaving its usual place does. */
-const COST = { figure: 10, head: 6, line: 2.5, slide: 0.3, below: 0.5, outside: 0.8, second: 0.9 };
+/** What a figure over one of these costs, and what leaving its usual place does (`past`: outside, through the wall: it reads as the next room's). */
+const COST = { figure: 10, head: 6, line: 2.5, slide: 0.3, below: 0.5, outside: 0.8, second: 0.9, past: 2 };
+/** What just touching a figure costs of its whole, and a head (its edge may be touched when there is hardly room). */
+const TOUCH = { figure: 0.3, head: 0.1 };
 
 const overlap = (a: Box, b: Box) => Math.max(0, Math.min(a.x1, b.x1) - Math.max(a.x0, b.x0)) * Math.max(0, Math.min(a.y1, b.y1) - Math.max(a.y0, b.y0));
 
@@ -156,7 +158,9 @@ export function placeFigures(dims: readonly Captioned[], heads: readonly Box[], 
       if (slide > 0) for (const f of [-1, -0.5, 0.5, 1]) put(f * slide, v, cost + COST.slide * Math.abs(f));
     }
     const end = length / 2 + hw + size * 0.5;
-    for (const u of [end, -end]) put(u, -lift, COST.outside);
+    // Which of the ends is at the wall: the line runs from the first point to the second.
+    const wallEnd = d.toWall ? Math.sign((f.to.x - f.from.x) * along.x + (f.to.y - f.from.y) * along.y) : 0;
+    for (const side of [1, -1]) put(side * end, -lift, side === wallEnd ? COST.past : COST.outside);
     work.push({ i, room: length - 2 * hw, places, base, half: { x: Math.abs(along.x) * hw + Math.abs(up.x) * hh, y: Math.abs(along.y) * hw + Math.abs(up.y) * hh } });
   });
 
@@ -177,8 +181,8 @@ export function placeFigures(dims: readonly Captioned[], heads: readonly Box[], 
         const b = { x0: x - w.half.x, y0: y - w.half.y, x1: x + w.half.x, y1: y + w.half.y };
         const area = 4 * w.half.x * w.half.y;
         let cost = p.cost;
-        for (const f of figures.near(b)) if (overlap(b, f) > 0) cost += COST.figure * (0.3 + overlap(b, f) / area);
-        for (const h of headCells.near(b)) if (overlap(b, h) > 0) cost += COST.head * (0.3 + overlap(b, h) / area);
+        for (const f of figures.near(b)) if (overlap(b, f) > 0) cost += COST.figure * (TOUCH.figure + overlap(b, f) / area);
+        for (const h of headCells.near(b)) if (overlap(b, h) > 0) cost += COST.head * (TOUCH.head + overlap(b, h) / area);
         for (const l of lineCells.near(b)) if (l.own !== w.i && crosses(l.a, l.b, b)) cost += COST.line;
         if (cost < best - 1e-9) {
           best = cost;

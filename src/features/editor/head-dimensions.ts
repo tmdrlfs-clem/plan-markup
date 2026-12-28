@@ -13,10 +13,10 @@ import type { Point } from "@/core/markup/geometry";
 import type { DimensionMarkup, Markup, MarkupStyle, ZoneMarkup } from "@/core/schema/markup";
 import { placeFigures, siteSize, type Captioned } from "@/core/sprinkler/dimension-layout";
 import { BAD_DIMENSION_STYLE, HEAD_DIMENSION_STYLE, isOff, openDimensionMarkups, openDimensions, zoneDimensions, type DimensionKind, type SiteDimension } from "@/core/sprinkler/dimensions";
-import { isHead, pageScaleOf, type HeadMarkup } from "@/core/sprinkler/heads";
+import { isHead, pageScaleOf, toMm, type HeadMarkup } from "@/core/sprinkler/heads";
 import { isPipe, type PipeMarkup } from "@/core/sprinkler/pipes";
 import type { HazardRule } from "@/core/sprinkler/rules/rules";
-import { headOfWall, isWallDimension, wallsChecked } from "@/core/sprinkler/wall-dimensions";
+import { headOfWall, isWallDimension, sameWallFigure, wallsChecked } from "@/core/sprinkler/wall-dimensions";
 import { isZone, zoneHazard } from "@/core/sprinkler/zone";
 import { useMapStore } from "@/features/sprinkler/use-map-store";
 import { notifyMarkups } from "@/features/viewer";
@@ -67,6 +67,12 @@ export function setDimensionKind(kind: DimensionKind, shown: boolean): void {
 export function showHeadDimensions(): void {
   const { on, off } = headDimensionsStore.getState();
   if (!on && !off) set({ on: true });
+}
+
+/** Shows the wall distances the designer has just asked for, though the dimensions were switched off (founder review 2026-12-24: they were added and nothing was seen). */
+export function showWallDistances(): void {
+  const { on, off, kinds } = headDimensionsStore.getState();
+  if (!on || off || !kinds.walls) setDimensionKind("walls", true);
 }
 
 export function resetHeadDimensions(): void {
@@ -181,6 +187,15 @@ export function captioned(m: DimensionMarkup, scale: Scale): Captioned {
   return { points: m.points, text: dimensionFigure(m, scale.calibration, u).text, fontSize: m.style.fontSize / u, width: m.style.width / u };
 }
 
+/** The stored wall distances shown among `markups` that are a head's, in mm. */
+function wallEnds(markups: readonly Markup[], pages: ReadonlyMap<string, PageParts>): { pageId: string; a: Point; b: Point; head: string }[] {
+  return markups.filter(isWallDimension).flatMap((m) => {
+    const s = m.off ? null : scaleOfPage(m.pageId);
+    const head = s ? headOfWall(m, pages.get(m.pageId)?.heads ?? [], s) : null;
+    return s && head ? [{ pageId: m.pageId, a: toMm(m.points[0], s), b: toMm(m.points[1], s), head: head.id }] : [];
+  });
+}
+
 /**
  * The site dimensions of `markups` (a page's, or a document's) as they are drawn now. `choosing`: those
  * switched off one by one are in it too, faint. Asked again on every repaint, so the last answer is kept.
@@ -195,15 +210,23 @@ export function siteFigures(markups: readonly Markup[], scaleOf: ScaleOf = calib
   const all = state.on ? allDimensions(markups, scaleOf) : [];
   const { pages, zones } = partsOf(markups);
   const ruleOf = headRules(zones);
-  const seen: { m: DimensionMarkup; faint: boolean; wall: boolean }[] = [];
-  for (const d of all) if (state.kinds[d.kind] && (choosing || !d.off)) seen.push({ m: d.markup, faint: d.off, wall: false });
+  const seen: { m: DimensionMarkup; faint: boolean; wall: boolean; toWall: boolean }[] = [];
+  // A room's figure to a wall that a head's own wall distance gives already is not drawn beside it.
+  const own = !state.off && state.kinds.walls ? wallEnds(markups, pages) : [];
+  const given = (d: SiteDimension) => {
+    const s = d.kind === "walls" ? scaleOfPage(d.markup.pageId) : null;
+    if (!s) return false;
+    const figure = { a: toMm(d.markup.points[0], s), b: toMm(d.markup.points[1], s), head: d.touches[0] };
+    return own.some((w) => w.pageId === d.markup.pageId && sameWallFigure(w, figure));
+  };
+  for (const d of all) if (state.kinds[d.kind] && (choosing || !d.off) && !given(d)) seen.push({ m: d.markup, faint: d.off, wall: false, toWall: d.kind === "walls" });
   if (!state.off && state.kinds.walls)
     for (const m of markups) {
       if (!isWallDimension(m) || (m.off && !choosing)) continue;
       // At least as large as the others: one stored when they were smaller is read as well as they are.
       const size = sizeOn(m.pageId, 1);
       const style = { ...m.style, fontSize: Math.max(size.fontSize, m.style.fontSize), width: Math.max(size.width, m.style.width) };
-      seen.push({ m: { ...m, style }, faint: m.off === true, wall: true });
+      seen.push({ m: { ...m, style }, faint: m.off === true, wall: true, toWall: true });
     }
   const shown: DimensionMarkup[] = [];
   const faint: DimensionMarkup[] = [];
@@ -224,7 +247,7 @@ export function siteFigures(markups: readonly Markup[], scaleOf: ScaleOf = calib
       return { x0: Math.min(...xs), y0: Math.min(...ys), x1: Math.max(...xs), y1: Math.max(...ys) };
     });
     const lines = parts.pipes.map((p) => ({ a: p.points[0], b: p.points[1] }));
-    const places = placeFigures(list.map(({ m }) => captioned(m, scale)), heads, lines, ((pageInfoOf(pageId)?.rotate ?? 0) * Math.PI) / 180);
+    const places = placeFigures(list.map(({ m, toWall }) => ({ ...captioned(m, scale), toWall })), heads, lines, ((pageInfoOf(pageId)?.rotate ?? 0) * Math.PI) / 180);
     list.forEach((x, i) => {
       const moved = places[i].x !== 0 || places[i].y !== 0 ? { captionOffset: places[i] } : {};
       const pale = (style: MarkupStyle): MarkupStyle => (x.faint ? { ...style, opacity: FAINT } : style);
@@ -244,6 +267,18 @@ export function siteFigures(markups: readonly Markup[], scaleOf: ScaleOf = calib
 /** The dimensions worked out from the heads and pipes of `markups` that are shown now, as dimension markups. `scaleOf`: a page's calibration and UserUnit (null: not calibrated, no dimensions). */
 export function headDimensionsOf(markups: readonly Markup[], scaleOf: ScaleOf = calibrationOfPage): DimensionMarkup[] {
   return siteFigures(markups, scaleOf).shown;
+}
+
+/** The same for a PDF of `markups`: those of a head or pipe on one of the `hidden` layers go onto that layer, so they are not seen without it. */
+export function headDimensionsForPdf(markups: readonly Markup[], hidden: ReadonlySet<string>): DimensionMarkup[] {
+  const { shown, all } = siteFigures(markups);
+  if (hidden.size === 0) return shown;
+  const layerOf = new Map(markups.flatMap((m) => (m.layerId && hidden.has(m.layerId) ? [[m.id, m.layerId] as const] : [])));
+  const touches = new Map(all.map((d) => [d.markup.id, d.touches]));
+  return shown.map((m) => {
+    const layerId = touches.get(m.id)?.map((id) => layerOf.get(id)).find((l) => l !== undefined);
+    return layerId ? { ...m, layerId } : m;
+  });
 }
 
 /** The distances along the pipe with this id (one being drawn) and to those beside it, when they are shown. */

@@ -12,7 +12,7 @@
 import { invertOp, type DocOp } from "@/core/commands/ops";
 import { refineHeadEdits } from "@/core/sprinkler/heads";
 import { withPipeEffects } from "@/core/sprinkler/pipes";
-import { withWallEffects } from "@/core/sprinkler/wall-dimensions";
+import { withRoomWalls, withWallEffects } from "@/core/sprinkler/wall-dimensions";
 import { EMPTY_HISTORY, execute, nextLabels, redo, undo, type UndoCommand, type UndoHistory } from "@/core/undo/stack";
 import { tabsStore, viewerStore, type DrawTool } from "@/features/viewer";
 
@@ -71,12 +71,13 @@ export function commandOf(op: DocOp, label: string): UndoCommand {
  * tab switch belongs to the tab it was drawn in).
  * Story 9.10: a sprinkler head moved, copied or pasted by hand becomes manual (refineHeadEdits).
  * Founder 2026-12-22: a pipe's heads follow it, in the same step (withPipeEffects);
- * 2026-12-23: and heads' wall distances follow them (withWallEffects).
+ * 2026-12-23: and heads' wall distances follow them (withWallEffects); those of heads a room is
+ * outlined round go, for the room's own (withRoomWalls).
  */
 export function executeOp(op: DocOp, label: string, tabId?: string): void {
   const markups = markupsOf(editorStore.getState(), op.documentId);
   const refined = refineHeadEdits(withWallEffects(withPipeEffects(withActiveLayer(op), markups, scaleOfPage), markups, scaleOfPage), markups);
-  executeCommand(commandOf(refined, label), tabId);
+  executeCommand(commandOf(withRoomWalls(refined, markups, scaleOfPage), label), tabId);
 }
 
 /**

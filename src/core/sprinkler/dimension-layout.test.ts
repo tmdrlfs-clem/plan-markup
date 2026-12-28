@@ -44,6 +44,16 @@ describe("site dimension figures (founder 2026-12-23: read on an A3 print)", () 
     expect(clashes).toHaveLength(0);
   });
 
+  it("stay in their own room: a figure too long for its line does not go past the wall (founder review 2026-12-24)", () => {
+    // From the head at 0 to the wall at 24, with hardly room for the figure over it; free past the wall.
+    const d = { ...dim(0, 0, 24, 0), toWall: true };
+    const near = { x0: -40, y0: -4, x1: 4, y1: 4 };
+    for (const [line, head] of [[d, near], [{ ...dim(0, 0, -24, 0), toWall: true }, { x0: -4, y0: -4, x1: 40, y1: 4 }]] as const) {
+      const at = taken(line, placeFigures([line], [head])[0]);
+      expect(Math.abs((at.x0 + at.x1) / 2)).toBeLessThanOrEqual(24);
+    }
+  });
+
   it("are picked on the figure where it was moved to, or on the line", () => {
     const d = dim(0, 0, 100, 0);
     expect(distanceToDimension(d, undefined, { x: 50, y: 7 })).toBe(0);

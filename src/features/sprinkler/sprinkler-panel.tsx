@@ -18,7 +18,7 @@
 // The site dimensions are switched on and off here, all, by kind or one by one.
 // Story 9.10 (FR76): Add head; a re-run on zones that hold heads confirms its
 // scope first; each zone row shows the live check of its heads.
-import { Ban, Check, Circle, CircleDot, CirclePlus, Eye, EyeOff, Info, LandPlot, Minus, MousePointerClick, MoveHorizontal, Pentagon, Ruler, Square, SquareDashed, TriangleAlert, Waypoints, X } from "lucide-react";
+import { Ban, Check, CircleDot, CirclePlus, Eye, EyeOff, Info, LandPlot, Minus, MousePointerClick, MoveHorizontal, Pentagon, Ruler, Square, TriangleAlert, Waypoints, X } from "lucide-react";
 import { memo, useEffect, useMemo, useRef, useState } from "react";
 import { useStore } from "zustand";
 
@@ -82,7 +82,7 @@ export const TO_WALLS_HINT =
   "To walls: adds the distances from the selected heads (or all of the page's) to the nearest walls, red when over the maximum. The walls are found from the drawing's lines: drag an end that is wrong onto the right line.";
 /** What a drawn pipe does about heads (founder 2026-12-23). */
 export const PIPE_HEADS_OPTIONS: readonly { value: PipeHeads; label: string }[] = [
-  { value: "along", label: "New heads along it" },
+  { value: "along", label: "New heads" },
   { value: "flexi", label: "Flexi to heads" },
   { value: "branch", label: "Branch to heads" },
 ];
@@ -359,29 +359,29 @@ export function SprinklerPanel({ emptyText }: { emptyText: string }) {
               </p>
             </div>
           )}
-          <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Coverage overlay" data-testid="coverage-controls">
+          <div className="flex flex-wrap items-center gap-1" role="group" aria-label="Coverage overlay" data-testid="coverage-controls">
             <Button size="sm" variant={coverageOn ? "primary" : "secondary"} aria-pressed={coverageOn} onClick={() => setCoverageOn(!coverageOn)} title={COVERAGE_HINT}>
               {coverageOn ? <Eye size={14} aria-hidden="true" /> : <EyeOff size={14} aria-hidden="true" />}
               Coverage
             </Button>
             <Button
               size="sm"
+              className="px-2!"
               variant={coverageShape === "circle" ? "secondary" : "ghost"}
               aria-pressed={coverageShape === "circle"}
               disabled={!coverageOn}
               onClick={() => setCoverageShape("circle")}
             >
-              <Circle size={14} aria-hidden="true" />
               Circle
             </Button>
             <Button
               size="sm"
+              className="px-2!"
               variant={coverageShape === "square" ? "secondary" : "ghost"}
               aria-pressed={coverageShape === "square"}
               disabled={!coverageOn}
               onClick={() => setCoverageShape("square")}
             >
-              <SquareDashed size={14} aria-hidden="true" />
               Square
             </Button>
           </div>

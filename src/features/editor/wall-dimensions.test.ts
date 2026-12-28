@@ -6,17 +6,18 @@ import { toastStore } from "@/components/ui/toast-store";
 import { factorForRatio, type Calibration } from "@/core/calibration/calibration";
 import { headCentre, isHead } from "@/core/sprinkler/heads";
 import { isWallDimension, type WallDimension } from "@/core/sprinkler/wall-dimensions";
+import { newZone } from "@/core/sprinkler/zone";
 import { setTool, viewerStore, type LayerView, type SelectContext } from "@/features/viewer";
 import { registerViewerEngine, type ViewerCommandTarget } from "@/features/viewer/viewer-commands";
 
 import { editorStore, gestureMarkups, markupsOf, resetEditor, setDocMarkups, setSelection } from "./editor-store";
 import { handlesOf } from "./handles";
-import { resetHeadDimensions } from "./head-dimensions";
+import { headDimensionsOf, headDimensionsStore, resetHeadDimensions, setDimensionKind, setHeadDimensionsOn, showWallDistances } from "./head-dimensions";
 import { headHazardStore, placeHeadAt } from "./head-place";
 import { installMeasureTools, measurePainter } from "./measure-tool";
 import { MOVE_WALL_END, resetSelectTool, selectionKey } from "./select-tool";
-import { activeUndoLabels, clearUndo, undoActive } from "./undo-store";
-import { ADD_WALL_DISTANCES, WALLS_NONE_FOUND, WALLS_NO_HEADS, WALLS_NO_LINES, measureToWalls, wallLook, wallsDuring } from "./wall-dimensions";
+import { activeUndoLabels, clearUndo, executeOp, undoActive } from "./undo-store";
+import { ADD_WALL_DISTANCES, WALLS_NONE_FOUND, WALLS_NO_HEADS, WALLS_NO_LINES, measureToWalls, wallLook, wallsDuring, wallsHidden } from "./wall-dimensions";
 
 const SHA = "f".repeat(64);
 const PAGE = `${SHA}:0`;
@@ -116,6 +117,68 @@ describe("To walls", () => {
     place(1900, 1900);
     expect(measure()).toBe(1);
     expect(mm(walls()[0])).toEqual([[1900, 1900], [0, 1900]]);
+  });
+});
+
+// Founder review 2026-12-24.
+describe("To walls and what is shown", () => {
+  const seen = () => walls().filter((w) => wallLook(all())(w) !== null).length;
+  const said = () => toastStore.getState().visible.map((t) => t.title);
+  /** The distances between heads that are drawn (mm). */
+  const apart = () => headDimensionsOf(all()).map((m) => Math.round(Math.hypot(m.points[1].x - m.points[0].x, m.points[1].y - m.points[0].y) * k));
+
+  it("shows what it has added when the dimensions, or those to walls, were off", () => {
+    place(1900, 1900);
+    setHeadDimensionsOn(true);
+    setHeadDimensionsOn(false);
+    expect(measure()).toBe(3);
+    expect(headDimensionsStore.getState().on).toBe(true);
+    expect(seen()).toBe(3);
+    // Nothing more to add: those there are shown all the same.
+    setDimensionKind("walls", false);
+    expect(seen()).toBe(0);
+    expect(measure()).toBe(0);
+    expect(seen()).toBe(3);
+    const before = headDimensionsStore.getState();
+    showWallDistances();
+    expect(headDimensionsStore.getState()).toBe(before);
+  });
+
+  it("switches off a distance that runs through a wall, in the same undo step", () => {
+    linework = { coords: new Float64Array([...lines.slice(0, 8), [5000, 0, 5000, 5000], [5100, 0, 5100, 5000]].flat().map((v) => v / k)), count: 10 };
+    setHeadDimensionsOn(true);
+    for (const x of [1200, 3800, 6500]) place(x, 2000);
+    expect(apart().sort()).toEqual([2600, 2700]);
+    measure();
+    expect(apart()).toEqual([2600]);
+    expect(said()).toContain(wallsHidden(1));
+    // The head past the wall has its own.
+    expect(walls().map(mm)).toContainEqual([[6500, 2000], [5100, 2000]]);
+    undoActive();
+    expect(walls()).toEqual([]);
+    expect(apart().sort()).toEqual([2600, 2700]);
+  });
+
+  it("a room outlined after it has one set of wall figures", () => {
+    place(1900, 1900);
+    measure();
+    const were = walls();
+    expect(were).toHaveLength(3);
+    const ring = [pt(0, 0), pt(10000, 0), pt(10000, 5000), pt(0, 5000)];
+    executeOp({ kind: "markups.add", documentId: SHA, markups: [newZone({ id: "00000000-0000-4000-8000-0000000000aa", pageId: PAGE, createdAt: "2026-12-24T00:00:00.000Z", outer: ring, holes: [] }, [], CAL)] }, "Add zone");
+    expect(all().find(isHead)!.head.zoneId).toBeTruthy();
+    expect(walls()).toEqual([]);
+    setHeadDimensionsOn(true);
+    const room = apart();
+    expect(room).toEqual([1900, 8100, 1900, 3100]);
+    // To walls for this head by itself: where they say the same, the room's are not drawn beside them.
+    setSelection([all().find(isHead)!.id]);
+    expect(measure()).toBe(3);
+    expect(apart()).toEqual([8100]);
+    undoActive();
+    expect(apart()).toEqual(room);
+    undoActive();
+    expect(walls()).toEqual(were);
   });
 });
 
