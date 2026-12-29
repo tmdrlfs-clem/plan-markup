@@ -1,6 +1,7 @@
 // What each tool's hint says (tool-hint.tsx shows it): "Name: what to do", then
 // the keys. Short enough for two lines; the shortcuts dialog holds the rest.
 
+import type { SprinklerWay } from "@/features/editor";
 import type { ViewerTool } from "@/features/viewer";
 
 /** Review S3: a page past the segment cap. */
@@ -70,16 +71,28 @@ export type SprinklerModes = {
   heads: boolean;
   picking: boolean;
   pipes: boolean;
-  /** A pipe joins the heads beside it, not adds heads along it. */
-  connects: boolean;
+  /** The way of designing chosen (null: none yet). */
+  way: SprinklerWay | null;
   room: "rectangle" | "area" | "fill" | null;
 };
 
+const HEADS_STAY = `Drag moves one, Delete removes one. ${STOP}`;
+const HEAD_HINTS: Record<SprinklerWay, string> = {
+  heads: `Head: click where each head goes. ${HEADS_STAY}`,
+  flexi: `Head: click where each head goes, beside a pipe; its flexi joins it. Click a head that is there to join it. ${HEADS_STAY}`,
+  exposed: `Head: click on the pipe where a head goes. ${HEADS_STAY}`,
+  auto: `Head: click where each head goes, then choose Pipe and draw it past them. ${HEADS_STAY}`,
+};
+const PIPE_HINTS: Record<Exclude<SprinklerWay, "heads">, string> = {
+  flexi: `Pipe: click its start, then its end. Then choose Head and click beside it. ${SNAPS}`,
+  exposed: `Pipe: click its start, then its end; heads come up along it. ${SNAPS}`,
+  auto: `Pipe: click its start, then its end; the heads near it are connected. ${SNAPS}`,
+};
+
 export function toolHintOf(tool: ViewerTool, modes: SprinklerModes): string | null {
-  if (tool === "stamp" && modes.heads) return `Head: click where each head goes. Drag moves one, Delete removes one. ${STOP}`;
+  if (tool === "stamp" && modes.heads) return HEAD_HINTS[modes.way ?? "heads"];
   if (tool === "stamp" && modes.picking) return `Dimensions: click one to switch it off, or a faint one to switch it on again. ${STOP}`;
-  if (tool === "line" && modes.pipes)
-    return modes.connects ? `Pipe: click its start, then its end; the heads near it are connected. ${SNAPS}` : `Pipe: click its start, then its end; heads come up along it. ${SNAPS}`;
+  if (tool === "line" && modes.pipes) return PIPE_HINTS[modes.way === "flexi" || modes.way === "auto" ? modes.way : "exposed"];
   if (tool === "rectangle" && modes.room === "rectangle") return `Room: click one corner, then the opposite one, on the inside faces of its walls. Alt: no snapping. ${STOP}`;
   if (tool === "area" && modes.room === "area") return `Room: click each corner on the inside faces of its walls. ${CLOSES} ${SNAPS}`;
   return TOOL_HINTS[tool] ?? null;

@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import "@/test/radix-jsdom";
-import { act, render, screen, within } from "@testing-library/react";
+import { act, cleanup, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -14,8 +14,9 @@ import { undoActive } from "@/features/editor/undo-store";
 import { chooseHeadHazard, headHazardStore, rememberedHazard } from "@/features/editor/head-place";
 import { zoneDrawStore } from "@/features/editor/zone-draw";
 import { guideDrawStore } from "@/features/editor/guide-draw";
+import { sprinklerWayStore, type SprinklerWay } from "@/features/editor/sprinkler-way";
 import { headDimensionsOf, headDimensionsStore, resetHeadDimensions, setHeadDimensionsOn } from "@/features/editor/head-dimensions";
-import { endPipeDraw, pipeSettingsStore, setPipeSettings } from "@/features/editor/pipe-draw";
+import { endPipeDraw, pipeDrawStore, pipeSettingsStore, setPipeSettings } from "@/features/editor/pipe-draw";
 import { tipsStore } from "@/features/tips";
 import { registerViewerEngine } from "@/features/viewer/viewer-commands";
 import { pickTool, setTool, viewerStore } from "@/features/viewer/viewer-store";
@@ -92,7 +93,9 @@ function zone(holes: { x: number; y: number }[][] = [], page = 0): ZoneMarkup {
 let unregister: () => void = () => undefined;
 const reveal = vi.fn();
 
-function setup(markups: ZoneMarkup[], calibrations: Record<string, Calibration> = { "doc:0": CAL }) {
+/** `way`: the way of designing shown (null: the list of the four); pipes with heads along them, unless a test is about another. */
+function setup(markups: ZoneMarkup[], calibrations: Record<string, Calibration> = { "doc:0": CAL }, way: SprinklerWay | null = "exposed") {
+  sprinklerWayStore.setState({ way, open: way !== null });
   unregister = registerViewerEngine({
     zoomStep: vi.fn(),
     fitPage: vi.fn(),
@@ -151,6 +154,59 @@ describe("SprinklerPanel (Story 9.2)", () => {
     expect(screen.queryByTestId("sprinkler-checklist")).toBeNull();
     await user.click(screen.getByRole("button", { name: "Calibrate" }));
     expect(calibrateStore.getState().open).toBe(true);
+  });
+
+  it("founder 2026-12-30: starts from the four ways; the one chosen shows its own tools with the next one in hand", async () => {
+    const user = setup([], undefined, null);
+    const ways = () => screen.getAllByRole("button").filter((b) => b.dataset.way);
+    expect(["1. Heads", "2. Heads + flexi pipe", "3. Heads on exposed pipe", "4. Auto connect (advanced)"].map((name) => screen.getByText(name).closest("button"))).toEqual(ways());
+    // Neither tools nor rooms before one is chosen; the advice is always there.
+    for (const id of ["add-head", "add-pipe", "zones-empty", "pipe-settings"]) expect(screen.queryByTestId(id)).toBeNull();
+    expect(screen.getByTestId("advisory-notice")).toBeTruthy();
+
+    const armed = () => (stampStore.getState().heads ? "head" : pipeDrawStore.getState().on ? "pipe" : null);
+    const choose = async (n: number) => {
+      const back = screen.queryByRole("button", { name: "All four ways" });
+      if (back) await user.click(back);
+      await user.click(ways()[n - 1]);
+    };
+    await choose(1);
+    expect(screen.queryByTestId("add-pipe")).toBeNull();
+    expect(screen.getByTestId("zones-empty")).toBeTruthy();
+    expect(armed()).toBe("head");
+    expect(headDimensionsStore.getState().on).toBe(true);
+    // The focus goes on to the new view (the button used is gone), not onto one whose tooltip would cover the tools.
+    expect(document.activeElement).toBe(screen.getByRole("heading", { name: "1. Heads" }));
+
+    await choose(2);
+    expect(armed()).toBe("pipe");
+    expect(screen.getByTestId("connect-settings")).toBeTruthy();
+    expect(screen.queryByRole("combobox", { name: "Connect by" })).toBeNull();
+
+    await choose(3);
+    expect(armed()).toBe("pipe");
+    expect(screen.getByTestId("pipe-settings")).toBeTruthy();
+    expect(screen.queryByTestId("connect-settings")).toBeNull();
+
+    // Auto connect: the heads first; with heads on the page, the pipe.
+    await choose(4);
+    expect(armed()).toBe("head");
+    expect(screen.getByRole("combobox", { name: "Connect by" })).toBeTruthy();
+    const head = manualHead({ x: 5000, y: 5000 }, "doc:0", null, "ELH", { x: 35.28, y: 35.28 }, "00000000-0000-7000-9000-000000000001", "2026-12-30T00:00:00.000Z");
+    act(() => setDocMarkups("doc", [head]));
+    await choose(4);
+    expect(armed()).toBe("pipe");
+
+    // Back to the list: the way it was is marked.
+    await user.click(screen.getByRole("button", { name: "All four ways" }));
+    expect(ways().map((b) => b.getAttribute("aria-current"))).toEqual([null, null, null, "true"]);
+  });
+
+  it("starts from the four ways each time it is opened", () => {
+    setup([], undefined, "auto");
+    expect(screen.getByTestId("sprinkler-way").dataset.way).toBe("auto");
+    cleanup();
+    expect(sprinklerWayStore.getState()).toEqual({ way: "auto", open: false });
   });
 
   it("by default offers the Head tool with its figures and coverage, no zone needed, and no auto placement", async () => {
@@ -504,7 +560,7 @@ describe("SprinklerPanel Place heads (Story 9.8)", () => {
   });
   it("Dimensions toggles the head dimensions once heads are placed (off by default)", async () => {
     const user = setup([zone()]);
-    expect(screen.queryByTestId("head-dimensions")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Show all" })).toBeNull();
     await user.click(screen.getByTestId("place-heads"));
     await screen.findByText(/placed in 1 room\./);
     const toggle = await screen.findByTestId("head-dimensions");

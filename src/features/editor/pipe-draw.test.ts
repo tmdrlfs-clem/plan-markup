@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { toastStore } from "@/components/ui/toast-store";
 import { factorForRatio, type Calibration } from "@/core/calibration/calibration";
-import { headCentre, isHead } from "@/core/sprinkler/heads";
+import { headCentre, isHead, refineHeadEdits } from "@/core/sprinkler/heads";
 import { headsOnPipe, isPipe, type PipeMarkup } from "@/core/sprinkler/pipes";
 import { newZone } from "@/core/sprinkler/zone";
 import { pickTool, setTool, viewerStore } from "@/features/viewer";
@@ -13,11 +13,12 @@ import { editorStore, gestureMarkups, markupsOf, resetEditor, setDocMarkups, set
 import { headDimensionsOf, headDimensionsStore, resetHeadDimensions, setHeadDimensionsOn } from "./head-dimensions";
 import { connectionMarkupsOf } from "./connections";
 import { armGuideDraw, endGuideDraw, guideDrawStore } from "./guide-draw";
-import { armHeadPlace, endHeadPlace, headHazardStore, placeHeadAt } from "./head-place";
+import { JOIN_HEAD, armHeadPlace, endHeadPlace, headHazardStore, placeHeadAt } from "./head-place";
 import { installMeasureTools, measurePainter } from "./measure-tool";
 import { scaleOfPage } from "./page-scale";
-import { ADD_PIPE, CALIBRATE_FOR_PIPES, CHANGE_PIPE, PIPE_SETTINGS_KEY, armPipeDraw, choosePipeHeads, endPipeDraw, pipeAt, pipeDrawStore, rememberedPipeSettings, setPipeSettings } from "./pipe-draw";
+import { ADD_PIPE, CALIBRATE_FOR_PIPES, CHANGE_PIPE, PIPE_SETTINGS_KEY, armPipeDraw, choosePipeJoin, endPipeDraw, pipeAt, pipeDrawStore, rememberedPipeSettings, setPipeSettings } from "./pipe-draw";
 import { selectionKey } from "./select-tool";
+import { setSprinklerWay, sprinklerWayStore } from "./sprinkler-way";
 import { activeUndoLabels, clearUndo, executeOp, redoActive, undoActive } from "./undo-store";
 
 const SHA = "f".repeat(64);
@@ -39,6 +40,8 @@ const draw = (length: number, y = 200) => {
 };
 
 beforeEach(() => {
+  // Heads along the pipe, unless a test is about another way.
+  sprinklerWayStore.setState({ way: "exposed", open: true });
   headHazardStore.setState({ hazard: "OH1" });
   viewerStore.setState({ tabId: "t1", documentId: SHA, openSeq: 1, pageIndex: 0, pages: [{ width: 842, height: 595, rotate: 0 }], calibrations: { [PAGE]: CAL } });
   setDocMarkups(SHA, []);
@@ -50,7 +53,8 @@ afterEach(() => {
   endPipeDraw();
   endGuideDraw();
   endHeadPlace();
-  setPipeSettings({ spacing: null, first: 0, heads: "along", reach: 1500 });
+  setPipeSettings({ spacing: null, first: 0, join: "flexi", reach: 1500 });
+  sprinklerWayStore.setState({ way: null, open: false });
   setTool("select");
   resetHeadDimensions();
   resetEditor();
@@ -84,9 +88,9 @@ describe("Pipe", () => {
     draw(10000);
     expect(xs()).toEqual([1000, 4000, 7000, 10000]);
     expect(pipes()[0].pipe.spacing).toBe(3000);
-    expect(rememberedPipeSettings()).toEqual({ spacing: 3000, first: 1000, heads: "along", reach: 1500 });
+    expect(rememberedPipeSettings()).toEqual({ spacing: 3000, first: 1000, join: "flexi", reach: 1500 });
     window.localStorage.setItem(PIPE_SETTINGS_KEY, '{"spacing":"x","first":-4}');
-    expect(rememberedPipeSettings()).toEqual({ spacing: null, first: 0, heads: "along", reach: 1500 });
+    expect(rememberedPipeSettings()).toEqual({ spacing: null, first: 0, join: "flexi", reach: 1500 });
   });
 
   it("in a zone its heads take the zone's class and join it", () => {
@@ -209,7 +213,7 @@ describe("Pipe that connects heads", () => {
   it("joins the heads already there and adds none; undo takes the pipe and its hoses", () => {
     [1000, 4000, 7000].forEach((x) => place(x, 1000));
     place(9000, 2500);
-    setPipeSettings({ heads: "flexi" });
+    setSprinklerWay("auto");
     armPipeDraw();
     expect(draw(12000)).toBe("done");
     expect(heads()).toHaveLength(4);
@@ -222,26 +226,30 @@ describe("Pipe that connects heads", () => {
   it("choosing another kind or distance changes the selected pipes in one step, and the next ones", () => {
     place(1000, 1000);
     place(4000, 2500);
-    setPipeSettings({ heads: "flexi" });
+    setSprinklerWay("auto");
     armPipeDraw();
     draw(12000);
     setTool("select");
     setSelection([pipes()[0].id]);
-    choosePipeHeads({ heads: "branch" }, SHA);
+    choosePipeJoin({ join: "branch" }, SHA);
     expect(activeUndoLabels(editorStore.getState(), "t1").undo).toBe(CHANGE_PIPE);
     expect(joins().map((m) => m.type)).toEqual(["line"]);
-    choosePipeHeads({ reach: 3000 }, SHA);
+    choosePipeJoin({ reach: 3000 }, SHA);
     expect(joins()).toHaveLength(2);
-    choosePipeHeads({ heads: "along" }, SHA);
-    expect(pipes()[0].pipe).toEqual({ spacing: 4000 });
     undoActive();
-    expect(joins()).toHaveLength(2);
-    expect(rememberedPipeSettings()).toMatchObject({ heads: "along", reach: 3000 });
+    expect(joins()).toHaveLength(1);
+    expect(rememberedPipeSettings()).toMatchObject({ join: "branch", reach: 3000 });
+    // What was chosen before the four ways (founder 2026-12-30) is kept.
+    localStorage.setItem(PIPE_SETTINGS_KEY, JSON.stringify({ heads: "branch", reach: 900 }));
+    expect(rememberedPipeSettings()).toMatchObject({ join: "branch", reach: 900 });
+    localStorage.setItem(PIPE_SETTINGS_KEY, JSON.stringify({ heads: "along" }));
+    expect(rememberedPipeSettings().join).toBe("flexi");
   });
 
   it("a head dragged out of reach comes off, and joins again when it is back", () => {
     place(1000, 1000);
-    setPipeSettings({ heads: "branch" });
+    setSprinklerWay("auto");
+    setPipeSettings({ join: "branch" });
     armPipeDraw();
     draw(12000);
     const h = heads()[0];
@@ -251,5 +259,78 @@ describe("Pipe that connects heads", () => {
     expect(joins()).toHaveLength(0);
     undoActive();
     expect(joins()).toHaveLength(1);
+  });
+});
+
+describe("The four ways to design (founder 2026-12-30)", () => {
+  const joins = () => connectionMarkupsOf(all(), scaleOfPage);
+  const at = (mmX: number, mmY: number) => ({ x: 100 + pt(mmX), y: 200 + pt(mmY) });
+
+  it("Heads on exposed pipe: the heads are the crossed ones, those that come up on a longer pipe too", () => {
+    armPipeDraw();
+    draw(8000);
+    expect(heads().map((h) => h.head.exposed)).toEqual([true, true, true]);
+    const p = pipes()[0];
+    executeOp({ kind: "markups.update", documentId: SHA, before: [p], after: [{ ...p, points: [p.points[0], at(12000, 0)] }] }, "Move");
+    expect(heads().map((h) => h.head.exposed)).toEqual([true, true, true, true]);
+    setSprinklerWay("heads");
+    placeHeadAt(at(3000, 3000), SHA, 0);
+    expect(heads().at(-1)!.head.exposed).toBeUndefined();
+  });
+
+  it("Heads + flexi pipe: the pipe takes no head by itself; each joins as it is added, or by a click on it", () => {
+    setSprinklerWay("heads");
+    placeHeadAt(at(1000, 1000), SHA, 0);
+    setSprinklerWay("flexi");
+    armPipeDraw();
+    draw(12000);
+    expect(pipes()[0].pipe.connect).toEqual({ kind: "flexi", reach: 1500, each: true });
+    expect(joins()).toEqual([]);
+
+    placeHeadAt(at(5000, 1000), SHA, 0);
+    expect(joins()).toHaveLength(1);
+    placeHeadAt(at(9000, 1000), SHA, 0);
+    expect(joins()).toHaveLength(2);
+
+    // The one that was there: a click joins it, one undo step; a click on a joined one selects it.
+    placeHeadAt(at(1000, 1000), SHA, 0);
+    expect(heads()).toHaveLength(3);
+    expect(joins()).toHaveLength(3);
+    expect(activeUndoLabels(editorStore.getState(), "t1").undo).toBe(JOIN_HEAD);
+    placeHeadAt(at(1000, 1000), SHA, 0);
+    expect(joins()).toHaveLength(3);
+    expect(editorStore.getState().selection.ids).toEqual([heads()[0].id]);
+    undoActive();
+    expect(joins()).toHaveLength(2);
+
+    // Out of the pipe's reach there is nothing to join.
+    setSprinklerWay("heads");
+    placeHeadAt(at(5000, 4000), SHA, 0);
+    setSprinklerWay("flexi");
+    placeHeadAt(at(5000, 4000), SHA, 0);
+    expect(joins()).toHaveLength(2);
+    expect(heads().at(-1)!.head.flexi).toBeUndefined();
+  });
+
+  it("Heads + flexi pipe: another distance keeps the pipe one that takes its heads one by one", () => {
+    setSprinklerWay("flexi");
+    armPipeDraw();
+    draw(12000);
+    placeHeadAt(at(5000, 2000), SHA, 0);
+    expect(joins()).toEqual([]);
+    setSelection([pipes()[0].id]);
+    choosePipeJoin({ reach: 2500 }, SHA);
+    expect(pipes()[0].pipe.connect).toEqual({ kind: "flexi", reach: 2500, each: true });
+    expect(joins()).toHaveLength(1);
+  });
+
+  it("a head moved by hand stays what it is", () => {
+    armPipeDraw();
+    draw(4000);
+    const h = heads()[0];
+    const engines = { ...h, head: { kind: "row" as const, exposed: true as const, flexi: true as const } };
+    const moved = { ...engines, points: engines.points.map((p) => ({ x: p.x + 1, y: p.y })) } as typeof h;
+    const op = refineHeadEdits({ kind: "markups.update", documentId: SHA, before: [engines], after: [moved] }, all());
+    expect(op.kind === "markups.update" && op.after[0].head).toMatchObject({ kind: "manual", exposed: true, flexi: true });
   });
 });

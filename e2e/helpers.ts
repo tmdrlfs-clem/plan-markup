@@ -1,4 +1,4 @@
-import { test, type Page } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 import pg from "pg";
 import { rateLimitKeyHash } from "../src/lib/auth/rate-limit-key";
 import { DB_URL } from "./global-setup";
@@ -100,6 +100,17 @@ export async function signIn(page: Page, email: string, password = PASSWORD, opt
   await page.getByLabel("Email").fill(email);
   await page.getByLabel("Password", { exact: true }).fill(password);
   await page.getByRole("button", { name: "Sign in" }).click();
+}
+
+/** Founder 2026-12-30: the Sprinkler panel lists the four ways to design first; shows the tools of way `n` (from another way too). */
+export async function openWay(page: Page, n: 1 | 2 | 3 | 4) {
+  const panel = page.getByTestId("sprinkler-panel");
+  const back = panel.getByRole("button", { name: "All four ways" });
+  const ways = panel.getByTestId("sprinkler-ways");
+  await expect(back.or(ways)).toBeVisible();
+  if (await back.isVisible()) await back.click();
+  await ways.getByRole("button", { name: new RegExp(`^${n}\\. `) }).click();
+  await expect(back).toBeVisible();
 }
 
 /** Arms a measuring tool from the ToolRail's measure menu (the rail shows one measuring tool at a time). */

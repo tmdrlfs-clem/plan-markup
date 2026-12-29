@@ -16,6 +16,8 @@
 // with heads along it at the head spacing (the class's maximum unless set), or
 // (2026-12-23) joins the heads already placed beside it by flexis or branches.
 // The site dimensions are switched on and off here, all, by kind or one by one.
+// Founder 2026-12-30: the panel starts from the four ways to design (ways.tsx); the one chosen shows
+// its own tools, the measure switch and its settings, then the rooms and their checks.
 // Story 9.10 (FR76): Add head; a re-run on zones that hold heads confirms its
 // scope first; each zone row shows the live check of its heads.
 import { Ban, Check, CircleDot, CirclePlus, Eye, EyeOff, Info, LandPlot, Minus, MousePointerClick, MoveHorizontal, Pentagon, Ruler, Square, TriangleAlert, Waypoints, X } from "lucide-react";
@@ -38,7 +40,7 @@ import { HAZARDS, rowSpacingLimit, rulesetLabel, type Hazard, type HazardRule, t
 import { MAPPING_SOURCE_LABELS, figureRows, figuresOf, useOptions, type MappingSource } from "@/core/sprinkler/use-map";
 import { HOLE_TAG_LABELS, ZONE_COLOR, formatZoneArea, holeTagOf, isZone, mappingChange, withHoleTag, withUse, zoneAreaM2, zoneChecklist, zoneHazard } from "@/core/sprinkler/zone";
 import { openCalibrate } from "@/features/calibration";
-import { MAX_REACH_MM, MAX_SPACING_MM, MIN_REACH_MM, MIN_SPACING_MM, armPipeDraw, choosePipeHeads, measureToWalls, pipeDrawStore, pipeSettingsStore, setPipeSettings, chooseHeadHazard, setNewHeadHazard, headHazardStore, revealFlag, armGuideDraw, guideDrawStore, DIMENSION_KINDS, armDimensionPick, dimensionPickStore, headDimensionsStore, setDimensionKind, setHeadDimensionsOn, switchDimensions, armHeadPlace, coverageStore, editorStore, executeOp, headPlaceStore, markupsOf, armZoneDraw, setCoverageOn, setCoverageShape, setSelection, zoneDrawStore, type PipeHeads } from "@/features/editor";
+import { MAX_REACH_MM, MAX_SPACING_MM, MIN_REACH_MM, MIN_SPACING_MM, armPipeDraw, choosePipeJoin, measureToWalls, pipeDrawStore, pipeSettingsStore, setPipeSettings, chooseHeadHazard, setNewHeadHazard, headHazardStore, revealFlag, armGuideDraw, guideDrawStore, DIMENSION_KINDS, armDimensionPick, dimensionPickStore, headDimensionsStore, setDimensionKind, setHeadDimensionsOn, showHeadDimensions, switchDimensions, armHeadPlace, coverageStore, editorStore, executeOp, headPlaceStore, markupsOf, armZoneDraw, setCoverageOn, setCoverageShape, setSelection, zoneDrawStore, setSprinklerWay, listSprinklerWays, sprinklerWayStore, type PipeJoin, type SprinklerWay } from "@/features/editor";
 import { FirstUseTip } from "@/features/tips";
 import { hasDocument, setTool, viewerCommands, viewerStore } from "@/features/viewer";
 
@@ -56,6 +58,7 @@ import { cancelPlaceHeads, placeHeads, placeRunStore, placeScope, setRunSinks, t
 import { loadRules, rulesStore } from "./rules-store";
 import { serverRunSinks } from "./run-sinks";
 import { loadUseMap, useMapStore } from "./use-map-store";
+import { WayHeader, WayList } from "./ways";
 
 export const CALIBRATE_FIRST = "Calibrate this page first";
 export const CALIBRATE_FIRST_HINT = "Head coverage and spacing are in real units, so the sprinkler tools need this page's scale.";
@@ -78,9 +81,21 @@ export const DIMENSION_KIND_LABELS: Readonly<Record<DimensionKind, string>> = { 
 export const CHOOSE_DIMENSIONS_HINT = "Click a dimension to switch it off; those switched off are faint, click one to switch it on again. Esc to stop.";
 export const ADD_HEAD_LINE_HINT =
   "Draw a line in a room where a row of heads should run (along the lights, say). A line across it marks where heads go along the row. Auto place heads then follows the lines. Esc to stop.";
-export const ADD_HEAD_HINT = "Click to add a head; its circle is half the maximum spacing. Drag a head to move it; Delete removes the one under the pointer, or the last one added. Esc to stop.";
-
-export const ADD_PIPE_HINT = "Click its start, stretch it and click its end; heads come up along it at the head spacing, or the heads beside it are connected. Drag an end later to make it longer or shorter. Esc to stop.";
+const HEADS_EDIT = "Drag a head to move it; Delete removes the one under the pointer, or the last one added. Esc to stop.";
+export const ADD_HEAD_HINTS: Readonly<Record<SprinklerWay, string>> = {
+  heads: `Click to add a head; its circle is half the maximum spacing. ${HEADS_EDIT}`,
+  flexi: `Click beside the pipe to add a head on its own flexi, or click a head that is there to join it. ${HEADS_EDIT}`,
+  exposed: `Click on the pipe to add a head to it. ${HEADS_EDIT}`,
+  auto: `Click to add a head; a pipe drawn past the heads then connects them all. ${HEADS_EDIT}`,
+};
+const PIPE_EDIT = "Drag an end later to make it longer or shorter. Esc to stop.";
+/** Heads alone have no pipe. */
+export const ADD_PIPE_HINTS: Readonly<Record<SprinklerWay, string | null>> = {
+  heads: null,
+  flexi: `Click its start, stretch it and click its end; then add the heads beside it. ${PIPE_EDIT}`,
+  exposed: `Click its start, stretch it and click its end; heads come up along it at the head spacing. ${PIPE_EDIT}`,
+  auto: `Click its start, stretch it past the heads and click its end; those near it are connected as you go. ${PIPE_EDIT}`,
+};
 
 export const TO_WALLS_HINT =
   "Guesses the walls from the drawing's lines and adds the distances from the selected heads (or all of the page's) to them, red when over the maximum. Check each one: drag an end that is wrong onto the right line, or outline the room instead.";
@@ -88,13 +103,15 @@ export const TO_WALLS_HINT =
 export const TO_WALLS_NEEDS_HEADS = "Add a head first: To walls measures from the heads on this page";
 /** Founder 2026-12-30: measured on the firm's own sheets, the walls found are often not the right ones, so the figures say they are a guess for as long as they are there. */
 export const WALLS_GUESS_NOTE = "To walls distances are a guess from the drawing's lines. Check each one before you print: drag an end that is wrong onto the right line, or outline the room to measure to its walls.";
-/** What a drawn pipe does about heads (founder 2026-12-23). */
-export const PIPE_HEADS_OPTIONS: readonly { value: PipeHeads; label: string }[] = [
-  { value: "along", label: "New heads" },
-  { value: "flexi", label: "Flexi to heads" },
-  { value: "branch", label: "Branch to heads" },
+/** What Auto connect joins heads by (founder 2026-12-23). */
+export const PIPE_JOIN_OPTIONS: readonly { value: PipeJoin; label: string }[] = [
+  { value: "flexi", label: "Flexi (curved)" },
+  { value: "branch", label: "Branch (straight)" },
 ];
-export const CONNECT_NOTE = "Place the heads first, then draw the pipe: heads this near it are connected, by a curved flexi or a straight branch. Drag a head away to take it off.";
+export const CONNECT_NOTES: Readonly<Record<"flexi" | "auto", string>> = {
+  flexi: "A head added this near the pipe gets a flexi to it. Drag a head away to take it off.",
+  auto: "Heads this near the pipe are connected to it. Drag a head away to take it off.",
+};
 
 /** Story 9.10 (UX-DR24): the re-run confirmation's title, e.g. "Re-place 2 zones, keep 3 edited heads". */
 export function replaceTitle(s: PlaceScope): string {
@@ -179,8 +196,8 @@ function PanelButton({ tip, off, onClick, ...props }: Omit<ButtonProps, "size" |
   );
 }
 
-/** Founder 2026-12-23: the site dimensions, all of them, by kind, one by one, or those of the selected heads and pipes. */
-function DimensionControls({ documentId, pageIndex, selected }: { documentId: string; pageIndex: number; selected: boolean }) {
+/** Founder 2026-12-23: the site dimensions, all of them, by kind, one by one, or those of the selected heads and pipes. `any`: there is something to measure. */
+function DimensionControls({ documentId, pageIndex, selected, any }: { documentId: string; pageIndex: number; selected: boolean; any: boolean }) {
   const { on, kinds } = useStore(headDimensionsStore, (s) => s);
   const tool = useStore(viewerStore, (s) => s.tool);
   const choosing = useStore(dimensionPickStore, (s) => s.dimensions === true) && tool === "stamp";
@@ -189,16 +206,16 @@ function DimensionControls({ documentId, pageIndex, selected }: { documentId: st
       <div className="flex flex-wrap items-center gap-2">
         <PanelButton aria-pressed={on} onClick={() => setHeadDimensionsOn(!on)} tip={DIMENSIONS_HINT} data-testid="head-dimensions">
           <Ruler size={14} aria-hidden="true" />
-          Dimensions
+          Measure
         </PanelButton>
-        {on ? (
+        {on && any ? (
           <PanelButton variant={choosing ? "primary" : "secondary"} aria-pressed={choosing} onClick={() => (choosing ? setTool("select") : armDimensionPick())} tip={CHOOSE_DIMENSIONS_HINT} data-testid="choose-dimensions">
             <MousePointerClick size={14} aria-hidden="true" />
             Choose
           </PanelButton>
         ) : null}
       </div>
-      {on ? (
+      {on && any ? (
         <>
           <div className="flex flex-wrap gap-x-3 gap-y-1">
             {DIMENSION_KINDS.map((k) => (
@@ -247,6 +264,7 @@ export function SprinklerPanel({ emptyText }: { emptyText: string }) {
   const addingPipes = useStore(pipeDrawStore, (s) => s.on) && tool === "line";
   const pipeSettings = useStore(pipeSettingsStore, (s) => s);
   const newHazard = useStore(headHazardStore, (s) => s.hazard);
+  const { way, open: wayOpen } = useStore(sprinklerWayStore, (s) => s);
   const [confirm, setConfirm] = useState<PlaceScope | null>(null);
   const [autoPlace] = useState(autoPlaceShown);
 
@@ -257,6 +275,8 @@ export function SprinklerPanel({ emptyText }: { emptyText: string }) {
     void loadRules(getRuleSetInUse);
     // Story 9.10: zones are checked again whenever their heads change.
     startLiveCheck();
+    // Founder 2026-12-30: the next time it is opened it starts from the four ways again.
+    return listSprinklerWays;
   }, []);
 
   const pageId = documentId ? pageIdOf(documentId, pageIndex) : null;
@@ -304,11 +324,11 @@ export function SprinklerPanel({ emptyText }: { emptyText: string }) {
   };
   const spacing = pipeSettings.spacing ?? pipeRule.Smax * 1000;
   const spacingNote = pipeSpacingText(pipeRule, spacing);
-  // What pipes do about heads: the selected pipes' ("": mixed), else what one drawn now does.
-  const pipesChosen = markups.filter(isPipe).filter((p) => selected.includes(p.id));
-  const kinds = new Set<PipeHeads>(pipesChosen.map((p) => p.pipe.connect?.kind ?? "along"));
-  const pipeHeads: PipeHeads | "" = kinds.size === 0 ? pipeSettings.heads : kinds.size === 1 ? [...kinds][0] : "";
-  const reach = pipesChosen.find((p) => p.pipe.connect)?.pipe.connect?.reach ?? pipeSettings.reach;
+  // What pipes join heads by: the selected pipes' ("": mixed), else what one drawn now does.
+  const connects = markups.filter(isPipe).flatMap((p) => (selected.includes(p.id) && p.pipe.connect ? [p.pipe.connect] : []));
+  const joins = new Set(connects.map((c) => c.kind));
+  const pipeJoin: PipeJoin | "" = joins.size === 0 ? pipeSettings.join : joins.size === 1 ? [...joins][0] : "";
+  const reach = connects[0]?.reach ?? pipeSettings.reach;
   const headsHere = markups.some((m) => isHead(m) && m.pageId === pageId);
   const pipesHere = markups.some((m) => isPipe(m) && m.pageId === pageId);
   const guessedWalls = markups.some((m) => isWallDimension(m) && m.pageId === pageId);
@@ -321,33 +341,61 @@ export function SprinklerPanel({ emptyText }: { emptyText: string }) {
   const infeasible = new Set(run.errors.filter((e) => INFEASIBLE_CODES.has(e.code)).map((e) => e.zoneId));
   const statusOf = (id: string) => zoneStatus(checks[id] ?? null, infeasible.has(id) && !checks[id]);
 
+  const chooseWay = (next: SprinklerWay) => {
+    setSprinklerWay(next);
+    // Measured as it is laid out, unless the designer switched that off.
+    showHeadDimensions();
+    // The tool that way needs next is in hand at once.
+    const flexiPipeHere = markups.some((m) => isPipe(m) && m.pageId === pageId && m.pipe.connect?.each);
+    const head = next === "heads" || (next === "flexi" && flexiPipeHere) || (next === "auto" && !headsHere);
+    if (head) armHeadPlace();
+    else armPipeDraw();
+  };
+  const announcer = <StatusAnnouncer statuses={zones.map((z) => ({ id: z.id, name: z.zone.name, status: statusOf(z.id) }))} />;
+
+  // Story 9.12 (FR78): always shown at the foot of the panel.
+  const advisory = (
+    <p className="flex items-start gap-1.5 border-t border-border p-3 text-ws-xs text-muted" data-testid="advisory-notice">
+      <Info size={12} className="mt-0.5 shrink-0" aria-hidden="true" />
+      {ADVISORY_NOTICE}
+    </p>
+  );
+
+  if (!wayOpen || !way) {
+    return (
+      <div className="flex h-full min-h-0 flex-col" data-testid="sprinkler-panel">
+        <div className="min-h-0 flex-1 overflow-y-auto">
+          <WayList onChoose={chooseWay} />
+        </div>
+        {announcer}
+        {advisory}
+      </div>
+    );
+  }
+
+  const headTool = (
+    <PanelButton key="head" variant={addingHeads ? "primary" : "secondary"} aria-pressed={addingHeads} onClick={withShownClass(armHeadPlace)} tip={ADD_HEAD_HINTS[way]} data-testid="add-head">
+      <CirclePlus size={14} aria-hidden="true" />
+      Head
+    </PanelButton>
+  );
+  const pipeTip = ADD_PIPE_HINTS[way];
+  const pipeTool = pipeTip ? (
+    <PanelButton key="pipe" variant={addingPipes ? "primary" : "secondary"} aria-pressed={addingPipes} onClick={withShownClass(armPipeDraw)} tip={pipeTip} data-testid="add-pipe">
+      <Waypoints size={14} aria-hidden="true" />
+      Pipe
+    </PanelButton>
+  ) : null;
+
   return (
     <div className="flex h-full min-h-0 flex-col" data-testid="sprinkler-panel">
+      <WayHeader key={way} way={way} />
       {/* The tools, the rooms and their report scroll as one; the advisory notice stays below them. */}
       <div className="min-h-0 flex-1 overflow-y-auto">
-        <section className="flex flex-col gap-2 border-b border-border p-3" aria-label="Sprinkler tools">
-          <div className="flex flex-wrap items-center gap-2">
-            <PanelButton variant={addingHeads ? "primary" : "secondary"} aria-pressed={addingHeads} onClick={withShownClass(armHeadPlace)} tip={ADD_HEAD_HINT} data-testid="add-head">
-              <CirclePlus size={14} aria-hidden="true" />
-              Head
-            </PanelButton>
-            <PanelButton variant={addingPipes ? "primary" : "secondary"} aria-pressed={addingPipes} onClick={withShownClass(armPipeDraw)} tip={ADD_PIPE_HINT} data-testid="add-pipe">
-              <Waypoints size={14} aria-hidden="true" />
-              Pipe
-            </PanelButton>
-          </div>
-          {/* Founder 2026-12-30: a room's outline is where the distances to its walls come from, so it is up here with the heads. */}
-          <div className="flex items-center gap-2" role="group" aria-label="Outline a room">
-            <span className="text-ws-sm text-muted">Room</span>
-            <PanelButton className="px-2!" variant={rectangleOn ? "primary" : "secondary"} aria-pressed={rectangleOn} aria-label="Rectangle room" onClick={() => armZoneDraw("rectangle")} tip={RECTANGLE_ZONE_HINT}>
-              <Square size={14} aria-hidden="true" />
-              Rectangle
-            </PanelButton>
-            <PanelButton className="px-2!" variant={polygonOn ? "primary" : "secondary"} aria-pressed={polygonOn} aria-label="Polygon room" onClick={() => armZoneDraw("area")} tip={POLYGON_ZONE_HINT}>
-              <Pentagon size={14} aria-hidden="true" />
-              Polygon
-            </PanelButton>
-          </div>
+        <section className="flex flex-col gap-2 p-3" aria-label="Sprinkler tools">
+          {/* In the order that way takes them. */}
+          <div className="flex flex-wrap items-center gap-2">{way === "auto" || way === "heads" ? [headTool, pipeTool] : [pipeTool, headTool]}</div>
+          <DimensionControls documentId={documentId} pageIndex={pageIndex} selected={dimensionedSelected} any={headsHere || pipesHere} />
           <div className="flex flex-wrap items-center gap-2">
             <PanelButton off={!headsHere} onClick={() => measureToWalls(documentId, pageIndex)} tip={headsHere ? TO_WALLS_HINT : TO_WALLS_NEEDS_HEADS} data-testid="to-walls">
               <MoveHorizontal size={14} aria-hidden="true" />
@@ -362,8 +410,93 @@ export function SprinklerPanel({ emptyText }: { emptyText: string }) {
             </p>
           ) : null}
         </section>
-        <section className={cx("flex flex-col gap-2 px-3 pt-3", zones.length === 0 ? "pb-3" : "pb-1")} aria-label="Rooms">
+        <section className="flex flex-col gap-2 border-t border-border p-3" aria-label="Sprinkler settings">
+          <p className="text-ws-sm font-semibold">Settings</p>
+          <Select
+            label="Hazard class"
+            value={shownHazard}
+            placeholder="Mixed"
+            onValueChange={(v) => chooseHeadHazard(v as Hazard, documentId)}
+            options={HAZARDS.map((h) => ({ value: h, label: h }))}
+          />
+          {shownHazard ? (
+            <p className="text-ws-sm text-muted" data-testid="head-figures">
+              {headFiguresText(rules.hazards[shownHazard])}
+            </p>
+          ) : null}
+          {way === "auto" ? (
+            <Select
+              label="Connect by"
+              value={pipeJoin}
+              placeholder="Mixed"
+              onValueChange={(v) => choosePipeJoin({ join: v as PipeJoin }, documentId)}
+              options={PIPE_JOIN_OPTIONS.map((o) => ({ ...o }))}
+            />
+          ) : null}
+          {way === "flexi" || way === "auto" ? (
+            <div className="flex flex-col gap-1" role="group" aria-label="Heads a pipe connects" data-testid="connect-settings">
+              <NumberField kind="length" unit="mm" label="Connect within" value={reach} min={MIN_REACH_MM} max={MAX_REACH_MM} step={50} onValueChange={(mm) => choosePipeJoin({ reach: mm }, documentId)} />
+              <p className="text-ws-sm text-muted">{CONNECT_NOTES[way]}</p>
+            </div>
+          ) : null}
+          {way === "exposed" ? (
+            <div className="flex flex-col gap-1" role="group" aria-label="Heads along a pipe" data-testid="pipe-settings">
+              <NumberField
+                kind="length"
+                unit="mm"
+                label="Head spacing"
+                value={spacing}
+                min={MIN_SPACING_MM}
+                max={MAX_SPACING_MM}
+                step={50}
+                onValueChange={(mm) => setPipeSettings({ spacing: Math.abs(mm - pipeRule.Smax * 1000) < 0.5 ? null : mm })}
+              />
+              <NumberField kind="length" unit="mm" label="First head at" value={pipeSettings.first} min={0} max={MAX_SPACING_MM} step={50} onValueChange={(first) => setPipeSettings({ first })} />
+              <p className={cx("text-ws-sm", spacingNote.bad ? "text-danger" : "text-muted")} data-testid="pipe-figures">
+                {spacingNote.text}
+              </p>
+            </div>
+          ) : null}
+          <div className="flex flex-wrap items-center gap-1" role="group" aria-label="Coverage overlay" data-testid="coverage-controls">
+            <PanelButton aria-pressed={coverageOn} onClick={() => setCoverageOn(!coverageOn)} tip={COVERAGE_HINT}>
+              {coverageOn ? <Eye size={14} aria-hidden="true" /> : <EyeOff size={14} aria-hidden="true" />}
+              Coverage
+            </PanelButton>
+            <Button
+              size="sm"
+              className="px-2!"
+              variant="ghost"
+              aria-pressed={coverageShape === "circle"}
+              disabled={!coverageOn}
+              onClick={() => setCoverageShape("circle")}
+            >
+              Circle
+            </Button>
+            <Button
+              size="sm"
+              className="px-2!"
+              variant="ghost"
+              aria-pressed={coverageShape === "square"}
+              disabled={!coverageOn}
+              onClick={() => setCoverageShape("square")}
+            >
+              Square
+            </Button>
+          </div>
+        </section>
+        <section className={cx("flex flex-col gap-2 border-t border-border px-3 pt-3", zones.length === 0 ? "pb-3" : "pb-1")} aria-label="Rooms">
           <p className="text-ws-sm font-semibold">Rooms</p>
+          {/* A room's outline is where the sure distances to its walls come from. */}
+          <div className="flex items-center gap-2" role="group" aria-label="Outline a room">
+            <PanelButton className="px-2!" variant={rectangleOn ? "primary" : "secondary"} aria-pressed={rectangleOn} aria-label="Rectangle room" onClick={() => armZoneDraw("rectangle")} tip={RECTANGLE_ZONE_HINT}>
+              <Square size={14} aria-hidden="true" />
+              Rectangle
+            </PanelButton>
+            <PanelButton className="px-2!" variant={polygonOn ? "primary" : "secondary"} aria-pressed={polygonOn} aria-label="Polygon room" onClick={() => armZoneDraw("area")} tip={POLYGON_ZONE_HINT}>
+              <Pentagon size={14} aria-hidden="true" />
+              Polygon
+            </PanelButton>
+          </div>
           {zones.length === 0 ? (
             <p className="text-ws-sm text-muted" data-testid="zones-empty">
               {NO_ZONES} {ROOM_CHECK_HINT}
@@ -462,80 +595,8 @@ export function SprinklerPanel({ emptyText }: { emptyText: string }) {
             ))}
           </ul>
         )}
-        <StatusAnnouncer statuses={zones.map((z) => ({ id: z.id, name: z.zone.name, status: statusOf(z.id) }))} />
+        {announcer}
         {current && checks[current.id] ? <ZoneReport zone={current} report={checks[current.id]} hazard={zoneHazard(current, map) ?? "?"} focus={focus} /> : null}
-        <section className="flex flex-col gap-2 border-t border-border p-3" aria-label="Sprinkler settings">
-          <p className="text-ws-sm font-semibold">Settings</p>
-          <Select
-            label="Hazard class"
-            value={shownHazard}
-            placeholder="Mixed"
-            onValueChange={(v) => chooseHeadHazard(v as Hazard, documentId)}
-            options={HAZARDS.map((h) => ({ value: h, label: h }))}
-          />
-          {shownHazard ? (
-            <p className="text-ws-sm text-muted" data-testid="head-figures">
-              {headFiguresText(rules.hazards[shownHazard])}
-            </p>
-          ) : null}
-          <Select
-            label="Pipe adds"
-            value={pipeHeads}
-            placeholder="Mixed"
-            onValueChange={(v) => choosePipeHeads({ heads: v as PipeHeads }, documentId)}
-            options={PIPE_HEADS_OPTIONS.map((o) => ({ ...o }))}
-          />
-          {pipeHeads === "flexi" || pipeHeads === "branch" ? (
-            <div className="flex flex-col gap-1" role="group" aria-label="Heads a pipe connects" data-testid="connect-settings">
-              <NumberField kind="length" unit="mm" label="Connect within" value={reach} min={MIN_REACH_MM} max={MAX_REACH_MM} step={50} onValueChange={(mm) => choosePipeHeads({ reach: mm }, documentId)} />
-              <p className="text-ws-sm text-muted">{CONNECT_NOTE}</p>
-            </div>
-          ) : (
-            <div className="flex flex-col gap-1" role="group" aria-label="Heads along a pipe" data-testid="pipe-settings">
-              <NumberField
-                kind="length"
-                unit="mm"
-                label="Head spacing"
-                value={spacing}
-                min={MIN_SPACING_MM}
-                max={MAX_SPACING_MM}
-                step={50}
-                onValueChange={(mm) => setPipeSettings({ spacing: Math.abs(mm - pipeRule.Smax * 1000) < 0.5 ? null : mm })}
-              />
-              <NumberField kind="length" unit="mm" label="First head at" value={pipeSettings.first} min={0} max={MAX_SPACING_MM} step={50} onValueChange={(first) => setPipeSettings({ first })} />
-              <p className={cx("text-ws-sm", spacingNote.bad ? "text-danger" : "text-muted")} data-testid="pipe-figures">
-                {spacingNote.text}
-              </p>
-            </div>
-          )}
-          <div className="flex flex-wrap items-center gap-1" role="group" aria-label="Coverage overlay" data-testid="coverage-controls">
-            <PanelButton aria-pressed={coverageOn} onClick={() => setCoverageOn(!coverageOn)} tip={COVERAGE_HINT}>
-              {coverageOn ? <Eye size={14} aria-hidden="true" /> : <EyeOff size={14} aria-hidden="true" />}
-              Coverage
-            </PanelButton>
-            <Button
-              size="sm"
-              className="px-2!"
-              variant="ghost"
-              aria-pressed={coverageShape === "circle"}
-              disabled={!coverageOn}
-              onClick={() => setCoverageShape("circle")}
-            >
-              Circle
-            </Button>
-            <Button
-              size="sm"
-              className="px-2!"
-              variant="ghost"
-              aria-pressed={coverageShape === "square"}
-              disabled={!coverageOn}
-              onClick={() => setCoverageShape("square")}
-            >
-              Square
-            </Button>
-          </div>
-          {headsHere || pipesHere ? <DimensionControls documentId={documentId} pageIndex={pageIndex} selected={dimensionedSelected} /> : null}
-        </section>
         {current ? (
           <ZoneFiguresPanel zone={current} map={map} source={mapSource} documentId={documentId} rules={rules} placed={placedWith(headsOfZone(markups, current.id))} />
         ) : null}
@@ -557,11 +618,7 @@ export function SprinklerPanel({ emptyText }: { emptyText: string }) {
           </div>
         ) : null}
       </div>
-      {/* Story 9.12 (FR78): always shown at the foot of the panel. */}
-      <p className="flex items-start gap-1.5 border-t border-border p-3 text-ws-xs text-muted" data-testid="advisory-notice">
-        <Info size={12} className="mt-0.5 shrink-0" aria-hidden="true" />
-        {ADVISORY_NOTICE}
-      </p>
+      {advisory}
     </div>
   );
 }

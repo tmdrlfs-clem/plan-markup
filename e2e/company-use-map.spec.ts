@@ -10,7 +10,7 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { expect, test, type Page } from "@playwright/test";
 import { deleteUser, makeActiveUser, sql } from "./auth-mail";
-import { signIn } from "./helpers";
+import { openWay, signIn } from "./helpers";
 
 const PDF = path.join(__dirname, "..", "fixtures", "pdf", "snap.pdf");
 const PASSWORD = "company use map e2e password";
@@ -65,6 +65,7 @@ async function showPanel(page: Page) {
 
 /** Adds a zone with these corners (user space) from the 4541 panel. */
 async function drawZone(page: Page, corners: readonly (readonly [number, number])[]) {
+  await openWay(page, 1);
   await panel(page).getByRole("button", { name: "Polygon room" }).click();
   await stable(page);
   for (const [x, y] of corners) {
@@ -175,6 +176,7 @@ test("a company admin edits the use → hazard mapping: new zones of the company
     await memberPage.reload();
     await openPdf(memberPage);
     await showPanel(memberPage);
+    await openWay(memberPage, 1);
     await expect(rows).toHaveCount(1, { timeout: 15_000 });
     await expect(rows.first()).toContainText("Cool store");
     await expect(rows.first().getByTestId("hazard-chip")).toHaveText("OH3");

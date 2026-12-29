@@ -25,6 +25,7 @@ import { HELVETICA_ASCENT, HELVETICA_DESCENT, helveticaWidth } from "../pdf/helv
 import { faceWidth, pdfFace, type PdfFace } from "../pdf/std-fonts";
 import { TEXT_LINE_HEIGHT, TEXT_PAD_PT, wrapText } from "../markup/text";
 import { AREA_FILL_OPACITY } from "../measure/area";
+import { crossOutline, type HeadSymbol } from "../sprinkler/head-symbol";
 import { COUNT_MARKER_PT } from "../markup/geometry";
 import { measureValue, polygonCentroid } from "./measure";
 import type { Calibration, LineEndingStyle, Markup, Quad, Rgb, TextStyle } from "./model";
@@ -499,8 +500,8 @@ function shape(ap: ApBuilder, m: Markup, box: Box, circle: boolean): MarkupAppea
   return { form, rd: [box[0] - b[0], b[3] - box[3], b[2] - box[2], box[1] - b[1]] };
 }
 
-/** Founder 2026-12-30: a sprinkler head, as the screen draws it: a ring and a dot in it, on its fill. */
-function headSymbol(ap: ApBuilder, m: Markup, box: Box, look: { ring: number; dot: number }): MarkupAppearance {
+/** Founder 2026-12-30: a sprinkler head, as the screen draws it: a ring with a dot (on exposed pipe: a cross) in it, on its fill. */
+function headSymbol(ap: ApBuilder, m: Markup, box: Box, look: HeadSymbol): MarkupAppearance {
   opacity(ap, m);
   const cx = (box[0] + box[2]) / 2;
   const cy = (box[1] + box[3]) / 2;
@@ -510,7 +511,9 @@ function headSymbol(ap: ApBuilder, m: Markup, box: Box, look: { ring: number; do
     return ellipsePath(cx - rx, cy - ry, cx + rx, cy + ry);
   };
   if (m.fill) ap.push(colorOp(m.fill, false)!, at(1), "f");
-  ap.push(colorOp(m.color ?? [0, 0, 0], false)!, at(1), at(1 - look.ring), "f*", at(look.dot), "f");
+  ap.push(colorOp(m.color ?? [0, 0, 0], false)!, at(1), at(1 - look.ring), "f*");
+  if ("dot" in look) ap.push(at(look.dot), "f");
+  else ap.push(pathOps(crossOutline(look.cross).map((p): Pt => [cx + (p.x * (box[2] - box[0])) / 2, cy + (p.y * (box[3] - box[1])) / 2]), true), "f");
   ap.includeBox(box, 0);
   const form = ap.finish();
   const b = form.bbox;

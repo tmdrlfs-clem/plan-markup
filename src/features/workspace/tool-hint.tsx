@@ -10,7 +10,7 @@ import { useStore } from "zustand";
 import { createStore } from "zustand/vanilla";
 
 import { IconButton } from "@/components/ui/icon-button";
-import { dimensionPickStore, headPlaceStore, pipeDrawStore, pipeSettingsStore, zoneDrawStore } from "@/features/editor";
+import { dimensionPickStore, headPlaceStore, pipeDrawStore, sprinklerWayStore, zoneDrawStore } from "@/features/editor";
 import { hasDocument, viewerStore } from "@/features/viewer";
 
 import { SNAP_PARTIAL_NOTE, toolHintOf } from "./tool-hints";
@@ -25,10 +25,10 @@ export function ToolHint() {
   const heads = useStore(headPlaceStore, (s) => s.heads);
   const picking = useStore(dimensionPickStore, (s) => s.dimensions === true);
   const pipes = useStore(pipeDrawStore, (s) => s.on);
-  const connects = useStore(pipeSettingsStore, (s) => s.heads !== "along");
+  const way = useStore(sprinklerWayStore, (s) => s.way);
   const room = useStore(zoneDrawStore, (s) => s.tool);
   const hidden = useStore(hiddenToolHints, (s) => s.hidden);
-  const hint = open ? toolHintOf(tool, { heads, picking, pipes, connects, room }) : null;
+  const hint = open ? toolHintOf(tool, { heads, picking, pipes, way, room }) : null;
   if (!hint || hidden.includes(hint)) return null;
   const at = hint.indexOf(": ");
   return (

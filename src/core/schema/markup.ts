@@ -90,13 +90,18 @@ export const headMetaSchema = z.object({
   hazard: z.enum(ZONE_HAZARDS).optional(),
   /** Story 10.13 (A7): the ruleset version the engine placed this head with (absent: a head placed before versions were recorded, or added by hand). */
   rules: z.object({ id: z.string().regex(/^[a-z0-9-]{1,40}$/), version: z.string().regex(/^[0-9]{1,6}$/) }).optional(),
+  /** Founder 2026-12-30: a head on exposed pipe, drawn as a ring with a cross in it (absent: a ring with a dot). */
+  exposed: z.literal(true).optional(),
+  /** Founder 2026-12-30: joined by hand to the pipe beside it, one that takes its heads one by one (`connect.each`). */
+  flexi: z.literal(true).optional(),
 });
 export type HeadMeta = z.infer<typeof headMetaSchema>;
 
 /** A sprinkler pipe (founder 2026-12-22): the spacing its heads came up at (mm), used again when an end is pulled out. */
 /** Founder 2026-12-23: how a pipe joins the heads beside it (a curved hose or a straight branch), and how far off they may be (mm). */
 export const PIPE_CONNECTS = ["flexi", "branch"] as const;
-export const pipeConnectSchema = z.object({ kind: z.enum(PIPE_CONNECTS), reach: z.number().finite().min(100).max(10_000) });
+/** `each`: it joins only the heads joined to it one by one (`head.flexi`); absent: every head it reaches (founder 2026-12-30). */
+export const pipeConnectSchema = z.object({ kind: z.enum(PIPE_CONNECTS), reach: z.number().finite().min(100).max(10_000), each: z.literal(true).optional() });
 export type PipeConnect = z.infer<typeof pipeConnectSchema>;
 export const pipeMetaSchema = z.object({ spacing: z.number().finite().min(100).max(100_000), connect: pipeConnectSchema.optional() });
 export type PipeMeta = z.infer<typeof pipeMetaSchema>;

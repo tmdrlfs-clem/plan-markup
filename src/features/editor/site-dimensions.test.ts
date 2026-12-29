@@ -123,7 +123,7 @@ describe("Show, Hide and Only selected", () => {
 
   it("a pipe's: along it, its ends and its heads; its heads do not come up again", () => {
     setDocMarkups(SHA, []);
-    pipeSettingsStore.setState({ spacing: null, first: 500, heads: "along" });
+    pipeSettingsStore.setState({ spacing: null, first: 500 });
     placePipe(pt(1000, 6000), pt(10000, 6000), SHA, 0);
     const before = shown();
     expect(before.length).toBeGreaterThan(3);

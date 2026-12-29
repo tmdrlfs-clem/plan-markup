@@ -10,7 +10,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { expect, test, type Page } from "@playwright/test";
 import { PDFDict, PDFDocument, PDFName, type PDFHexString, type PDFString } from "@cantoo/pdf-lib";
-import { signIn } from "./helpers";
+import { openWay, signIn } from "./helpers";
 
 const PDF = path.join(__dirname, "..", "fixtures", "pdf", "snap.pdf");
 const A4_HEIGHT = 595;
@@ -63,8 +63,63 @@ async function chooseClass(page: Page, hazard: string) {
   await page.getByRole("option", { name: hazard }).click();
 }
 
+// Founder 2026-12-30: the Sprinkler button lists the four ways to design first.
+test("Ways: the four are listed first; one chosen shows its own tools, one in hand; the button lists them again", async ({ page }) => {
+  await openCalibrated(page);
+  const ways = panel(page).getByTestId("sprinkler-ways");
+  await expect(ways.getByRole("button")).toHaveCount(4);
+  // All four at once, no scrolling.
+  for (const n of [1, 4]) await expect(ways.getByRole("button", { name: new RegExp(`^${n}\\. `) })).toBeInViewport({ ratio: 1 });
+  await expect(panel(page).getByRole("button", { name: "Head", exact: true })).toHaveCount(0);
+  await shot(page, "ways-1-list");
+
+  await ways.getByRole("button", { name: /^1\. Heads/ }).click();
+  await expect(panel(page).getByRole("button", { name: "Head", exact: true })).toHaveAttribute("aria-pressed", "true");
+  await expect(panel(page).getByRole("button", { name: "Pipe", exact: true })).toHaveCount(0);
+  await expect(panel(page).getByRole("button", { name: "Measure", exact: true })).toHaveAttribute("aria-pressed", "true");
+  await shot(page, "ways-2-heads");
+
+  // The toolbar's button goes back to the four, also with the panel open.
+  await page.getByRole("toolbar", { name: "Drawing tools" }).getByRole("radio", { name: "Sprinkler tools" }).click();
+  await expect(ways.getByRole("button", { name: /^1\. Heads/ })).toHaveAttribute("aria-current", "true");
+
+  // 3: heads right on the pipe; 2: a pipe that takes its heads one by one; 4: all of them as it is drawn.
+  const drawn = page.getByTestId("markups-list-row");
+  await openWay(page, 3);
+  await clickAt(page, 350, 520);
+  await clickAt(page, 700, 520);
+  await expect(drawn.filter({ hasText: "Sprinkler head" })).toHaveCount(3);
+  await shot(page, "ways-3-exposed");
+
+  await openWay(page, 2);
+  await expect(page.getByText(/^Pipe: click its start, then its end\. Then choose Head/)).toBeVisible();
+  await clickAt(page, 350, 420);
+  await clickAt(page, 700, 420);
+  await panel(page).getByRole("button", { name: "Head", exact: true }).click();
+  await clickAt(page, 400, 390);
+  await clickAt(page, 530, 390);
+  const third = await screenOf(page, 660, 390);
+  await page.mouse.move(third.x, third.y);
+  await shot(page, "ways-4-flexi-third-coming");
+  await page.keyboard.press("Escape");
+
+  await openWay(page, 1);
+  for (const [x, y] of [[380, 300], [440, 240], [500, 300], [560, 240]] as const) await clickAt(page, x, y);
+  await openWay(page, 4);
+  await expect(panel(page).getByRole("button", { name: "Pipe", exact: true })).toHaveAttribute("aria-pressed", "true");
+  await clickAt(page, 350, 270);
+  const end = await screenOf(page, 590, 270);
+  await page.mouse.move(end.x - 5, end.y);
+  await page.mouse.move(end.x, end.y);
+  await shot(page, "ways-5-auto-stretching");
+  await clickAt(page, 590, 270);
+  await page.keyboard.press("Escape");
+  await shot(page, "ways-6-all");
+});
+
 test("Head: heads by hand with no zone, by hazard class; a room outlined later checks them", async ({ page }) => {
   await openCalibrated(page);
+  await openWay(page, 1);
   await expect(panel(page).getByTestId("place-heads")).toHaveCount(0);
   // Founder 2026-12-30: ELH until another class is chosen.
   await expect(panel(page).getByTestId("head-figures")).toContainText("Circle 2.3 m radius");
@@ -110,6 +165,7 @@ test("Head: heads by hand with no zone, by hazard class; a room outlined later c
   await page.reload();
   await open(page);
   await expect(heads).toHaveCount(3);
+  await openWay(page, 1);
   await expect(panel(page).getByTestId("zone-check")).toBeVisible();
   await expect(panel(page).getByRole("combobox", { name: "Hazard class" })).toHaveText("ELH");
   await shot(page, "3-after-reload");
@@ -117,12 +173,13 @@ test("Head: heads by hand with no zone, by hazard class; a room outlined later c
 
 test("Rectangle room: a room by two opposite corners measures its heads to its walls", async ({ page }) => {
   await openCalibrated(page);
+  await openWay(page, 1);
   await chooseClass(page, "OH2");
   await panel(page).getByRole("button", { name: "Head", exact: true }).click();
   await clickAt(page, 150, 175);
   await page.keyboard.press("Escape");
-  const dimensions = panel(page).getByRole("button", { name: "Dimensions", exact: true });
-  await expect(dimensions).toHaveAttribute("aria-pressed", "false");
+  const dimensions = panel(page).getByRole("button", { name: "Measure", exact: true });
+  await expect(dimensions).toHaveAttribute("aria-pressed", "true");
 
   const rectangle = panel(page).getByRole("button", { name: "Rectangle room" });
   await rectangle.click();
@@ -165,6 +222,7 @@ test("Pipe: heads come up along the line at the spacing, and go with it", async 
   };
 
   // OH1: heads 4 m apart (113.4 pt at 1:100), so four on 14.1 m.
+  await openWay(page, 3);
   await chooseClass(page, "OH1");
   await expect(panel(page).getByTestId("pipe-figures")).toHaveText("Next pipe: at most 3 m away");
   await panel(page).getByRole("button", { name: "Pipe", exact: true }).click();
@@ -234,6 +292,7 @@ test("Pipe: heads come up along the line at the spacing, and go with it", async 
 
 test("Pipe connects heads by flexi or branch; To walls measures them; both are in the exported PDF", async ({ page }) => {
   await openCalibrated(page);
+  await openWay(page, 4);
   await chooseClass(page, "OH1");
   const counts = (n: number) => expect(page.getByText(`${n} markups`, { exact: true })).toBeVisible();
   const hover = async (x: number, y: number) => {
@@ -257,8 +316,7 @@ test("Pipe connects heads by flexi or branch; To walls measures them; both are i
     [260, 205],
   ] as const)
     await clickAt(page, x, y);
-  await panel(page).getByRole("combobox", { name: "Pipe adds" }).click();
-  await page.getByRole("option", { name: "Flexi to heads" }).click();
+  await expect(panel(page).getByRole("combobox", { name: "Connect by" })).toHaveText("Flexi (curved)");
   await expect(panel(page).getByTestId("connect-settings")).toBeVisible();
   await panel(page).getByRole("button", { name: "Pipe", exact: true }).click();
   await expect(page.getByText(/^Pipe: click its start, then its end; the heads near it are connected/)).toBeVisible();
@@ -272,8 +330,8 @@ test("Pipe connects heads by flexi or branch; To walls measures them; both are i
 
   // The pipe chosen, it joins them by branches instead.
   await clickAt(page, 170, 175);
-  await panel(page).getByRole("combobox", { name: "Pipe adds" }).click();
-  await page.getByRole("option", { name: "Branch to heads" }).click();
+  await panel(page).getByRole("combobox", { name: "Connect by" }).click();
+  await page.getByRole("option", { name: "Branch (straight)" }).click();
   await clickAt(page, 500, 400);
   await shot(page, "12-branch");
 
@@ -309,13 +367,16 @@ test("Pipe connects heads by flexi or branch; To walls measures them; both are i
   await expect(page.getByText("Saved", { exact: true })).toBeVisible();
   await page.reload();
   await open(page);
+  await openWay(page, 4);
+  await page.keyboard.press("Escape");
   await clickAt(page, 170, 175);
-  await expect(panel(page).getByRole("combobox", { name: "Pipe adds" })).toHaveText("Branch to heads");
+  await expect(panel(page).getByRole("combobox", { name: "Connect by" })).toHaveText("Branch (straight)");
 });
 
 // Founder 2026-12-23: all the dimensions at once are too many to read.
 test("Dimensions are switched on and off by kind, one by one and for the selected heads, and exported as shown", async ({ page }) => {
   await openCalibrated(page);
+  await openWay(page, 1);
   await chooseClass(page, "OH1");
   const controls = panel(page).getByTestId("dimension-controls");
   /** The texts of the dimensions in the exported PDF (whole millimetres), smallest first. */
@@ -336,7 +397,7 @@ test("Dimensions are switched on and off by kind, one by one and for the selecte
   // A row of three, 60 pt (2117 mm) and 85 pt (2999 mm) apart, away from the rectangle.
   await panel(page).getByRole("button", { name: "Head", exact: true }).click();
   for (const x of [450, 510, 595]) await clickAt(page, x, 400);
-  await controls.getByTestId("head-dimensions").click();
+  await expect(controls.getByTestId("head-dimensions")).toHaveAttribute("aria-pressed", "true");
   const first = await exported();
   expect(first).toHaveLength(2);
 

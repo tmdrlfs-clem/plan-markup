@@ -12,6 +12,7 @@ import { uuidv7 } from "@/core/ids/uuid";
 import { markupBounds, type Point } from "@/core/markup/geometry";
 import type { ZoneMarkup } from "@/core/schema/markup";
 import { freeHeads, isHead, manualHead, toMm, zoneAt, type HeadMarkup } from "@/core/sprinkler/heads";
+import { connectionsOf } from "@/core/sprinkler/connections";
 import { isPipe, ontoPipe } from "@/core/sprinkler/pipes";
 import { HAZARDS, type Hazard } from "@/core/sprinkler/rules/rules";
 import { isZone, withHazard, zoneHazard } from "@/core/sprinkler/zone";
@@ -19,13 +20,16 @@ import { useMapStore } from "@/features/sprinkler/use-map-store";
 import { setStampHeads, stampStore } from "@/features/tool-chest/stamp-store";
 import { setTool, viewerStore } from "@/features/viewer";
 
-import { editorStore, isShown, markupsOf, pageMarkups, setSelection } from "./editor-store";
+import { editorStore, isLocked, isShown, markupsOf, pageMarkups, setSelection } from "./editor-store";
 import { scaleOfPage } from "./page-scale";
+import { headOfWay, sprinklerWayStore } from "./sprinkler-way";
 import { executeOp } from "./undo-store";
 
 export const ADD_HEAD = "Add head";
 export const CHANGE_HEAD_HAZARD = "Change head hazard class";
 export const CHANGE_ROOM_HAZARD = "Change room hazard class";
+/** Founder 2026-12-30: a head that was there already, joined to its pipe by hand. */
+export const JOIN_HEAD = "Join head to pipe";
 export const CALIBRATE_FOR_HEADS = "Calibrate this page to add heads";
 
 /** Whether the Head tool is armed (the panel's button); the flag lives with the Stamp tool's state. */
@@ -126,7 +130,7 @@ export function headAt(point: Point, documentId: string, pageIndex: number, id =
   const at = ontoPipe(point, pageMarkups(editorStore.getState(), documentId, pageId).filter(isPipe), scale);
   const zone = zoneUnder(at, documentId, pageIndex);
   const hazard = (zone ? zoneHazard(zone, useMapStore.getState().map) : null) ?? headHazardStore.getState().hazard;
-  return manualHead(toMm(at, scale), pageId, zone?.id ?? null, hazard, scale, id, new Date().toISOString());
+  return manualHead(toMm(at, scale), pageId, zone?.id ?? null, hazard, scale, id, new Date().toISOString(), headOfWay());
 }
 
 /** The topmost head whose symbol is within `tolerance` (page points) of `point`; null: none. */
@@ -152,14 +156,34 @@ export function headToDelete(pointer: Point | null, documentId: string, pageInde
   return placed.findLast((id) => there.has(id)) ?? null;
 }
 
+/** Whether a pipe of its page takes `head`, as it is given here. */
+export function joinsPipe(head: HeadMarkup, documentId: string): boolean {
+  const scale = scaleOfPage(head.pageId);
+  const pipes = scale ? pageMarkups(editorStore.getState(), documentId, head.pageId).filter(isPipe) : [];
+  return scale !== null && connectionsOf(pipes, [head], scale).length > 0;
+}
+
+/**
+ * Heads one by one onto their pipe (sprinkler-way.ts): the head under a click, joined, when a pipe
+ * beside it would take it and has not yet; null: another way, or nothing to join.
+ */
+export function joinedByHand(there: HeadMarkup, documentId: string): HeadMarkup | null {
+  if (sprinklerWayStore.getState().way !== "flexi" || there.head.flexi || isLocked(there, editorStore.getState()) || joinsPipe(there, documentId)) return null;
+  const joined = { ...there, head: { ...there.head, flexi: true as const } };
+  return joinsPipe(joined, documentId) ? joined : null;
+}
+
 /**
  * Adds a head at `point` (one undo step); false (and a note) on an uncalibrated page. On a head that
- * is there already nothing is added (two would lie on top of each other): that head is selected.
+ * is there already nothing is added (two would lie on top of each other): that head is joined to the
+ * pipe beside it when it is to be joined by hand, else it is selected.
  */
 export function placeHeadAt(point: Point, documentId: string, pageIndex: number): boolean {
   const there = headOn(point, documentId, pageIndex);
   if (there) {
-    setSelection([there.id]);
+    const joined = joinedByHand(there, documentId);
+    if (joined) executeOp({ kind: "markups.update", documentId, before: [there], after: [joined] }, JOIN_HEAD);
+    else setSelection([there.id]);
     return true;
   }
   const head = headAt(point, documentId, pageIndex, uuidv7());

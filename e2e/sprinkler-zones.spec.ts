@@ -9,7 +9,7 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { expect, test, type Page } from "@playwright/test";
-import { signIn } from "./helpers";
+import { openWay, signIn } from "./helpers";
 
 const PDF = path.join(__dirname, "..", "fixtures", "pdf", "snap.pdf");
 const A4_HEIGHT = 595;
@@ -95,6 +95,7 @@ test("4541 panel: calibrate first, polygon zone listed with use, hazard and area
   await calibrate(page).getByTestId("calibrate-ratio").fill("1:100");
   await calibrate(page).getByRole("button", { name: "Apply" }).click();
   await expect(calibrate(page)).toBeHidden();
+  await openWay(page, 1);
 
   // The tip, the empty checklist, Polygon room.
   await expect(panel(page).getByTestId("tip-sprinkler-zones")).toBeVisible();

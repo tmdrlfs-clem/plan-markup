@@ -13,6 +13,7 @@ import type { Point } from "@/core/markup/geometry";
 import type { HeadMeta, Markup, MarkupDevice, MarkupStyle, ZoneMarkup } from "@/core/schema/markup";
 
 import type { EngineZone } from "./engine/site";
+import { EXPOSED_HEAD_SYMBOL, HEAD_SYMBOL, type HeadSymbol } from "./head-symbol";
 import type { PlacedHead } from "./placer";
 import { pointInRegion } from "./placer/geometry";
 import type { Hazard, RuleSetRef } from "./rules/rules";
@@ -25,8 +26,12 @@ export const HEAD_SUBJECT = "Sprinkler head";
 export const HEAD_DIAMETER_MM = 300;
 /** Founder 2026-12-30 (their sample): a red ring with a red dot in it, on white. */
 export const HEAD_STYLE: MarkupStyle = { color: "#ff0000", width: 1, fontSize: 10, fill: "#ffffff" };
-/** The symbol's proportions, as shares of its radius: the ring's thickness and the dot's radius. */
-export const HEAD_SYMBOL = { ring: 0.13, dot: 0.53 } as const;
+
+/** What is drawn in a head's ring: a dot, or a cross on exposed pipe. */
+export function headSymbolOf(h: { head: HeadMeta }): HeadSymbol {
+  return h.head.exposed ? EXPOSED_HEAD_SYMBOL : HEAD_SYMBOL;
+}
+
 /** How heads were drawn before: those stored so show as the new ones do. */
 const FORMER_HEAD_COLOURS = { color: "#c62828", fill: "#ef9a9a" } as const;
 
@@ -154,12 +159,16 @@ export function headMarkup(
   return headSymbol(head, zone.pageId, { zoneId: zone.id, kind: head.kind, ...(rules ? { rules: { id: rules.id, version: rules.version } } : {}) }, scale, id, createdAt);
 }
 
+/** What a head is besides where it is: on exposed pipe, or joined to its pipe by hand. */
+export type HeadOf = Pick<HeadMeta, "exposed" | "flexi">;
+const headOf = ({ exposed, flexi }: HeadMeta): HeadOf => ({ ...(exposed ? { exposed } : {}), ...(flexi ? { flexi } : {}) });
+
 /**
  * A head the designer puts at `at` (mm) by hand (founder 2026-12-22: no zone needed). It carries the
  * hazard class it was placed for, so its coverage shows with or without a zone round it.
  */
-export function manualHead(at: Point, pageId: string, zoneId: string | null, hazard: Hazard, scale: PageScale, id: string, createdAt: string): HeadMarkup {
-  return headSymbol(at, pageId, { ...(zoneId ? { zoneId } : {}), kind: "manual", hazard }, scale, id, createdAt);
+export function manualHead(at: Point, pageId: string, zoneId: string | null, hazard: Hazard, scale: PageScale, id: string, createdAt: string, of: HeadOf = {}): HeadMarkup {
+  return headSymbol(at, pageId, { ...(zoneId ? { zoneId } : {}), kind: "manual", hazard, ...of }, scale, id, createdAt);
 }
 
 export type FreeHead = HeadMarkup & { head: HeadMeta & { hazard: Hazard } };
@@ -278,7 +287,7 @@ function edited(h: HeadMarkup, zones: ReadonlyMap<string, readonly ZoneMarkup[]>
   const kind = h.head.kind === "locked" ? "locked" : "manual";
   const { hazard } = h.head;
   const zoneId = zoneAt(headCentre(h), zones.get(h.pageId) ?? [])?.id ?? (hazard ? undefined : h.head.zoneId);
-  return kind === h.head.kind && zoneId === h.head.zoneId ? h : { ...h, head: { ...(zoneId ? { zoneId } : {}), kind, ...(hazard ? { hazard } : {}) } };
+  return kind === h.head.kind && zoneId === h.head.zoneId ? h : { ...h, head: { ...(zoneId ? { zoneId } : {}), kind, ...(hazard ? { hazard } : {}), ...headOf(h.head) } };
 }
 
 function samePoints(a: readonly Point[], b: readonly Point[]): boolean {
