@@ -31,8 +31,8 @@ export const CALIBRATE_FOR_HEADS = "Calibrate this page to add heads";
 /** Whether the Head tool is armed (the panel's button); the flag lives with the Stamp tool's state. */
 export const headPlaceStore = stampStore;
 
-/** OH1 until one is chosen: it covers less than ELH, so a forgotten choice shows too little, not too much. */
-const FIRST_HAZARD: Hazard = "OH1";
+/** ELH until one is chosen (founder 2026-12-30; OH1 before). It allows the widest spacing: for a higher class, that class has to be chosen first. */
+const FIRST_HAZARD: Hazard = "ELH";
 export const HEAD_HAZARD_KEY = "pm.head-hazard.v1";
 
 /** The hazard class chosen in this browser before; null: none yet. */

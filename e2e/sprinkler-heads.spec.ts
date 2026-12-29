@@ -57,12 +57,20 @@ async function openCalibrated(page: Page) {
   await expect(dialog).toBeHidden();
 }
 
+/** Picks the class of the heads to come (ELH until one is chosen). */
+async function chooseClass(page: Page, hazard: string) {
+  await panel(page).getByRole("combobox", { name: "Hazard class" }).click();
+  await page.getByRole("option", { name: hazard }).click();
+}
+
 test("Head: heads by hand with no zone, by hazard class; a room outlined later checks them", async ({ page }) => {
   await openCalibrated(page);
   await expect(panel(page).getByTestId("place-heads")).toHaveCount(0);
+  // Founder 2026-12-30: ELH until another class is chosen.
+  await expect(panel(page).getByTestId("head-figures")).toContainText("Circle 2.3 m radius");
+  await chooseClass(page, "OH1");
   await expect(panel(page).getByTestId("head-figures")).toContainText("Circle 2 m radius");
-  await panel(page).getByRole("combobox", { name: "Hazard class" }).click();
-  await page.getByRole("option", { name: "ELH" }).click();
+  await chooseClass(page, "ELH");
   await expect(panel(page).getByTestId("head-figures")).toContainText("Circle 2.3 m radius");
 
   // Two heads in the rectangle, one outside it.
@@ -109,8 +117,7 @@ test("Head: heads by hand with no zone, by hazard class; a room outlined later c
 
 test("Rectangle room: a room by two opposite corners measures its heads to its walls", async ({ page }) => {
   await openCalibrated(page);
-  await panel(page).getByRole("combobox", { name: "Hazard class" }).click();
-  await page.getByRole("option", { name: "OH2" }).click();
+  await chooseClass(page, "OH2");
   await panel(page).getByRole("button", { name: "Head", exact: true }).click();
   await clickAt(page, 150, 175);
   await page.keyboard.press("Escape");
@@ -158,6 +165,7 @@ test("Pipe: heads come up along the line at the spacing, and go with it", async 
   };
 
   // OH1: heads 4 m apart (113.4 pt at 1:100), so four on 14.1 m.
+  await chooseClass(page, "OH1");
   await expect(panel(page).getByTestId("pipe-figures")).toHaveText("Next pipe: at most 3 m away");
   await panel(page).getByRole("button", { name: "Pipe", exact: true }).click();
   await expect(page.getByText(/^Pipe: click its start, then its end/)).toBeVisible();
@@ -226,6 +234,7 @@ test("Pipe: heads come up along the line at the spacing, and go with it", async 
 
 test("Pipe connects heads by flexi or branch; To walls measures them; both are in the exported PDF", async ({ page }) => {
   await openCalibrated(page);
+  await chooseClass(page, "OH1");
   const counts = (n: number) => expect(page.getByText(`${n} markups`, { exact: true })).toBeVisible();
   const hover = async (x: number, y: number) => {
     const at = await screenOf(page, x, y);
@@ -307,6 +316,7 @@ test("Pipe connects heads by flexi or branch; To walls measures them; both are i
 // Founder 2026-12-23: all the dimensions at once are too many to read.
 test("Dimensions are switched on and off by kind, one by one and for the selected heads, and exported as shown", async ({ page }) => {
   await openCalibrated(page);
+  await chooseClass(page, "OH1");
   const controls = panel(page).getByTestId("dimension-controls");
   /** The texts of the dimensions in the exported PDF (whole millimetres), smallest first. */
   const exported = async () => {

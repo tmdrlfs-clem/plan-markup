@@ -163,8 +163,13 @@ describe("SprinklerPanel (Story 9.2)", () => {
     await user.click(await screen.findByRole("option", { name: "ELH" }));
     expect(headHazardStore.getState().hazard).toBe("ELH");
     expect(rememberedHazard()).toBe("ELH");
+    localStorage.setItem("pm.head-hazard.v1", "OH2");
+    expect(rememberedHazard()).toBe("OH2");
+    // None chosen in this browser, or nothing that is a class: ELH (founder 2026-12-30).
     localStorage.setItem("pm.head-hazard.v1", "OH9");
-    expect(rememberedHazard()).toBe("OH1");
+    expect(rememberedHazard()).toBe("ELH");
+    localStorage.removeItem("pm.head-hazard.v1");
+    expect(rememberedHazard()).toBe("ELH");
     expect(screen.getByTestId("head-figures").textContent).toBe("Circle 2.3 m radius · max spacing 4.6 m · max 2.3 m to walls · max 21 m² per head");
     await user.click(screen.getByRole("button", { name: "Head" }));
     expect(stampStore.getState().heads).toBe(true);
