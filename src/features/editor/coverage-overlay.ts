@@ -13,9 +13,9 @@ import { createStore } from "zustand/vanilla";
 import type { Calibration } from "@/core/calibration/calibration";
 import type { Point } from "@/core/markup/geometry";
 import type { Markup, ZoneMarkup } from "@/core/schema/markup";
-import { coverageOf, coverageRadiusMm, openCoverageOf, type CoverageShape } from "@/core/sprinkler/coverage";
+import { circleRadiusMm, coverageOf, coverageRadiusMm, openCoverageOf, type CoverageShape } from "@/core/sprinkler/coverage";
 import { engineZoneOf, freeHeads, headCentre, isHead, pageScaleOf, toMm, toPage, type HeadMarkup } from "@/core/sprinkler/heads";
-import { NZS4541_V1, type RuleSet } from "@/core/sprinkler/rules/rules";
+import { NZS4541_V1, type HazardRule, type RuleSet } from "@/core/sprinkler/rules/rules";
 import { isZone, zoneHazard } from "@/core/sprinkler/zone";
 import { useMapStore } from "@/features/sprinkler/use-map-store";
 import { notifyMarkups, type LayerView } from "@/features/viewer";
@@ -91,14 +91,18 @@ export function coverageAlpha(s: CoverageState = coverageStore.getState(), now =
   return Math.min(1, Math.max(0, (now - s.fade) / COVERAGE_FADE_MS));
 }
 
-type Entry = { zone: ZoneMarkup; key: string; rings: Point[][] };
+/** The radius (mm) a head's shape is drawn with: the circle half the maximum spacing (founder 2026-12-30), the square its cell. */
+const drawnRadiusMm = (rule: HazardRule, shape: CoverageShape): number => (shape === "circle" ? circleRadiusMm(rule) : coverageRadiusMm(rule));
+
+/** `rings`: the shapes drawn; `covered`: what the heads cover by the rules (the rest of the zone is a gap). */
+type Entry = { zone: ZoneMarkup; key: string; rings: Point[][]; covered: Point[][] };
 const cache = new Map<string, Entry>();
 
 /**
  * The coverage rings (page points) of each zone on the page that has heads. Cached per zone, so
  * only a zone whose outline, heads, hazard, shape or scale changed is computed again.
  */
-export function zoneCoverage(markups: readonly Markup[], calibration: Pick<Calibration, "xFactor" | "yFactor">, userUnit: number): { zone: ZoneMarkup; rings: Point[][] }[] {
+export function zoneCoverage(markups: readonly Markup[], calibration: Pick<Calibration, "xFactor" | "yFactor">, userUnit: number): Omit<Entry, "key">[] {
   const { shape, rules } = coverageStore.getState();
   // The use -> hazard mapping the 4541 panel shows (a use change repaints through the doc op).
   const map = useMapStore.getState().map;
@@ -110,27 +114,28 @@ export function zoneCoverage(markups: readonly Markup[], calibration: Pick<Calib
     else byZone.set(m.head.zoneId, [m]);
   }
   const scale = pageScaleOf(calibration, userUnit);
-  const out: { zone: ZoneMarkup; rings: Point[][] }[] = [];
+  const out: Omit<Entry, "key">[] = [];
   for (const z of markups) {
     if (!isZone(z)) continue;
     const heads = byZone.get(z.id);
     const hazard = heads ? zoneHazard(z, map) : null;
     if (!heads || !hazard) continue;
     const R = coverageRadiusMm(rules.hazards[hazard]);
-    const key = `${shape}|${R}|${scale.x}|${scale.y}|${heads.map((h) => `${h.id}@${h.points[0].x},${h.points[0].y},${h.points[2].x},${h.points[2].y}`).join(";")}`;
+    const drawn = drawnRadiusMm(rules.hazards[hazard], shape);
+    const key = `${shape}|${R}|${drawn}|${scale.x}|${scale.y}|${heads.map((h) => `${h.id}@${h.points[0].x},${h.points[0].y},${h.points[2].x},${h.points[2].y}`).join(";")}`;
     let e = cache.get(z.id);
     if (!e || e.zone !== z || e.key !== key) {
       const ez = engineZoneOf(z, hazard, calibration, userUnit);
-      const cov = coverageOf(
-        ez.barriers,
-        heads.map((h) => ({ id: h.id, ...toMm(headCentre(h), scale) })),
-        R,
-        shape,
-      );
-      e = { zone: z, key, rings: cov.filter((c) => c.ring.length > 2).map((c) => c.ring.map((p) => toPage(p, scale))) };
+      const at = heads.map((h) => ({ id: h.id, ...toMm(headCentre(h), scale) }));
+      const of = (radius: number) =>
+        coverageOf(ez.barriers, at, radius, shape)
+          .filter((c) => c.ring.length > 2)
+          .map((c) => c.ring.map((p) => toPage(p, scale)));
+      const covered = of(R);
+      e = { zone: z, key, covered, rings: drawn === R ? covered : of(drawn) };
       cache.set(z.id, e);
     }
-    out.push({ zone: z, rings: e.rings });
+    out.push({ zone: z, rings: e.rings, covered: e.covered });
   }
   return out;
 }
@@ -140,7 +145,7 @@ export function freeCoverage(markups: readonly Markup[], calibration: Pick<Calib
   const { shape, rules } = coverageStore.getState();
   const scale = pageScaleOf(calibration, userUnit);
   return freeHeads(markups).flatMap((h) =>
-    openCoverageOf([{ id: h.id, ...toMm(headCentre(h), scale) }], coverageRadiusMm(rules.hazards[h.head.hazard]), shape).map((c) => c.ring.map((p) => toPage(p, scale))),
+    openCoverageOf([{ id: h.id, ...toMm(headCentre(h), scale) }], drawnRadiusMm(rules.hazards[h.head.hazard], shape), shape).map((c) => c.ring.map((p) => toPage(p, scale))),
   );
 }
 
@@ -150,7 +155,7 @@ export function paintGhostCoverage(c: CanvasRenderingContext2D, view: LayerView,
   if (!on || !calibration || !head.head.hazard) return;
   const scale = pageScaleOf(calibration, view.userUnit);
   const at = [{ id: head.id, ...toMm(headCentre(head), scale) }];
-  const R = coverageRadiusMm(rules.hazards[head.head.hazard]);
+  const R = drawnRadiusMm(rules.hazards[head.head.hazard], shape);
   const cov = zone ? coverageOf(engineZoneOf(zone, head.head.hazard, calibration, view.userUnit).barriers, at, R, shape) : openCoverageOf(at, R, shape);
   c.save();
   paintRings(c, cov.map((k) => k.ring.map((p) => toPage(p, scale))), view, 1);
@@ -195,6 +200,7 @@ export function paintCoverage(c: CanvasRenderingContext2D, view: LayerView, mark
   if (zones.length === 0 && free.length === 0) return;
   // Only a zone's own heads count for its gaps: a head outside it is behind its walls.
   const all = zones.flatMap((z) => z.rings);
+  const covered = zones.flatMap((z) => z.covered);
   c.save();
   // Gaps: each zone's area hatched, the union of the coverage cut out of it.
   const g = zones.length > 0 ? scratch(view.width, view.height) : null;
@@ -219,7 +225,7 @@ export function paintCoverage(c: CanvasRenderingContext2D, view: LayerView, mark
     g.restore();
     g.globalCompositeOperation = "destination-out";
     g.beginPath();
-    tracePath(g, all, view);
+    tracePath(g, covered, view);
     g.fill("nonzero");
     c.globalAlpha = alpha * 0.8;
     c.drawImage(g.canvas, 0, 0);

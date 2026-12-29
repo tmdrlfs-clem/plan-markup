@@ -1,8 +1,8 @@
 // Story 9.2: zones in the 4541 panel on the committed fixture.
 //   snap.pdf (Story 4.1): page 1 A4 landscape, a rectangle (100, 100)-(300, 250).
 // Covers: Alt+4 on an uncalibrated page asks for a calibration (its button
-// opens Calibrate); at 1:100 the tip, the checklist and Polygon zone; a zone
-// around the rectangle is listed (Zone 1, Office, ELH, 37.3 m²) and ticks the
+// opens Calibrate); at 1:100 the tip, the checklist and Polygon room; a zone
+// around the rectangle is listed (Room 1, Office, ELH, 37.3 m²) and ticks the
 // checklist; undo / redo; the canvas and the list share the selection; zones
 // stay out of the Markups List. Story 9.3: the selected zone's figures and
 // mapping; a use change sets the hazard and figures at once; undo.
@@ -96,11 +96,11 @@ test("4541 panel: calibrate first, polygon zone listed with use, hazard and area
   await calibrate(page).getByRole("button", { name: "Apply" }).click();
   await expect(calibrate(page)).toBeHidden();
 
-  // The tip, the empty checklist, Polygon zone.
+  // The tip, the empty checklist, Polygon room.
   await expect(panel(page).getByTestId("tip-sprinkler-zones")).toBeVisible();
   await expect(panel(page).getByTestId("sprinkler-checklist").getByRole("listitem").first()).toHaveAttribute("data-done", "false");
   await expect(panel(page).getByTestId("zones-empty")).toBeVisible();
-  await panel(page).getByRole("button", { name: "Polygon zone" }).click();
+  await panel(page).getByRole("button", { name: "Polygon room" }).click();
   await expect(tool(page, "Area")).toBeChecked();
   await stable(page);
   for (const [x, y] of [
@@ -113,10 +113,10 @@ test("4541 panel: calibrate first, polygon zone listed with use, hazard and area
   await page.keyboard.press("Enter");
 
   // Listed and ticked; on the canvas by its name (no measurement caption).
-  await expect(markups(page)).toHaveAttribute("data-captions", "Zone 1");
+  await expect(markups(page)).toHaveAttribute("data-captions", "Room 1");
   const row = panel(page).getByTestId("zone-row");
   await expect(row).toHaveCount(1);
-  await expect(row).toContainText("Zone 1");
+  await expect(row).toContainText("Room 1");
   await expect(row).toContainText("Office");
   await expect(row.getByTestId("hazard-chip")).toHaveText("ELH");
   await expect(row).toContainText(/37\.\d m²/);
@@ -139,7 +139,7 @@ test("4541 panel: calibrate first, polygon zone listed with use, hazard and area
   await expect(row).toHaveAttribute("data-selected", "true");
   await page.keyboard.press("Escape");
   await expect(row).toHaveAttribute("data-selected", "false");
-  await row.getByRole("button", { name: /Zone 1/ }).click();
+  await row.getByRole("button", { name: /Room 1/ }).click();
   await expect(row).toHaveAttribute("data-selected", "true");
 
   // Story 9.3: the figures of the selected zone, from the platform mapping read from the database.
@@ -148,7 +148,7 @@ test("4541 panel: calibrate first, polygon zone listed with use, hazard and area
   await expect(figures.getByTestId("figure-Amax")).toContainText("21 m²");
   await expect(figures.getByTestId("mapping-source")).toHaveText("Platform default mapping v1 (draft, not yet verified)");
   // A use change updates the hazard and the figures at once; undo restores them.
-  await row.getByRole("combobox", { name: "Use of Zone 1" }).click();
+  await row.getByRole("combobox", { name: "Use of Room 1" }).click();
   await page.getByRole("option", { name: "Storage (OH2)" }).click();
   await expect(row.getByTestId("hazard-chip")).toHaveText("OH2");
   await expect(figures).toContainText("OH2 · NZS 4541 v1");

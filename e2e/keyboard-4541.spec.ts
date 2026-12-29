@@ -1,7 +1,7 @@
 // Story 9.13 (UX-DR39, J6): the 4541 loop with the keyboard only, on the committed fixture.
 //   snap.pdf (Story 4.1): page 1 A4 landscape.
 // Open (Ctrl+O), the 4541 panel (Alt+4) and its Calibrate button, 1:100 typed into the
-// dialog; Polygon zone from the panel, its four corners placed with the keyboard pointer
+// dialog; Polygon room from the panel, its four corners placed with the keyboard pointer
 // (arrows, Enter), Enter again adds the zone; the zone's use chosen in its list (type-ahead);
 // Place heads; the zone's report read from the panel (figures, no rule breaks, its status).
 // No mouse event is sent. axe-core finds no serious or critical violation with the report open.
@@ -74,8 +74,8 @@ test("keyboard only: zone, use, Place heads, read the report; axe clean", async 
   await expect(dialog).toBeHidden();
   await expect(page.getByTestId("status-scale")).toHaveText("Scale 1:100");
 
-  // Zone: Polygon zone from the panel, four corners with the keyboard pointer, Enter again adds it.
-  const polygon = panel(page).getByRole("button", { name: "Polygon zone" });
+  // Zone: Polygon room from the panel, four corners with the keyboard pointer, Enter again adds it.
+  const polygon = panel(page).getByRole("button", { name: "Polygon room" });
   await tabTo(page, polygon);
   await page.keyboard.press("Enter");
   await expect(polygon).toHaveAttribute("aria-pressed", "true");
@@ -95,7 +95,7 @@ test("keyboard only: zone, use, Place heads, read the report; axe clean", async 
   await expect(row.getByTestId("hazard-chip")).toHaveText("ELH");
 
   // Use: the zone's list, by type-ahead.
-  const use = row.getByRole("combobox", { name: "Use of Zone 1" });
+  const use = row.getByRole("combobox", { name: "Use of Room 1" });
   await tabTo(page, use);
   await page.keyboard.press("Enter");
   const storage = page.getByRole("option", { name: "Storage (OH2)" });
@@ -109,11 +109,11 @@ test("keyboard only: zone, use, Place heads, read the report; axe clean", async 
   const place = panel(page).getByTestId("place-heads");
   await tabTo(page, place, true);
   await page.keyboard.press("Enter");
-  await expect(panel(page).getByTestId("place-status")).toHaveText(/^\d+ heads? placed in 1 zone\.$/);
+  await expect(panel(page).getByTestId("place-status")).toHaveText(/^\d+ heads? placed in 1 room\.$/);
   await expect(panel(page).getByTestId("zone-check")).toHaveAttribute("data-tone", "pass");
 
   // Read the report: the zone's row, then its figures and that no rule breaks.
-  await tabTo(page, row.getByRole("button", { name: /Zone 1/ }));
+  await tabTo(page, row.getByRole("button", { name: /Room 1/ }));
   await page.keyboard.press("Enter");
   await expect(row).toHaveAttribute("data-selected", "true");
   const report = panel(page).getByTestId("zone-report");

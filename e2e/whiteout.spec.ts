@@ -109,7 +109,7 @@ test("white-out: Shift+W draws a white box into the drawing, Ctrl+Z takes it out
 
   // Shift+W: a drag over the left side.
   await press(page, "Shift+W");
-  await expect(page.getByText(/^White-out: drag from one corner/)).toBeVisible();
+  await expect(page.getByText(/^White-out: drag from corner to corner/)).toBeVisible();
   await stable(page);
   const a = await screenOf(page, 80, 130);
   const b = await screenOf(page, 130, 220);

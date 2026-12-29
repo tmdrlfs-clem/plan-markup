@@ -26,6 +26,8 @@ export const NO_LAYER = "No layer";
 export const LAYERS_HINT = "New markups go to the active layer. A hidden layer's markups are not shown or picked; a locked layer's cannot change.";
 const NOT_ACTIVE = "A hidden or locked layer cannot be the active layer";
 const NONE = "none";
+/** The app's accent, not the browser's blue. */
+const RADIO = "size-4 shrink-0 accent-accent focus-ring";
 
 /** The dialog for a layer with markups: move them (to another layer or none) or delete them. */
 function DeleteLayerDialog({ documentId, layer, layers, onClose }: { documentId: string; layer: Layer; layers: readonly Layer[]; onClose: () => void }) {
@@ -67,7 +69,7 @@ function DeleteLayerDialog({ documentId, layer, layers, onClose }: { documentId:
       <fieldset className="flex flex-col gap-2 text-ws-md">
         <legend className="sr-only">Its markups</legend>
         <label className="flex items-center gap-2">
-          <input type="radio" name={name} checked={fate === "move"} onChange={() => setFate("move")} />
+          <input type="radio" className={RADIO} name={name} checked={fate === "move"} onChange={() => setFate("move")} />
           Move them to another layer
         </label>
         {fate === "move" ? (
@@ -81,7 +83,7 @@ function DeleteLayerDialog({ documentId, layer, layers, onClose }: { documentId:
           </div>
         ) : null}
         <label className="flex items-center gap-2">
-          <input type="radio" name={name} checked={fate === "delete"} onChange={() => setFate("delete")} />
+          <input type="radio" className={RADIO} name={name} checked={fate === "delete"} onChange={() => setFate("delete")} />
           Delete them ({what})
         </label>
       </fieldset>
@@ -150,7 +152,7 @@ export function LayersPanel({ emptyText }: { emptyText: string }) {
       </div>
       <div role="radiogroup" aria-label="Active layer" className="flex min-h-0 flex-1 flex-col overflow-y-auto py-1">
         <label className="flex h-8 items-center gap-2 px-3 text-ws-md">
-          <input type="radio" name={group} checked={active === null} onChange={() => setActiveLayer(documentId, null)} />
+          <input type="radio" className={RADIO} name={group} checked={active === null} onChange={() => setActiveLayer(documentId, null)} />
           <span className="text-muted">{NO_LAYER}</span>
         </label>
         {layers.map((layer, i) => {
@@ -159,6 +161,7 @@ export function LayersPanel({ emptyText }: { emptyText: string }) {
             <div key={layer.id} data-testid="layer-row" className={cx("flex h-8 items-center gap-1 px-3 text-ws-md", active === layer.id && "bg-surface-3")}>
               <input
                 type="radio"
+                className={RADIO}
                 name={group}
                 aria-label={`Make ${layer.name} the active layer`}
                 title={usable ? undefined : NOT_ACTIVE}

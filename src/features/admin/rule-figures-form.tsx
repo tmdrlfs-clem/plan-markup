@@ -5,6 +5,7 @@ import { useRef, useState, useSyncExternalStore, useTransition, type FormEvent }
 
 import { Button } from "@/components/ui/button";
 import { cx } from "@/components/ui/cx";
+import { TableScroll } from "@/components/ui/table-scroll";
 import { toast } from "@/components/ui/toast-store";
 import { FIGURES, FIGURE_KEYS, HAZARDS, ruleFiguresInputSchema, type FigureKey, type Hazard, type HazardRule } from "@/core/sprinkler/rules/rules";
 
@@ -108,11 +109,11 @@ export function RuleFiguresForm({ version, hazards }: RuleFiguresFormProps) {
 
   return (
     <form onSubmit={submit} noValidate aria-labelledby="rule-figures-heading" className="flex flex-col gap-4">
-      <div className="overflow-x-auto rounded border border-border bg-surface-2 shadow-1">
-        <table ref={tableRef} className="w-full min-w-[780px] table-fixed border-collapse">
+      <TableScroll label="Placement figures">
+        <table ref={tableRef} className="w-full min-w-[680px] table-fixed border-collapse">
           <caption className="sr-only">Placement figures per hazard class, starting from v{version}</caption>
           <colgroup>
-            <col className="w-[270px]" />
+            <col className="w-[260px]" />
             <col />
             <col />
             <col />
@@ -166,7 +167,7 @@ export function RuleFiguresForm({ version, hazards }: RuleFiguresFormProps) {
             ))}
           </tbody>
         </table>
-      </div>
+      </TableScroll>
       {cellErrors.length > 0 ? (
         <div id="rule-figures-errors" role="alert" className={ERROR_BOX}>
           <ul className="flex flex-col gap-1">

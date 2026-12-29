@@ -81,7 +81,7 @@ test("angle, radius and diameter: a right angle without a scale, the circle thro
 
   // Angle on the uncalibrated page: no scale prompt; the live angle; Backspace; the third click adds it.
   await armMeasureTool(page, "Angle");
-  await expect(page.getByText(/Angle: click the start of the first leg/)).toBeVisible();
+  await expect(page.getByText(/Angle: click a point on the first leg/)).toBeVisible();
   await stable(page);
   await expect(prompt(page)).toBeHidden();
   await clickCorner(page, 102, 103);

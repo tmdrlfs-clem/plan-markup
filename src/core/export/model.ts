@@ -109,7 +109,8 @@ export type Markup = MarkupBase &
     | { type: "polyline"; points: Pt[] }
     | { type: "polygon"; points: Pt[] }
     | { type: "rectangle"; rect: Box }
-    | { type: "ellipse"; rect: Box }
+    /** `head`: a sprinkler head's symbol, a ring with a dot in it (founder 2026-12-30). */
+    | { type: "ellipse"; rect: Box; head?: { ring: number; dot: number } }
     | { type: "arc"; center: Pt; radius: number; startDeg: number; sweepDeg: number }
     | { type: "cloud"; points: Pt[]; intensity: number }
     | ({

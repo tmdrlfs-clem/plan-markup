@@ -15,13 +15,14 @@ import { dimensionLine } from "@/core/markup/dimension";
 import { LEGEND_EMPTY, LEGEND_QTY, LEGEND_TOTAL, legendRows, legendScopeMarkups, legendTotal } from "@/core/markup/legend";
 import { subjectOf } from "@/core/markup/properties";
 import { revisionText } from "@/core/markup/revision";
-import { ellipseFrame, ellipseOutline } from "@/core/markup/shapes";
+import { ellipseBounds, ellipseFrame, ellipseOutline } from "@/core/markup/shapes";
 import { cloudRingOf, leaderTo, leaderToRing } from "@/core/markup/text";
 import { angleCaption } from "@/core/measure/angle";
 import { areaCaption, areaCaptionText } from "@/core/measure/area";
 import { circleCaption, circleThrough } from "@/core/measure/circle";
 import { arcGeometry } from "@/core/markup/arc";
 import { dimensionFigure, lengthCaption } from "@/core/measure/length";
+import { HEAD_SYMBOL, headLook, isHead } from "@/core/sprinkler/heads";
 import type { Layer as AppLayer } from "@/core/schema/layer";
 import type { Markup as AppMarkup, MarkupStyle } from "@/core/schema/markup";
 
@@ -227,6 +228,12 @@ export function exportMarkup(m: AppMarkup, ctx: ConvertContext): Markup | null {
     case "rectangle":
       return axisAligned(m.points) ? { ...base, type: "rectangle", rect: box(m.points) } : { ...base, type: "polygon", points: m.points.map(pt) };
     case "ellipse":
+      if (isHead(m)) {
+        const look = headLook(s);
+        const { x, y, width, height } = ellipseBounds(ellipseFrame(m.points));
+        const rect: Box = [x, y, x + width, y + height];
+        return { ...base, color: rgbOf(look.color), ...(look.fill ? { fill: rgbOf(look.fill) } : {}), width: (HEAD_SYMBOL.ring * Math.min(width, height)) / 2, type: "ellipse", rect, head: HEAD_SYMBOL };
+      }
       return axisAligned(m.points) ? { ...base, type: "ellipse", rect: box(m.points) } : { ...base, type: "polygon", points: ellipseOutline(ellipseFrame(m.points), 72).map(pt) };
     case "cloud":
       return { ...base, type: "cloud", points: m.points.map(pt), intensity: 1 };

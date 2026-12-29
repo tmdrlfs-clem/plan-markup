@@ -55,6 +55,7 @@ import {
 } from "@/core/schema/markup";
 import { LINE_ENDING_LABELS, LINE_STYLES, SUBJECT_NAMES, endsOf, lineStyleOf, sharedFields, sharedValue, sizeLabel, subjectOf, type LineStyle, type PropertyChange } from "@/core/markup/properties";
 import { viewerStore } from "@/features/viewer";
+import { formatDateTime } from "@/lib/date-time";
 
 import { editorStore, isLocked, layersOf, markupsOf } from "./editor-store";
 import { assignLayer } from "./layers";
@@ -214,12 +215,6 @@ function ReadOnlyField({ label, value }: { label: string; value: string }) {
   );
 }
 
-/** "9 Dec 2026, 14:05" in the user's locale. */
-function when(iso: string): string {
-  const date = new Date(iso);
-  return Number.isNaN(date.getTime()) ? "" : date.toLocaleString([], { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" });
-}
-
 /** Millimetres shown to 0.01. */
 const mm2 = (v: number) => Math.round(v * 100) / 100;
 
@@ -293,7 +288,7 @@ export function PropertiesPanel({ emptyText }: { emptyText: string }) {
         <p className="text-ws-sm text-muted">{one ? subjectOf(one) : `${selected.length} markups`}</p>
         <Button
           size="sm"
-          variant="ghost"
+          variant={painting ? "primary" : "ghost"}
           aria-pressed={painting}
           disabled={!source && !painting}
           title="Copy this markup's format, then click a markup to apply it"
@@ -337,7 +332,7 @@ export function PropertiesPanel({ emptyText }: { emptyText: string }) {
             ) : null}
             {/* A revision stamp has its own Author (what it prints). */}
             {one?.type === "revision" ? null : <ReadOnlyField label="Author" value={signedInAuthor()} />}
-            {one ? <ReadOnlyField label="Created" value={when(one.createdAt)} /> : null}
+            {one ? <ReadOnlyField label="Created" value={formatDateTime(one.createdAt)} /> : null}
             {fields.has("status") ? (
               <Select
                 label="Status"

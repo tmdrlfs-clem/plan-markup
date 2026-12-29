@@ -46,7 +46,7 @@ import {
   Underline,
   ZoomIn,
 } from "lucide-react";
-import { useEffect, useState, type KeyboardEvent, type ReactNode } from "react";
+import { useState, type KeyboardEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { Toolbar as ToolbarPrimitive } from "radix-ui";
 import { useStore } from "zustand";
@@ -55,11 +55,11 @@ import { createStore } from "zustand/vanilla";
 import { Menu, MenuContent, MenuRadioGroup, MenuRadioItem, MenuTrigger } from "@/components/ui/menu";
 import { ArcIcon, TextCloudIcon, InsertTextIcon, ReplaceTextIcon, SprinklerHeadIcon, SquigglyIcon, TextHighlightIcon } from "@/components/ui/extra-icons";
 import { Toolbar, ToolbarButton, ToolbarSeparator, ToolbarToggleGroup, ToolbarToggleItem } from "@/components/ui/toolbar";
-import { dismissHint, showHint } from "@/components/ui/hint-store";
-import { dimensionPickStore, headPlaceStore, pipeDrawStore, pipeSettingsStore, pickAttachmentFile, pickImageFile } from "@/features/editor";
+import { pickAttachmentFile, pickImageFile } from "@/features/editor";
 import { hasDocument, isCoverTool, isLineTool, isMeasureTool, isTextMarkTool, isTextTool, type CoverTool, type TextMarkTool, pickTool, viewerStore, type LineTool, type TextTool, type MeasureTool, type ViewerTool } from "@/features/viewer";
 
 import { COMMAND_ITEMS, NO_DRAWING, type CommandEnv } from "./command-items";
+import { useLayout } from "./layout-context";
 import { LayoutDnd, SortableSurface, SortableTool } from "./rearrange-tools";
 import { SURFACES, isSeparator, shownItems, type Surface } from "./tool-layout";
 import { toolLayoutStore } from "./tool-layout-store";
@@ -78,142 +78,15 @@ interface Tool {
  */
 const LIVE_TOOLS: ReadonlySet<string> = new Set<ViewerTool>(["select", "pan", "zoom", "snapshot", "capture", "selectarea", "length", "polylength", "area", "count", "angle", "radius", "diameter", "line", "arrow", "polyline", "polygon", "arc", "rectangle", "ellipse", "cloud", "text", "callout", "typewriter", "note", "cloudplus", "pen", "highlight", "image", "dimension", "underline", "strikethrough", "texthighlight", "squiggly", "replacetext", "selecttext", "edittext", "inserttext", "textcloud", "link", "attachment", "whiteout", "whiteoutpolygon", "eraser", "revision", "legend"]);
 
-export const SNAP_PREVIEW_HINT_ID = "snap-preview";
-/** Review S3: a page past the segment cap. */
-export const SNAP_PARTIAL_NOTE = "This page is very large: snapping covers only part of its linework.";
-export const SNAP_PREVIEW_HINT =
-  "Length: click the start and the end point. Points snap to the drawing (Alt: off, Shift: 45° steps). Esc cancels a measurement; Esc again returns to Select.";
-/** Story 4.6: the HintBar while Polylength is armed. */
-export const POLYLENGTH_HINT =
-  "Polylength: click each vertex; double-click or Enter finishes. Backspace removes the last vertex. Points snap to the drawing (Alt: off, Shift: 45° steps). Esc cancels a measurement; Esc again returns to Select.";
-/** Story 4.8: the HintBar while Area or Count is armed. */
-export const AREA_HINT =
-  "Area: click each corner; double-click, Enter or a click on the first corner closes it. Backspace removes the last corner. Points snap to the drawing (Alt: off, Shift: 45° steps). Esc cancels; Esc again returns to Select.";
-export const COUNT_HINT = "Count: click each item. Enter, a double-click or Esc finishes the count. Backspace removes the last marker.";
-/** Story 4.9: the HintBar while Angle, Radius or Diameter is armed. */
-export const ANGLE_HINT =
-  "Angle: click the start of the first leg, the corner, then the end of the second leg. Backspace removes the last point. Points snap to the drawing (Alt: off, Shift: 45° steps). Esc cancels; Esc again returns to Select.";
-export const CIRCLE_HINT =
-  "Radius / Diameter: click three points on the circle or arc. Backspace removes the last point. Points snap to the drawing (Alt: off, Shift: 45° steps). Esc cancels; Esc again returns to Select.";
-/** Story 4.10: the HintBar while Dynamic fill is armed. */
-export const FILL_HINT =
-  "Dynamic fill: click inside a room; the fill spreads to the drawing's lines at once. Alt+click a wall so only walls stop it. Shift + drag paints, Ctrl + drag erases, Ctrl+Z undoes a stroke. Enter adds the area; Esc discards the fill, Esc again returns to Select.";
-/** Story 5.4: the HintBar while a straight-line markup tool is armed. */
-const SNAPS = "Points snap to the drawing (Alt: off, Shift: 45° steps).";
-export const LINE_HINT = `Line: click the start and the end point. ${SNAPS} Esc cancels; Esc again returns to Select.`;
-export const ARROW_HINT = `Arrow: click the start, then the point the arrow points to. ${SNAPS} Esc cancels; Esc again returns to Select.`;
-export const POLYLINE_HINT = `Polyline: click each vertex; double-click or Enter finishes. Backspace removes the last vertex. ${SNAPS} Esc cancels; Esc again returns to Select.`;
-export const ARC_HINT = `Arc: click the start and the end, then a point the arc passes through. ${SNAPS} Esc cancels; Esc again returns to Select.`;
-export const POLYGON_HINT = `Polygon: click each corner; double-click, Enter or a click on the first corner closes it. Backspace removes the last corner. ${SNAPS} Esc cancels; Esc again returns to Select.`;
-/** Story 5.5: the HintBar while Rectangle, Ellipse or Cloud is armed. */
-const BOX_SNAPS = "Points snap to the drawing (Alt: off, Shift on the diagonal: a square).";
-export const RECTANGLE_HINT = `Rectangle: drag from one corner to the opposite one, or click both. ${BOX_SNAPS} Esc cancels; Esc again returns to Select.`;
-export const ELLIPSE_HINT = `Ellipse: drag across its box from corner to corner, or click both. ${BOX_SNAPS.replace("a square", "a circle")} Esc cancels; Esc again returns to Select.`;
-export const CLOUD_HINT = `Cloud: click each corner; double-click, Enter or a click on the first corner closes it. Backspace removes the last corner. ${SNAPS} Esc cancels; Esc again returns to Select.`;
-/** Story 5.6: the HintBar while a text tool is armed. */
-const TYPING = "Type the text; Enter is a new line. Esc, Ctrl+Enter or a click elsewhere adds it.";
-export const TEXT_HINT = `Text box: drag from one corner to the opposite one, or click both. ${TYPING}`;
-export const CALLOUT_HINT = `Callout: click the point the leader points to, then where the text goes. ${TYPING}`;
-export const TYPEWRITER_HINT = `Typewriter: click where the text starts. ${TYPING}`;
-export const NOTE_HINT = `Note: click where the note goes. ${TYPING}`;
-export const CLOUD_PLUS_HINT = `Cloud+: click each corner of the cloud and close it on the first corner (or Enter), then click where the text goes. ${TYPING}`;
-/** Story 5.7: the HintBar while Pen or Highlight is armed. */
-const STROKE = "Shift holds the stroke horizontal or vertical. Esc while drawing drops the stroke; Esc again returns to Select.";
-export const PEN_HINT = `Pen: drag to draw freehand. ${STROKE}`;
-export const HIGHLIGHT_HINT = `Highlight: drag over the sheet to highlight it. ${STROKE}`;
-/** Story 5.8: the HintBar while Image (an image picked) or Dimension is armed. */
-export const IMAGE_HINT = "Image: click where the image goes (its centre); then drag its handles to resize it. Esc cancels.";
-/** Story 5.9: the HintBar while Underline or Strikethrough is armed, and why they are off on an image-only page. */
-const MARKS = "Drag across the words to mark (from a word); the release marks them. Esc while dragging cancels; Esc again returns to Select.";
-export const UNDERLINE_HINT = `Underline: ${MARKS}`;
-export const STRIKETHROUGH_HINT = `Strikethrough: ${MARKS}`;
-export const TEXT_HIGHLIGHT_HINT = `Text highlight: ${MARKS}`;
-export const SQUIGGLY_HINT = `Squiggly underline: ${MARKS}`;
-export const REPLACE_TEXT_HINT = "Replace text: drag across the words to replace (from a word); the release strikes them through and asks for their replacement. Esc returns to Select.";
-export const EDIT_TEXT_HINT = "Edit text: drag across the words to change (from a word), or drag a box over text that is lines or a picture; type the new text in place. The old text is covered with white. Esc ends the typing.";
-export const SELECT_TEXT_HINT = "Select text: drag across the words (from a word); the release copies them to the clipboard. Esc returns to Select.";
-export const TEXT_CLOUD_HINT = `Text box (cloud border): drag from one corner to the opposite one, or click both. ${TYPING}`;
-export const INSERT_TEXT_HINT = "Insert text: click where the text goes; a caret marks it and you type the text to insert. Esc returns to Select.";
 export const NO_PAGE_TEXT = "This page is an image: it has no text to mark";
-/** Story 5.11: the HintBar while White-out or the Eraser is armed. */
-const COVERS = "It hides the drawing on screen; the PDF is not changed until you flatten or export.";
-export const WHITEOUT_HINT = `White-out: drag from one corner to the opposite one, or click both. ${COVERS} Esc cancels; Esc again returns to Select.`;
-export const WHITEOUT_POLYGON_HINT = `White-out polygon: click each corner; double-click, Enter or a click on the first corner closes it. Backspace removes the last corner. ${COVERS} Esc cancels; Esc again returns to Select.`;
-export const ERASER_HINT = `Eraser: drag over the drawing to brush it out. ${COVERS} Esc while drawing drops the stroke; Esc again returns to Select.`;
-/** Story 7.3: the HintBar while a Tool Chest tool is armed. */
-export const REVISION_HINT = "Revision stamp: click where it goes. Edit its revision, description, author and date in Properties.";
-/** Story 7.8. */
-export const LEGEND_HINT = "Legend: click where it goes. It lists the devices placed on this page with their counts and keeps them up to date. Set its title and scope (page or document) in Properties.";
-export const STAMP_HINT = "Tool: click where it goes (its centre); it stays armed for the next. S arms the last tool again. Esc returns to Select.";
-/** The Stamp tool in head mode (the Sprinkler panel's Head). */
-export const HEAD_HINT = "Head: click where each sprinkler head goes; the circle shows how far it covers. Esc returns to Select; there, drag a head to move it.";
-/** The Stamp tool picking site dimensions (the Sprinkler panel's Choose). */
-export const PICK_DIMENSIONS_HINT = "Choose dimensions: click one to switch it off, or a faint one to switch it on again. Esc returns to Select.";
-/** The Line tool in pipe mode (the Sprinkler panel's Pipe). */
-export const PIPE_HINT = `Pipe: click its start, then its end; heads come up along it at the head spacing set in the Sprinkler panel. ${SNAPS} Esc cancels; Esc again returns to Select.`;
-/** The same while a pipe connects the heads beside it (flexi or branch). */
-export const PIPE_CONNECT_HINT = `Pipe: click its start, then its end; heads within the connect distance set in the Sprinkler panel are connected to it. ${SNAPS} Esc cancels; Esc again returns to Select.`;
-export const DIMENSION_HINT = `Dimension: click the two points to dimension, then where its line goes. ${SNAPS} Esc cancels; Esc again returns to Select.`;
-export const ATTACHMENT_HINT = "File attachment: click where its paperclip goes. Esc cancels.";
-export const LINK_HINT = "Link: drag a box over what the link is for, then give its web or email address. Esc cancels; Esc again returns to Select.";
-export const SNAPSHOT_HINT = "Snapshot: drag a box; what it shows goes to the clipboard as an image. Esc returns to Select.";
-export const SELECT_AREA_HINT = "Select Area: drag a box over the drawing; that part is copied as it is (vector). Ctrl+V pastes it on any drawing, a new blank one too, and its corners resize it. Esc returns to Select.";
-export const CAPTURE_HINT = "Capture: drag a box over the drawing; its lines and text there are copied as markups (transparent, one group). Ctrl+V pastes them. Esc returns to Select.";
-export const ZOOM_HINT = "Zoom: click to zoom in, Alt + click to zoom out; drag a box to zoom to it. Esc returns to Select.";
-const TOOL_HINTS: Partial<Record<ViewerTool, string>> = {
-  zoom: ZOOM_HINT,
-  snapshot: SNAPSHOT_HINT,
-  capture: CAPTURE_HINT,
-  selectarea: SELECT_AREA_HINT,
-  link: LINK_HINT,
-  attachment: ATTACHMENT_HINT,
-  length: SNAP_PREVIEW_HINT,
-  polylength: POLYLENGTH_HINT,
-  area: AREA_HINT,
-  count: COUNT_HINT,
-  angle: ANGLE_HINT,
-  radius: CIRCLE_HINT,
-  diameter: CIRCLE_HINT,
-  fill: FILL_HINT,
-  line: LINE_HINT,
-  arrow: ARROW_HINT,
-  polyline: POLYLINE_HINT,
-  polygon: POLYGON_HINT,
-  arc: ARC_HINT,
-  rectangle: RECTANGLE_HINT,
-  ellipse: ELLIPSE_HINT,
-  cloud: CLOUD_HINT,
-  text: TEXT_HINT,
-  callout: CALLOUT_HINT,
-  typewriter: TYPEWRITER_HINT,
-  note: NOTE_HINT,
-  cloudplus: CLOUD_PLUS_HINT,
-  pen: PEN_HINT,
-  highlight: HIGHLIGHT_HINT,
-  image: IMAGE_HINT,
-  dimension: DIMENSION_HINT,
-  underline: UNDERLINE_HINT,
-  strikethrough: STRIKETHROUGH_HINT,
-  texthighlight: TEXT_HIGHLIGHT_HINT,
-  squiggly: SQUIGGLY_HINT,
-  replacetext: REPLACE_TEXT_HINT,
-  inserttext: INSERT_TEXT_HINT,
-  textcloud: TEXT_CLOUD_HINT,
-  selecttext: SELECT_TEXT_HINT,
-  edittext: EDIT_TEXT_HINT,
-  whiteout: WHITEOUT_HINT,
-  whiteoutpolygon: WHITEOUT_POLYGON_HINT,
-  eraser: ERASER_HINT,
-  stamp: STAMP_HINT,
-  revision: REVISION_HINT,
-  legend: LEGEND_HINT,
-};
 export const EDITOR_LATER = "Arrives with the markup editor";
 
 /**
  * The rail's own tools, one item each (customizable tools: the layout puts them
  * on the rail or the toolbar). Select and Pan work with a drawing open.
  */
+/** The Sprinkler button's id (kept as it was: people's saved layouts hold it). */
+const SPRINKLER_TOOLS = "sprinkler-zone";
 export const SINGLE_TOOLS: readonly Tool[] = [
   { id: "select", label: "Select", icon: MousePointer2, shortcut: "V" },
   { id: "pan", label: "Pan", icon: Hand, shortcut: "Shift+V" },
@@ -238,7 +111,8 @@ export const SINGLE_TOOLS: readonly Tool[] = [
   { id: "revision", label: "Revision stamp", icon: FileBadge },
   // Story 7.8: no key (D).
   { id: "legend", label: "Legend", icon: TableProperties },
-  { id: "sprinkler-zone", label: "Sprinkler zone", icon: SprinklerHeadIcon, shortcut: "J" },
+  // Its tools are in the left panel; the button opens it (until 2026-12-30 it did nothing).
+  { id: SPRINKLER_TOOLS, label: "Sprinkler tools", icon: SprinklerHeadIcon },
 ];
 const SINGLE_BY_ID: ReadonlyMap<string, Tool> = new Map(SINGLE_TOOLS.map((t) => [t.id, t]));
 
@@ -333,6 +207,15 @@ export function railArrowKey(event: KeyboardEvent<HTMLElement>): void {
   next?.focus();
 }
 
+/**
+ * Founder 2026-12-30: the rail in two columns. Each item is a cell as wide as a button and the arrow
+ * of a flyout beside it, so the icons line up whether they have one or not; a separator crosses both.
+ * Below 768 px (a phone) it is the one column it was, with the arrows under their buttons.
+ */
+const RAIL_GRID = "grid grid-cols-1 justify-items-center gap-1 md:grid-cols-2 md:justify-items-start md:gap-x-0";
+const RAIL_CELL = "flex flex-col items-center md:w-11 md:flex-row";
+const RAIL_SEPARATOR = "my-1 justify-self-stretch md:col-span-2 md:mx-0";
+
 type Orientation = "horizontal" | "vertical";
 const sizeOf = (orientation: Orientation) => (orientation === "vertical" ? "md" : "sm");
 
@@ -368,7 +251,7 @@ function FlyoutGroup({
   const shown = (slot.member(active) ? slot.tools.find((t) => t.id === active) : undefined) ?? tools.find((t) => t.id === last) ?? tools[0];
   const vertical = orientation === "vertical";
   return (
-    <>
+    <span className={vertical ? RAIL_CELL : "contents"}>
       <ToolbarToggleGroup
         type="single"
         aria-label={slot.label}
@@ -385,6 +268,7 @@ function FlyoutGroup({
           icon={shown.icon}
           shortcut={shown.shortcut}
           size={sizeOf(orientation)}
+          look="fill"
           disabled={!usable}
           disabledReason={reason}
         />
@@ -396,7 +280,7 @@ function FlyoutGroup({
               label={slot.more}
               icon={ChevronDown}
               size="xs"
-              className={vertical ? "h-4 w-8" : "-ml-1 h-7 w-4"}
+              className={vertical ? "h-4 w-8 md:h-8 md:w-3" : "-ml-1 h-7 w-4"}
               disabled={!usable}
               disabledReason={reason}
               onKeyDown={vertical ? railArrowKey : undefined}
@@ -413,7 +297,7 @@ function FlyoutGroup({
           </MenuContent>
         </Menu>
       ) : null}
-    </>
+    </span>
   );
 }
 
@@ -422,29 +306,33 @@ const pickers: { image: HTMLInputElement | null; file: HTMLInputElement | null }
 
 /** A run of tool buttons (the tools not yet live are disabled); Image (Story 5.8) and File attachment ask for their file first. */
 function ToolGroup({ label, tools, open, active, orientation = "vertical" }: { label: string; tools: readonly Tool[]; open: boolean; active: ViewerTool; orientation?: Orientation }) {
+  const openLeftPanel = useLayout((s) => s.openLeftPanel);
   return (
     <ToolbarToggleGroup
       type="single"
       aria-label={label}
-      className={orientation === "vertical" ? "flex-col" : undefined}
+      // On the rail its buttons are cells of the rail's own grid: a run of tools leaves no hole before or after it.
+      style={orientation === "vertical" ? { display: "contents" } : undefined}
       value={open && LIVE_TOOLS.has(active) ? active : ""}
       onValueChange={(value: string) => {
         // Clicking the active tool again keeps it: a tool is always active.
         if (value === "image") pickers.image?.click();
         else if (value === "attachment") pickers.file?.click();
+        else if (value === SPRINKLER_TOOLS) openLeftPanel("sprinkler");
         else if (LIVE_TOOLS.has(value)) pickTool(value as ViewerTool);
       }}
     >
       {tools.map((tool) => (
         // `contents`: no box of its own; the right-click menu finds the tool by its id.
-        <div key={tool.id} className="contents" data-layout-id={tool.id}>
+        <div key={tool.id} className={orientation === "vertical" ? RAIL_CELL : "contents"} data-layout-id={tool.id}>
           <ToolbarToggleItem
             value={tool.id}
             label={tool.label}
             icon={tool.icon}
             shortcut={tool.shortcut}
             size={sizeOf(orientation)}
-            disabled={!(open && LIVE_TOOLS.has(tool.id))}
+            look="fill"
+            disabled={!(open && (LIVE_TOOLS.has(tool.id) || tool.id === SPRINKLER_TOOLS))}
             disabledReason={open ? EDITOR_LATER : NO_DRAWING}
           />
         </div>
@@ -494,9 +382,9 @@ function useRenderItem(surface: Surface, env: CommandEnv): { ids: string[]; rend
   const ids = shownItems(layout, surface, editing);
   const hidden = new Set(layout.hidden);
   const renderOne = (id: string): ReactNode => {
-    if (isSeparator(id)) return <ToolbarSeparator className={orientation === "vertical" ? "my-1" : undefined} />;
+    if (isSeparator(id)) return <ToolbarSeparator className={orientation === "vertical" ? RAIL_SEPARATOR : undefined} />;
     const command = COMMAND_ITEMS[id];
-    if (command) return command.render({ size, env });
+    if (command) return orientation === "vertical" ? <span className={RAIL_CELL}>{command.render({ size, env })}</span> : command.render({ size, env });
     const tool = SINGLE_BY_ID.get(id);
     if (tool) return <ToolGroup label={tool.label} tools={[tool]} open={open} active={active} orientation={orientation} />;
     const slot = SLOTS[id];
@@ -562,25 +450,13 @@ export function LayoutSurface({ surface, env }: { surface: Surface; env: Command
   return <>{out}</>;
 }
 
-/** Right 44 px tool rail; every tool needs an open drawing. */
+/** The right-hand tool rail: two columns, 92 px (44 px, one column, on a phone; wider, and the canvas falls under its 1500 px at 1920); every tool needs an open drawing. */
 export function ToolRail({ onOpen = () => undefined, author = "" }: { onOpen?: () => void; author?: string }) {
-  const open = useStore(viewerStore, hasDocument);
-  const active = useStore(viewerStore, (s) => s.tool);
-  // Stories 4.1 / 4.5 / 4.6: while a measuring tool is armed (whatever armed it), the HintBar says how it works.
-  const placingHeads = useStore(headPlaceStore, (s) => s.heads);
-  const pickingDimensions = useStore(dimensionPickStore, (s) => s.dimensions === true);
-  const drawingPipes = useStore(pipeDrawStore, (s) => s.on);
-  const connects = useStore(pipeSettingsStore, (s) => s.heads !== "along");
-  const hint = !open ? null : active === "stamp" && placingHeads ? HEAD_HINT : active === "stamp" && pickingDimensions ? PICK_DIMENSIONS_HINT : active === "line" && drawingPipes ? (connects ? PIPE_CONNECT_HINT : PIPE_HINT) : (TOOL_HINTS[active] ?? null);
-  const partial = useStore(viewerStore, (s) => s.snapPartial);
-  useEffect(() => {
-    if (!hint) return;
-    showHint({ id: SNAP_PREVIEW_HINT_ID, variant: "info", text: partial ? `${hint} ${SNAP_PARTIAL_NOTE}` : hint });
-    return () => dismissHint(SNAP_PREVIEW_HINT_ID);
-  }, [hint, partial]);
   return (
-    <Toolbar aria-label="Drawing tools" orientation="vertical" className="h-full overflow-y-auto">
-      <LayoutSurface surface="rail" env={{ onOpen, author }} />
+    <Toolbar aria-label="Drawing tools" orientation="vertical" className="h-full overflow-y-auto md:w-23 md:px-0.5">
+      <div className={RAIL_GRID}>
+        <LayoutSurface surface="rail" env={{ onOpen, author }} />
+      </div>
       {/* Story 5.8: the Image tool's file (PNG or JPEG; checked and decoded by the editor). */}
       <input
         ref={(el) => {

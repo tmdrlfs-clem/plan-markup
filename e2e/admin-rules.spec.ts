@@ -68,7 +68,7 @@ async function showPanel(page: Page) {
 }
 
 async function drawZone(page: Page, corners: readonly (readonly [number, number])[]) {
-  await panel(page).getByRole("button", { name: "Polygon zone" }).click();
+  await panel(page).getByRole("button", { name: "Polygon room" }).click();
   await stable(page);
   for (const [x, y] of corners) {
     const at = await screenOf(page, x, y);

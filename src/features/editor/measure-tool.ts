@@ -121,7 +121,7 @@ import { handleAt, handlesOf, paintHandles } from "./handles";
 import { defaultStyleFor, withDefaultStyle } from "./tool-defaults";
 import { ADD_IMAGE, ADD_SIGNATURE, clearPickedImage, forgetDecodedImages, imageMarkupAt, paintImage, pickedImage } from "./image-tool";
 import { dropFormat } from "./properties";
-import { handleCursorAt, selectGestureActive, lockedNote, openMarkupMenu, paintSelectGesture, resetSelectTool, selectCursorAt, selectGesture, selectionKey, toggleSelected } from "./select-tool";
+import { handleCursorAt, headPickedAt, selectGestureActive, lockedNote, openMarkupMenu, paintSelectGesture, resetSelectTool, selectCursorAt, selectGesture, selectionKey, toggleSelected } from "./select-tool";
 import {
   ADD_CALLOUT,
   ADD_CLOUD_PLUS,
@@ -149,17 +149,18 @@ import { ADD_ATTACHMENT, attachmentMarkupAt, clearPickedAttachment, pickedAttach
 import { NOT_A_LINK, normalizeLink } from "@/core/markup/link";
 import { cssFontOf, fontFamilyOf } from "./fonts";
 import { revisionLabel, revisionText } from "@/core/markup/revision";
-import { ZONE_FILL_OPACITY, isZone } from "@/core/sprinkler/zone";
+import { ZONE_FILL_OPACITY, ZONE_STYLE, isZone } from "@/core/sprinkler/zone";
 import { ADD_HEAD_LINE, guideOf, makesGuide } from "./guide-draw";
 import { ADD_ZONE, makesZone, zoneOf } from "./zone-draw";
 import { paintCoverage, paintGhostCoverage, paintOpenCoverage } from "./coverage-overlay";
 import { connectionMarkupsOf } from "./connections";
-import { openDimensionsOf, siteFigures } from "./head-dimensions";
+import { openDimensionsOf, showHeadDimensions, siteFigures } from "./head-dimensions";
 import { dimensionAt, pickingDimensions, toggleDimensionAt } from "./site-dimensions";
 import { scaleOfPage } from "./page-scale";
 import { wallLook, wallsDuring, withWallsOf } from "./wall-dimensions";
 import { makesPipe, notePipeScale, pipeAt, placePipe } from "./pipe-draw";
-import { headAt, placeHeadAt, placingHeads, zoneUnder } from "./head-place";
+import { HEAD_SYMBOL, headLook, isHead } from "@/core/sprinkler/heads";
+import { headAt, headOn, headToDelete, placeHeadAt, placingHeads, zoneUnder } from "./head-place";
 import { paintRuleMarkers } from "./rule-markers";
 import { ADD_REVISION, placeRevision, revisionAt } from "./revision-tool";
 import { LEGEND_EMPTY, LEGEND_QTY, LEGEND_TEXT, LEGEND_TOTAL, fitSymbol, legendLabel, legendLayout, legendRows, legendScopeMarkups, legendTotal, type LegendRow, type MeasureText } from "@/core/markup/legend";
@@ -169,6 +170,9 @@ import { NEEDS_SCALE, anchorTopLeft, placedMarkups, toolScale } from "@/core/too
 import { stampStore, type StampTool } from "@/features/tool-chest/stamp-store";
 
 type Point = { x: number; y: number };
+
+/** How near its symbol the pointer finds a head for Delete (CSS px), as a click does. */
+const HEAD_REACH_PX = 5;
 
 export const ADD_LENGTH = "Add length";
 export const ADD_POLYLENGTH = "Add polylength";
@@ -367,6 +371,8 @@ function addZone(documentId: string, ring: { pageId: string; outer: readonly Poi
   const zone = zoneOf(documentId, { id: uuidv7(), createdAt: new Date().toISOString(), ...ring }, calibrationOf(documentId, pageIndex), userUnitOf(pageIndex));
   executeOp({ kind: "markups.add", documentId, markups: [zone] }, ADD_ZONE, tabId);
   setSelection([zone.id]);
+  // Founder 2026-12-30: a room is where its heads' distances to the walls come from.
+  showHeadDimensions();
 }
 
 function stroke(c: CanvasRenderingContext2D, style: MarkupStyle, view: LayerView): void {
@@ -512,6 +518,36 @@ function lineEndShape(kind: LineEnding, tip: Point, from: Point, style: MarkupSt
     case "Butt":
       return { stop: tip, paint: polygon([at(0, half), at(0, -half)], false) };
   }
+}
+
+/**
+ * Founder 2026-12-30 (their sample): a sprinkler head is a ring with a dot in it on white, its
+ * proportions its own (HEAD_SYMBOL), so it reads the same at every zoom; `pts`: its box (device px).
+ */
+function paintHead(c: CanvasRenderingContext2D, pts: readonly Point[], style: MarkupStyle, view: LayerView): void {
+  const f = ellipseFrame(pts);
+  const radius = Math.min(Math.hypot(f.u.x, f.u.y), Math.hypot(f.v.x, f.v.y));
+  if (!(radius > 0)) return;
+  // The ring never thinner than a screen pixel.
+  const ring = Math.min(0.4, Math.max(HEAD_SYMBOL.ring, view.dpr / radius));
+  c.save();
+  if ((style.opacity ?? 1) < 1) c.globalAlpha = style.opacity ?? 1;
+  c.transform(f.u.x, f.u.y, f.v.x, f.v.y, f.centre.x, f.centre.y);
+  const disc = (r: number, colour: string) => {
+    c.beginPath();
+    c.arc(0, 0, r, 0, 2 * Math.PI);
+    c.fillStyle = colour;
+    c.fill();
+  };
+  if (style.fill) disc(1, style.fill);
+  c.beginPath();
+  c.arc(0, 0, 1, 0, 2 * Math.PI);
+  c.moveTo(1 - ring, 0);
+  c.arc(0, 0, 1 - ring, 0, 2 * Math.PI);
+  c.fillStyle = style.color;
+  c.fill("evenodd");
+  disc(HEAD_SYMBOL.dot, style.color);
+  c.restore();
 }
 
 function strokeShape(c: CanvasRenderingContext2D, type: ShapeMarkup["type"], pts: readonly Point[], style: MarkupStyle, view: LayerView): void {
@@ -1116,6 +1152,12 @@ function liveValue(tool: DrawTool, points: readonly Point[], calibration: Calibr
   return lengthCaption(points, calibration, userUnit);
 }
 
+/** "4,000 mm × 3,200 mm": a room from one corner to the opposite one, across the page and up it. */
+function roomSize(a: Point, b: Point, calibration: Calibration | null, userUnit: number): { text: string; scaled: boolean } {
+  const [w, h] = [{ x: b.x, y: a.y }, { x: a.x, y: b.y }].map((p) => lengthCaption([a, p], calibration, userUnit));
+  return { text: `${w.text} × ${h.text}`, scaled: w.scaled };
+}
+
 /** What painting a list of markups collects (layer 2's captions, caption boxes, the selection painted). */
 /** `look`: how a markup is drawn when not as it is stored (a wall distance over its maximum: red; one switched off: null, not at all). */
 type PaintSink = { selected: ReadonlySet<string>; captions: string[]; boxes: CaptionBox[]; selectedShown: Markup[]; look?: (m: Markup) => Markup | null };
@@ -1256,7 +1298,7 @@ function paintList(c: CanvasRenderingContext2D, markups: readonly Markup[], view
       if (!onCanvas(rings[0], any.style, view)) continue;
       if (selected.has(any.id)) strokeSelection(c, rings[0], view);
       strokeRings(c, rings, any.style, view);
-      paintZoneName(c, any.zone.name, devicePoints([polygonCentroid(any.points)], view)[0], any.style, view);
+      paintZoneName(c, any.zone.name, rings[0], any.style, view);
       continue;
     }
     if (!isMeasure(any)) {
@@ -1267,7 +1309,8 @@ function paintList(c: CanvasRenderingContext2D, markups: readonly Markup[], view
       // Story 5.5: an ellipse's outline lies inside its box's corners.
       const outline = any.type === "ellipse" || any.type === "arc" ? devicePoints(outlinePoints(any), view) : pts;
       if (selected.has(any.id)) strokeSelection(c, outline, view);
-      if (any.type === "arc") strokeShape(c, "polyline", outline, any.style, view);
+      if (isHead(any)) paintHead(c, pts, headLook(any.style), view);
+      else if (any.type === "arc") strokeShape(c, "polyline", outline, any.style, view);
       else strokeShape(c, any.type, pts, any.style, view);
       continue;
     }
@@ -1458,7 +1501,9 @@ export const measurePainter: MarkupPainter = {
     if (viewerStore.getState().tool === "stamp") {
       // Story 9.10: the head a click would add, at half strength.
       if (placingHeads()) {
-        const ghost = pointer ? headAt(pointer, view.documentId, view.pageIndex) : null;
+        // Not on a head that is there, nor while one is dragged (founder 2026-12-30).
+        const free = pointer !== null && !selectGestureActive() && !headOn(pointer, view.documentId, view.pageIndex) && !onSelectionHandle(pointer, view);
+        const ghost = pointer && free ? headAt(pointer, view.documentId, view.pageIndex) : null;
         if (ghost && pointer) {
           // How far this head would cover, before it is placed (founder 2026-12-22).
           paintGhostCoverage(c, view, ghost, zoneUnder(pointer, view.documentId, view.pageIndex), calibrationOf(view.documentId, view.pageIndex));
@@ -1552,7 +1597,16 @@ export const measurePainter: MarkupPainter = {
     const pts = devicePoints(isBoxTool(d.tool) ? boxCorners(points[0], pointer) : points, view);
     const live = liveValue(d.tool, points, calibrationOf(view.documentId, view.pageIndex), view.userUnit);
     c.save();
-    if (d.tool === "area") strokeRings(c, [pts], previewStyle(d.tool, DEFAULT_MEASURE_STYLE), view);
+    // Founder 2026-12-30: a room by two corners, with its size, to hold against the one the drawing gives.
+    if (d.tool === "rectangle" && makesZone("rectangle")) {
+      paintZoneFill(c, [pts], ZONE_STYLE.color);
+      strokeRings(c, [pts], ZONE_STYLE, view);
+      c.restore();
+      const size = roomSize(points[0], pointer, calibrationOf(view.documentId, view.pageIndex), view.userUnit);
+      liveLabel(c, view.toDevice(pointer), size.text, size.scaled, view);
+      return size.text;
+    }
+    if (d.tool === "area") strokeRings(c, [pts], makesZone("area") ? ZONE_STYLE : previewStyle(d.tool, DEFAULT_MEASURE_STYLE), view);
     else if (d.tool === "count") drawMarkers(c, pts.slice(0, -1), previewStyle(d.tool, DEFAULT_MEASURE_STYLE), view);
     else if (d.tool === "angle") strokeAngle(c, pts, previewStyle(d.tool, DEFAULT_MEASURE_STYLE), view);
     else if (d.tool === "radius" || d.tool === "diameter") strokeCircle(c, d.tool, pts, deviceCircle(points, view), previewStyle(d.tool, DEFAULT_MEASURE_STYLE), view);
@@ -1772,11 +1826,21 @@ export const measurePainter: MarkupPainter = {
     return selectCursorAt(point, at, (view, device) => measurePainter.captionAt(view, device));
   },
 
-  handleCursorAt(_point, at) {
-    return handleCursorAt(at);
+  handleCursorAt(point, at) {
+    const cursor = handleCursorAt(at);
+    if (cursor || !placingHeads()) return cursor;
+    // Founder 2026-12-30: with the Head tool too, a press on a head selects it and a drag moves it.
+    return headPickedAt(point, at, (view, device) => measurePainter.captionAt(view, device)) ? "move" : null;
   },
 
   selectionKey(key, at) {
+    // Founder 2026-12-30: Delete with the Head tool on, nothing selected: the head under the pointer, or the last one added.
+    if (key.kind === "delete" && placingHeads() && editorStore.getState().selection.ids.length === 0) {
+      const reach = at.view ? (HEAD_REACH_PX * at.view.dpr) / Math.max(1e-6, at.view.devicePerPt * at.view.userUnit) : 0;
+      const id = headToDelete(at.pointer ?? null, at.documentId, at.pageIndex, reach);
+      if (!id) return false;
+      setSelection([id]);
+    }
     return selectionKey(key, at);
   },
 
@@ -1865,16 +1929,20 @@ function paintZoneFill(c: CanvasRenderingContext2D, rings: readonly (readonly Po
   c.restore();
 }
 
-/** Story 9.2: a zone's name at its centroid, in its colour. */
-function paintZoneName(c: CanvasRenderingContext2D, name: string, at: Point, style: MarkupStyle, view: LayerView): void {
+/**
+ * Story 9.2: a zone's name, in its colour. Founder 2026-12-30: in the corner of the room nearest the
+ * top left as it is seen (`ring`: device points), clear of the distances that meet in the middle.
+ */
+function paintZoneName(c: CanvasRenderingContext2D, name: string, ring: readonly Point[], style: MarkupStyle, view: LayerView): void {
   const size = style.fontSize * view.devicePerPt;
-  if (size < 4) return;
+  if (size < 4 || ring.length === 0) return;
+  const at = ring.reduce((best, p) => (p.x + p.y < best.x + best.y ? p : best));
   c.save();
   c.font = `600 ${size}px ${view.colors.fontFamily}`;
-  c.textAlign = "center";
-  c.textBaseline = "middle";
+  c.textAlign = "left";
+  c.textBaseline = "top";
   c.fillStyle = style.color;
-  c.fillText(name, at.x, at.y);
+  c.fillText(name, at.x + size * 0.4, at.y + size * 0.4);
   c.restore();
 }
 
@@ -2097,9 +2165,10 @@ function commit(documentId: string, tabId?: string): "done" | "continue" {
     beginTextEdit(draftOf(d.tool, d.pageId, d.points, d.ring), documentId, tabId ?? viewerStore.getState().tabId);
     return "done";
   }
-  if (d.tool === "area" && makesZone("area")) {
+  if ((d.tool === "area" || d.tool === "rectangle") && makesZone(d.tool)) {
     setDrawing(null);
-    addZone(documentId, { pageId: d.pageId, outer: [...d.points], holes: [] }, tabId);
+    const outer = d.tool === "rectangle" ? boxCorners(d.points[0], d.points[1]) : [...d.points];
+    addZone(documentId, { pageId: d.pageId, outer, holes: [] }, tabId);
     return "done";
   }
   if (d.tool === "link") {

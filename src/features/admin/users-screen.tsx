@@ -1,6 +1,7 @@
 import Link from "next/link";
 
 import { cx } from "@/components/ui/cx";
+import { TableScroll } from "@/components/ui/table-scroll";
 import {
   ADMIN_USER_FILTERS,
   ADMIN_USERS_PAGE_SIZE,
@@ -192,7 +193,7 @@ export function UsersScreen({ adminId, query, list }: UsersScreenProps) {
         </form>
       </div>
 
-      <div className="overflow-x-auto rounded border border-border bg-surface-2 shadow-1">
+      <TableScroll label="Accounts">
         <table className="w-full min-w-[700px] table-fixed border-collapse">
           <caption className="sr-only">
             {FILTER_LABELS[query.filter]} accounts{searching ? ` matching "${query.search}"` : ""}
@@ -234,7 +235,7 @@ export function UsersScreen({ adminId, query, list }: UsersScreenProps) {
             {searching ? `No accounts here match "${query.search}".` : EMPTY_COPY[query.filter]}
           </p>
         ) : null}
-      </div>
+      </TableScroll>
 
       <div className="flex flex-wrap items-center justify-between gap-3 text-ad-sm text-muted">
         <p role="status">

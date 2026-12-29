@@ -165,7 +165,7 @@ export interface MarkupPainter {
   /** The selection's handle cursor at the pointer; null when no handle is there (Stamp: resize what was just placed). */
   handleCursorAt?(point: Point, at: SelectContext): string | null;
   /** Story 5.1: a selection key on the shown page (5.3: as shown in `view`, for align); true when it acted. */
-  selectionKey?(key: SelectionKey, at: { documentId: string; pageIndex: number; view?: LayerView }): boolean;
+  selectionKey?(key: SelectionKey, at: { documentId: string; pageIndex: number; view?: LayerView; pointer?: Point | null }): boolean;
   /**
    * Story 5.3: a right-click (or the menu key: `keyboard`, nothing is hit) at `point` with Select:
    * selects what is under it as needed and opens the context menu at `client` (viewport CSS px of

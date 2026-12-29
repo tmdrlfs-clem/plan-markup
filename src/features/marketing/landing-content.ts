@@ -146,11 +146,12 @@ export const TRUST: { title: string; body: string }[] = [
 ];
 
 export const SPRINKLER_POINTS: string[] = [
-  "Hazard classes ELH and OH1 to OH3, from the room's use.",
-  "Rooms of any shape, with columns and voids cut out.",
-  "Heads placed to spacing and coverage, lined up with the ceiling grid.",
+  "Hazard classes ELH and OH1 to OH3, with their spacing and coverage figures.",
+  "Pipes that add heads along them at your spacing, or connect the heads already there.",
+  "Rooms of any shape, outlined by clicking their corners.",
+  "Distances between heads and to the walls, sized to read on an A3 print.",
   "Checks for area per head, spacing, distance to walls and coverage, updated as you move heads.",
-  "Each layout records the rule version it was checked against.",
+  "The report names the rule version a room was checked against.",
   "Your company maps room uses to hazard classes once, for everyone.",
 ];
 

@@ -265,6 +265,9 @@ function rectOf(a: Point, b: Point): Rect {
 }
 
 /** Attaches the viewer's pointer, wheel and key handling to `canvas`; `detach()` removes it. */
+/** Where a focused control leaves Delete to the drawing: the panels, toolbar and tools round the canvas. */
+const PANEL_REGIONS = '[data-region="left-panel"], [data-region="panel-rail"], [data-region="toolbar"], [data-region="tool-rail"]';
+
 export class ViewerInput {
   private drag: Drag | null = null;
   private pointer: Point | null = null;
@@ -351,6 +354,20 @@ export class ViewerInput {
   private canvasKeys(): boolean {
     const doc = this.canvas.ownerDocument;
     return doc.activeElement === this.canvas || ((doc.activeElement === doc.body || doc.activeElement === null) && this.pointer !== null);
+  }
+
+  /**
+   * Founder 2026-12-30: whether Delete is the drawing's: the canvas's own keys, or a button, list or
+   * checkbox of the panels round it still has the focus (a class just chosen for the selected head).
+   * A field being typed in, a menu and a dialog keep their Delete.
+   */
+  private deleteKeys(): boolean {
+    if (this.canvasKeys()) return true;
+    const el = this.canvas.ownerDocument.activeElement;
+    if (!(el instanceof HTMLElement) || !el.closest(PANEL_REGIONS)) return false;
+    if (el.isContentEditable || el.closest('[role="dialog"], [role="menu"], [role="listbox"]')) return false;
+    if (el instanceof HTMLTextAreaElement || el instanceof HTMLSelectElement) return false;
+    return !(el instanceof HTMLInputElement) || el.type === "checkbox" || el.type === "radio" || el.type === "button";
   }
 
   /** A document area is shown (loading, ready or failed): browser zoom input is suppressed. */
@@ -543,8 +560,9 @@ export class ViewerInput {
     } catch {
       // Synthetic pointers (tests) cannot be captured.
     }
-    // Story 5.7: a stroke's press (its default is prevented) gives the canvas its keys too.
-    if (e.button === 1 || this.drag?.kind === "ink") this.canvas.focus({ preventScroll: true });
+    // A press whose default is prevented does not move the focus by itself: the canvas takes it, or its
+    // keys (Delete, the arrows) would still go to the panel's button pressed before (founder 2026-12-30).
+    if (e.button === 1 || e.defaultPrevented) this.canvas.focus({ preventScroll: true });
     this.updateCursor();
   }
 
@@ -803,8 +821,15 @@ export class ViewerInput {
    */
   private selectionKeys(e: KeyboardEvent): boolean {
     if (e.defaultPrevented || e.isComposing || !this.target.selectionKey || !this.active()) return false;
-    if (viewerStore.getState().tool !== "select" || this.drag || !this.canvasKeys()) return false;
+    if (this.drag) return false;
+    const tool = viewerStore.getState().tool;
     const ctrl = e.ctrlKey || e.metaKey;
+    // Delete also with the Stamp tool: the Head tool takes back the head under the pointer (founder 2026-12-30).
+    if ((e.key === "Delete" || e.key === "Backspace") && !ctrl && !e.altKey && !e.shiftKey) {
+      if ((tool !== "select" && tool !== "stamp") || !this.deleteKeys()) return false;
+      return e.repeat || this.target.selectionKey("delete");
+    }
+    if (tool !== "select" || !this.canvasKeys()) return false;
     if (ctrl && !e.altKey && !e.shiftKey && isLetter(e, "a")) {
       if (this.canvas.ownerDocument.activeElement !== this.canvas) return false;
       if (!e.repeat) this.target.selectionKey("all");
@@ -822,7 +847,6 @@ export class ViewerInput {
       return e.repeat || this.target.selectionKey(step) || true;
     }
     if (ctrl || e.altKey) return false;
-    if ((e.key === "Delete" || e.key === "Backspace") && !e.shiftKey) return e.repeat || this.target.selectionKey("delete");
     const dir = NUDGE[e.key];
     if (!dir) return false;
     const step = e.shiftKey ? 10 : 1;

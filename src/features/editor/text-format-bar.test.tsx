@@ -47,9 +47,11 @@ describe("TextFormatBar (founder 2026-11-21)", () => {
     expect(activeUndoLabels(editorStore.getState(), "t1").undo).toBe("Bold");
     await user.click(screen.getByRole("radio", { name: "Align centre" }));
     expect(stored().style.align).toBe("center");
-    await user.selectOptions(screen.getByRole("combobox", { name: "Font" }), "Serif (Times)");
+    await user.click(screen.getByRole("combobox", { name: "Font" }));
+    await user.click(await screen.findByRole("option", { name: "Serif (Times)" }));
     expect(stored().style.font).toBe("serif");
-    await user.selectOptions(screen.getByRole("combobox", { name: "Font size" }), "14");
+    await user.click(screen.getByRole("combobox", { name: "Font size" }));
+    await user.click(await screen.findByRole("option", { name: "14" }));
     expect(stored().style.fontSize).toBe(14);
     act(() => void undoActive());
     expect(stored().style.fontSize).toBe(10);

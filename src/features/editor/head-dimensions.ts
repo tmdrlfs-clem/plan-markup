@@ -124,7 +124,7 @@ function sizeOn(pageId: string, userUnit: number): { fontSize: number; width: nu
   return { fontSize, width, offset: Math.max(9, fontSize * 1.3) / (userUnit > 0 ? userUnit : 1) };
 }
 
-type Entry = { zone: ZoneMarkup; key: string; dims: ReturnType<typeof zoneDimensions> };
+type Entry = { zone: ZoneMarkup; rule: HazardRule | null; key: string; dims: ReturnType<typeof zoneDimensions> };
 const cache = new Map<string, Entry>();
 
 /** Every distance worked out from the heads and pipes of `markups`, shown or not, their figures in their usual places. */
@@ -140,6 +140,8 @@ export function allDimensions(markups: readonly Markup[], scaleOf: ScaleOf = cal
       if (list) list.push(h);
       else byZone.set(h.head.zoneId, [h]);
     }
+  const { rules } = coverageStore.getState();
+  const map = useMapStore.getState().map;
   let zi = 0;
   for (const z of zones.values()) {
     zi++;
@@ -147,11 +149,13 @@ export function allDimensions(markups: readonly Markup[], scaleOf: ScaleOf = cal
     const scale = heads ? scaleOf(z.pageId) : null;
     if (!heads || !scale?.calibration) continue;
     const { fontSize, width } = sizeOn(z.pageId, scale.userUnit);
+    const hazard = zoneHazard(z, map);
+    const rule = hazard ? rules.hazards[hazard] : null;
     const key = `${scale.calibration.xFactor}|${scale.calibration.yFactor}|${scale.userUnit}|${fontSize}|${heads.map((h) => `${h.id},${h.points[0].x},${h.points[0].y},${h.points[2].x},${h.points[2].y}`).join(";")}`;
     let e = cache.get(z.id);
-    if (!e || e.zone !== z || e.key !== key) {
+    if (!e || e.zone !== z || e.rule !== rule || e.key !== key) {
       // Ids are unique across the zones of a document (a zone has far fewer than 100 000 dimensions).
-      e = { zone: z, key, dims: zoneDimensions(z, heads, scale.calibration, scale.userUnit, zi * 100_000, { ...HEAD_DIMENSION_STYLE, fontSize, width }) };
+      e = { zone: z, rule, key, dims: zoneDimensions(z, heads, scale.calibration, scale.userUnit, zi * 100_000, { ...HEAD_DIMENSION_STYLE, fontSize, width }, rule) };
       cache.set(z.id, e);
     }
     for (const d of e.dims) out.push({ ...d, off: isOff(d, owners) });

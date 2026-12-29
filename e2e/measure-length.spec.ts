@@ -92,7 +92,7 @@ test("length: Scale not set, live value, mm and ft-in captions, Shift, Esc, Ctrl
   await canvas(page).focus();
   await page.keyboard.press("Shift+Alt+L");
   await expect(tool(page, "Length")).toBeChecked();
-  await expect(page.getByText(/Length: click the start and the end point/)).toBeVisible();
+  await expect(page.getByText(/Length: click the start, then the end/)).toBeVisible();
   await stable(page);
 
   // Not calibrated: the live value and the caption read "Scale not set".

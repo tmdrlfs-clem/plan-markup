@@ -2,6 +2,7 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 
 import { cx } from "@/components/ui/cx";
+import { TableScroll } from "@/components/ui/table-scroll";
 import {
   groupByCompany,
   WEEK_LABELS,
@@ -188,7 +189,7 @@ export function ActivityScreen({ scope, view, basePath, companyName, rows }: Act
         </ul>
       </nav>
 
-      <div className="overflow-x-auto rounded border border-border bg-surface-2 shadow-1">
+      <TableScroll label={caption}>
         <table className="w-full min-w-[700px] table-fixed border-collapse">
           <caption className="sr-only">{caption}</caption>
           {view === "week" ? (
@@ -270,7 +271,7 @@ export function ActivityScreen({ scope, view, basePath, companyName, rows }: Act
           ))}
         </table>
         {rows.length === 0 ? <p className="border-t border-border px-4 py-10 text-center text-ad-sm text-muted">No accounts yet.</p> : null}
-      </div>
+      </TableScroll>
 
       <div className="flex flex-col gap-1 text-ad-sm text-muted">
         <p>Weeks start on Monday, New Zealand time.</p>

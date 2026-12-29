@@ -61,7 +61,7 @@ test("snap: endpoint, intersection, midpoint, on line; toggle off, Alt, Shift 45
 
   // Length, armed (the HintBar says how it works).
   await page.getByRole("toolbar", { name: "Drawing tools" }).getByRole("radio", { name: "Length", exact: true }).click();
-  await expect(page.getByText(/Length: click the start and the end point/)).toBeVisible();
+  await expect(page.getByText(/Length: click the start, then the end/)).toBeVisible();
   await stable(page);
   await moveTo(page, 102, 103);
   await expect(canvas(page)).toHaveAttribute("data-snap", "endpoint 100.00 100.00");

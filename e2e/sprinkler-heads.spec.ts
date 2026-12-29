@@ -60,10 +60,10 @@ async function openCalibrated(page: Page) {
 test("Head: heads by hand with no zone, by hazard class; a room outlined later checks them", async ({ page }) => {
   await openCalibrated(page);
   await expect(panel(page).getByTestId("place-heads")).toHaveCount(0);
-  await expect(panel(page).getByTestId("head-figures")).toContainText("Covers 2.5 m radius");
+  await expect(panel(page).getByTestId("head-figures")).toContainText("Circle 2 m radius");
   await panel(page).getByRole("combobox", { name: "Hazard class" }).click();
   await page.getByRole("option", { name: "ELH" }).click();
-  await expect(panel(page).getByTestId("head-figures")).toContainText("Covers 3.24 m radius");
+  await expect(panel(page).getByTestId("head-figures")).toContainText("Circle 2.3 m radius");
 
   // Two heads in the rectangle, one outside it.
   await panel(page).getByRole("button", { name: "Head", exact: true }).click();
@@ -72,7 +72,7 @@ test("Head: heads by hand with no zone, by hazard class; a room outlined later c
   await clickAt(page, 500, 400);
   const over = await screenOf(page, 620, 250);
   await page.mouse.move(over.x, over.y);
-  await expect(page.getByText(/^Head: click where each sprinkler head goes/)).toBeVisible();
+  await expect(page.getByText(/^Head: click where each head goes/)).toBeVisible();
   await shot(page, "1-heads-and-ghost");
   await page.keyboard.press("Escape");
   const heads = page.getByTestId("markups-list-row").filter({ hasText: "Sprinkler head" });
@@ -84,7 +84,7 @@ test("Head: heads by hand with no zone, by hazard class; a room outlined later c
   await expect(heads).toHaveCount(3);
 
   // A room outlined round two of them checks those two.
-  await panel(page).getByRole("button", { name: "Polygon zone" }).click();
+  await panel(page).getByRole("button", { name: "Polygon room" }).click();
   for (const [x, y] of [
     [100, 100],
     [300, 100],
@@ -105,6 +105,38 @@ test("Head: heads by hand with no zone, by hazard class; a room outlined later c
   await expect(panel(page).getByTestId("zone-check")).toBeVisible();
   await expect(panel(page).getByRole("combobox", { name: "Hazard class" })).toHaveText("ELH");
   await shot(page, "3-after-reload");
+});
+
+test("Rectangle room: a room by two opposite corners measures its heads to its walls", async ({ page }) => {
+  await openCalibrated(page);
+  await panel(page).getByRole("combobox", { name: "Hazard class" }).click();
+  await page.getByRole("option", { name: "OH2" }).click();
+  await panel(page).getByRole("button", { name: "Head", exact: true }).click();
+  await clickAt(page, 150, 175);
+  await page.keyboard.press("Escape");
+  const dimensions = panel(page).getByRole("button", { name: "Dimensions", exact: true });
+  await expect(dimensions).toHaveAttribute("aria-pressed", "false");
+
+  const rectangle = panel(page).getByRole("button", { name: "Rectangle room" });
+  await rectangle.click();
+  await expect(page.getByText(/^Room: click one corner, then the opposite one/)).toBeVisible();
+  await clickAt(page, 100, 100);
+  await clickAt(page, 300, 250);
+  const rooms = panel(page).getByTestId("zone-row");
+  await expect(rooms).toHaveCount(1);
+  // The class of the head in it, not a use guessed for the room.
+  await expect(rooms.getByTestId("hazard-chip")).toHaveText("OH2");
+  await expect(dimensions).toHaveAttribute("aria-pressed", "true");
+  await expect(panel(page).getByTestId("walls-guess")).toHaveCount(0);
+  await shot(page, "room-by-two-corners");
+
+  // It stays armed for the next room; undone one by one.
+  await expect(rectangle).toHaveAttribute("aria-pressed", "true");
+  await clickAt(page, 320, 100);
+  await clickAt(page, 420, 250);
+  await expect(rooms).toHaveCount(2);
+  await page.keyboard.press("Control+z");
+  await expect(rooms).toHaveCount(1);
 });
 
 test("Pipe: heads come up along the line at the spacing, and go with it", async ({ page }) => {
@@ -220,7 +252,7 @@ test("Pipe connects heads by flexi or branch; To walls measures them; both are i
   await page.getByRole("option", { name: "Flexi to heads" }).click();
   await expect(panel(page).getByTestId("connect-settings")).toBeVisible();
   await panel(page).getByRole("button", { name: "Pipe", exact: true }).click();
-  await expect(page.getByText(/^Pipe: click its start, then its end; heads within the connect distance/)).toBeVisible();
+  await expect(page.getByText(/^Pipe: click its start, then its end; the heads near it are connected/)).toBeVisible();
   await clickAt(page, 120, 175);
   await hover(285, 175);
   await shot(page, "10-flexi-stretching");
@@ -300,7 +332,7 @@ test("Dimensions are switched on and off by kind, one by one and for the selecte
 
   // One by one: a click on it switches it off, a click where it was switches it on again.
   await controls.getByTestId("choose-dimensions").click();
-  await expect(page.getByText(/^Choose dimensions: click one/)).toBeVisible();
+  await expect(page.getByText(/^Dimensions: click one/)).toBeVisible();
   await clickAt(page, 480, 400);
   await shot(page, "20-one-off");
   expect(await exported()).toEqual([first[1]]);

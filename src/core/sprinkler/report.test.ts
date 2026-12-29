@@ -26,7 +26,7 @@ describe("zone report (Story 9.11)", () => {
     expect(flagLabel(flag({ code: "UNCOVERED", value: 0.437 }))).toBe("Uncovered 0.44 m²");
     expect(flagLabel(flag({ code: "AREA_ZONE", severity: "warning", value: 12.8, limit: 12 }))).toBe("12.8 m²/head > 12 m²");
     expect(flagLabel(flag({ code: "AREA_LOCAL", severity: "warning", value: 13.06, limit: 12 }))).toBe("Cell 13.06 m² > 12 m²");
-    expect(flagLabel(flag({ code: "OUTSIDE" }))).toBe("Outside zone");
+    expect(flagLabel(flag({ code: "OUTSIDE" }))).toBe("Outside room");
   });
 
   it("gives a zone's status: infeasible, rule breaks, warnings, pass, or none", () => {
@@ -57,7 +57,7 @@ describe("zone report (Story 9.11)", () => {
 
     const mixed = { ...r, flags: [flag({ code: "AREA_LOCAL", severity: "warning" }), flag({ code: "OUTSIDE" })] };
     expect(ruleBreaks(mixed).map((b) => [b.index, b.label])).toEqual([
-      [1, "Outside zone"],
+      [1, "Outside room"],
       [0, "Head's area"],
     ]);
   });

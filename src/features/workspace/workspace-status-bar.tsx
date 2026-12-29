@@ -58,6 +58,7 @@ export function WorkspaceStatusBar({
         <StatusBarItem
           label={fileName ?? "No drawing open"}
           tooltip={fileName ?? undefined}
+          fileName={fileName !== null}
           data-testid="status-file"
           className="min-w-0 shrink"
         />

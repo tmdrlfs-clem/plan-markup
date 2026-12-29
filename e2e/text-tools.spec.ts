@@ -112,7 +112,7 @@ test("text tools: T, Q, K, Typewriter and Note place a markup and its typed text
   await open(page);
 
   // T: drag a box over the rectangle; the typed letters arm no tool; Esc adds it.
-  await arm(page, "t", /^Text box: drag from one corner/);
+  await arm(page, "t", /^Text box: drag from corner to corner/);
   await snapTo(page, 100, 250);
   await page.mouse.down();
   await snapTo(page, 300, 100);
@@ -125,7 +125,7 @@ test("text tools: T, Q, K, Typewriter and Note place a markup and its typed text
   await expectUndo(page, "Undo Add text box");
 
   // Q: the tip, then where the text goes; a click on the canvas ends it (and places nothing).
-  await arm(page, "q", /^Callout: click the point/);
+  await arm(page, "q", /^Callout: click what it points to/);
   await clickCorner(page, 300, 250);
   await clickAt(page, 150, 450);
   await typeText(page, "See note");
@@ -135,7 +135,7 @@ test("text tools: T, Q, K, Typewriter and Note place a markup and its typed text
   await expectUndo(page, "Undo Add callout");
 
   // K: the cloud closed on its first corner, then the text's click; Ctrl+Enter ends it.
-  await arm(page, "k", /^Cloud\+: click each corner/);
+  await arm(page, "k", /^Cloud\+: click the cloud's corners/);
   await clickCorner(page, 100, 100);
   await clickCorner(page, 300, 100);
   await clickCorner(page, 300, 250);

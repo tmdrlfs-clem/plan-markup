@@ -16,8 +16,8 @@ export function UseMapScreen({ companyName, resolved }: UseMapScreenProps) {
       <div className="flex flex-col gap-1">
         <h1 className="text-ad-xl font-semibold">4541 settings</h1>
         <p className="text-ad-sm text-muted">
-          How {companyName} classifies spaces. A new zone starts as the default use, and choosing a use for a zone gives it that use&apos;s
-          hazard class. Zones already drawn keep their use and hazard class. The rule figures of each hazard class (NZS 4541) are not
+          How {companyName} classifies spaces. A new room starts as the default use, and choosing a use for a room gives it that use&apos;s
+          hazard class. Rooms already drawn keep their use and hazard class. The rule figures of each hazard class (NZS 4541) are not
           changed here.
         </p>
       </div>

@@ -1,3 +1,4 @@
+import { TableScroll } from "@/components/ui/table-scroll";
 import { ROLE_LABELS, type CompanyInvitation, type CompanyMember } from "@/lib/db/companies";
 import { InviteForm, RevokeInvitationButton } from "./invite-form";
 import { MemberControls, ONLY_ADMIN_NOTE } from "./member-controls";
@@ -15,7 +16,6 @@ function day(iso: string): string {
 }
 
 const TH = "px-4 py-2.5 font-medium";
-const TABLE_WRAP = "overflow-x-auto rounded border border-border bg-surface-2 shadow-1";
 
 export type MembersScreenProps = {
   companyName: string;
@@ -43,7 +43,7 @@ export function MembersScreen({ companyName, currentUserId, members, invitations
         <h2 id="members-heading" className="text-ad-md font-semibold">
           Members <span className="font-normal text-muted">({members.length})</span>
         </h2>
-        <div className={TABLE_WRAP}>
+        <TableScroll label="Members">
           <table className="w-full min-w-[640px] table-fixed border-collapse">
             <caption className="sr-only">Members of {companyName}</caption>
             <colgroup>
@@ -100,7 +100,7 @@ export function MembersScreen({ companyName, currentUserId, members, invitations
               })}
             </tbody>
           </table>
-        </div>
+        </TableScroll>
         {adminCount === 1 ? <p className="text-ad-sm text-muted">{ONLY_ADMIN_NOTE}</p> : null}
       </section>
 
@@ -108,7 +108,7 @@ export function MembersScreen({ companyName, currentUserId, members, invitations
         <h2 id="invitations-heading" className="text-ad-md font-semibold">
           Invitations <span className="font-normal text-muted">({invitations.length})</span>
         </h2>
-        <div className={TABLE_WRAP}>
+        <TableScroll label="Invitations">
           <table className="w-full min-w-[560px] table-fixed border-collapse">
             <caption className="sr-only">Invitations of {companyName} that are not accepted yet</caption>
             <colgroup>
@@ -155,7 +155,7 @@ export function MembersScreen({ companyName, currentUserId, members, invitations
           {invitations.length === 0 ? (
             <p className="border-t border-border px-4 py-8 text-center text-ad-sm text-muted">No invitations are waiting.</p>
           ) : null}
-        </div>
+        </TableScroll>
         <p className="text-ad-sm text-muted">Inviting an address again sends a new link and cancels the earlier one.</p>
       </section>
     </div>

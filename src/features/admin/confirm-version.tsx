@@ -24,7 +24,7 @@ const COPY = {
     button: (v: string) => `Confirm mapping v${v}`,
     title: (v: string) => `Mark mapping v${v} as verified?`,
     description: (v: string) =>
-      `You have checked the default mapping v${v}. It stops being shown as a draft. The mapping itself and the zones already drawn do not change.`,
+      `You have checked the default mapping v${v}. It stops being shown as a draft. The mapping itself and the rooms already drawn do not change.`,
     done: (v: string) => `Mapping v${v} is verified.`,
     already: (v: string) => `Mapping v${v} was already verified.`,
   },

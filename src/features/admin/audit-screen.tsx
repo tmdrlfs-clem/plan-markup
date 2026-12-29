@@ -2,6 +2,7 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 
 import { cx } from "@/components/ui/cx";
+import { TableScroll } from "@/components/ui/table-scroll";
 import { AUDIT_AREAS, AUDIT_PAGE_SIZE, type AuditArea, type AuditEntry, type AuditList, type AuditParty, type AuditQuery } from "@/lib/db/audit-log";
 import { asPlan, PLAN_LABELS } from "@/lib/plans";
 
@@ -242,7 +243,7 @@ export function AuditScreen({ query, list }: AuditScreenProps) {
         </p>
       ) : null}
 
-      <div className="overflow-x-auto rounded border border-border bg-surface-2 shadow-1">
+      <TableScroll label="Audit log">
         <table className="w-full min-w-[760px] table-fixed border-collapse">
           <caption className="sr-only">
             Audit log, {AREA_LABELS[query.area].toLowerCase()}
@@ -281,7 +282,7 @@ export function AuditScreen({ query, list }: AuditScreenProps) {
             {searching ? `Nothing here involves "${query.search}".` : "Nothing recorded here yet."}
           </p>
         ) : null}
-      </div>
+      </TableScroll>
 
       <div className="flex flex-wrap items-center justify-between gap-3 text-ad-sm text-muted">
         <p role="status">{list.total === 0 ? "0 entries" : `${first}–${last} of ${list.total} ${list.total === 1 ? "entry" : "entries"}`}</p>

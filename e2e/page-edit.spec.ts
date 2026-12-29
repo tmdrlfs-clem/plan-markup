@@ -50,7 +50,7 @@ test("page editing: delete picked pages (markups follow), undo, insert a blank p
   await expect(options(page).nth(2)).toHaveAttribute("aria-current", "page");
   await focusCanvas(page);
   await page.keyboard.press("r");
-  await expect(page.getByText(/^Rectangle: drag from one corner/)).toBeVisible();
+  await expect(page.getByText(/^Rectangle: drag from corner to corner/)).toBeVisible();
   const box = (await canvas(page).boundingBox())!;
   await page.mouse.move(box.x + box.width / 2 - 60, box.y + box.height / 2 - 40);
   await page.mouse.down();

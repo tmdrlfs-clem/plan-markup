@@ -21,9 +21,11 @@ import { createStore } from "zustand/vanilla";
 
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogFooter, DialogPrimary } from "@/components/ui/dialog";
+import { MiddleTruncate } from "@/components/ui/middle-truncate";
 import { toast } from "@/components/ui/toast-store";
 import { blankPagesPdf } from "@/core/markup-set/blank-pages";
 import { dismissHint, showHint } from "@/components/ui/hint-store";
+import { formatDateTime } from "@/lib/date-time";
 import type { MarkupSetSummary } from "@/lib/db/markups";
 import { hasOpenPicker, noteOpenedFile, pickOnePdf, reopenRecentFile } from "@/features/export/recent-handles";
 import { dismissNotice, openDocument, openDocumentAs, viewerStore } from "@/features/viewer";
@@ -195,12 +197,6 @@ export function useBlankPagesHint(): void {
   }, [entry, standIn, dismissed]);
 }
 
-/** "3 Nov 2026, 14:05" in the user's locale. */
-function when(iso: string): string {
-  const date = new Date(iso);
-  return Number.isNaN(date.getTime()) ? "" : date.toLocaleString([], { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" });
-}
-
 /**
  * Story 6.6 (FR51), the list: the user's markup sets, newest change first, with
  * filename, page count and last modified; an empty state. Open asks for the
@@ -240,12 +236,12 @@ export function MarkupSetListDialog() {
             <tbody>
               {state.sets.map((set) => (
                 <tr key={set.drawingId} className="border-t border-border" data-testid="markup-set-row">
-                  <td className="max-w-64 truncate py-1 pr-3" title={set.filename}>
-                    {set.filename}
+                  <td className="max-w-64 py-1 pr-3" title={set.filename}>
+                    <MiddleTruncate text={set.filename} className="block" />
                   </td>
                   <td className="num py-1 pr-3">{set.pageCount}</td>
                   <td className="num py-1 pr-3">{set.markupCount}</td>
-                  <td className="num py-1 pr-3">{when(set.lastModified)}</td>
+                  <td className="num py-1 pr-3">{formatDateTime(set.lastModified)}</td>
                   <td className="py-1 text-right">
                     <Button size="sm" onClick={() => promptOpenSet(set)} aria-label={`Open ${set.filename}`}>
                       Open…
@@ -353,7 +349,7 @@ export function useRecentSets(empty: boolean): { id: string; name: string; detai
   return (recent ?? []).map((set) => ({
     id: set.drawingId,
     name: set.filename,
-    detail: `${set.pageCount} ${set.pageCount === 1 ? "page" : "pages"} · ${when(set.lastModified)}`,
+    detail: `${set.pageCount} ${set.pageCount === 1 ? "page" : "pages"} · ${formatDateTime(set.lastModified)}`,
     onComputer: onComputer.has(set.sha256),
   }));
 }

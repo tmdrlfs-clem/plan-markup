@@ -67,6 +67,7 @@ import { createStore } from "zustand/vanilla";
 import { Button } from "@/components/ui/button";
 import { cx } from "@/components/ui/cx";
 import { ArcIcon } from "@/components/ui/extra-icons";
+import { SprinklerHeadIcon } from "@/components/ui/extra-icons";
 import { Menu, MenuCheckboxItem, MenuContent, MenuSub, MenuSubContent, MenuSubTrigger, MenuTrigger } from "@/components/ui/menu";
 import { markupBounds } from "@/core/markup/geometry";
 import { withGroups } from "@/core/markup/arrange";
@@ -89,11 +90,13 @@ import {
 } from "@/core/markup/markup-list";
 import { SUBJECT_NAMES } from "@/core/markup/properties";
 import { summaryCsv, summaryFileName } from "@/core/markup/summary";
+import { isHead } from "@/core/sprinkler/heads";
 import { pageIdOf } from "@/core/calibration/calibration";
 import { sheetLabelOf } from "@/core/pdf/sheet-label";
 import type { Layer } from "@/core/schema/layer";
 import type { Markup, MarkupType } from "@/core/schema/markup";
 import { hasDocument, setTool, viewerCommands, viewerStore, type ViewerState } from "@/features/viewer";
+import { formatDateTime } from "@/lib/date-time";
 
 import { editorStore, layersOf, markupsOf, setSelection } from "./editor-store";
 
@@ -141,19 +144,16 @@ const TYPE_ICONS: Record<MarkupType, LucideIcon> = {
 type Column = { key: string; label: string; width: string; sort?: SortKey; cell: (row: MarkupListRow, ctx: CellContext) => React.ReactNode; title?: (row: MarkupListRow) => string };
 type CellContext = { author: string };
 
-/** "7 Nov 2026, 14:05" in the user's locale. */
-function when(iso: string): string {
-  const date = new Date(iso);
-  return Number.isNaN(date.getTime()) ? "" : date.toLocaleString([], { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" });
-}
+/** Text that does not fit its column ends in "…" (the cell is a flex row, so the text needs a box of its own). */
+const cellContent = (content: React.ReactNode) => (typeof content === "string" ? <span className="truncate">{content}</span> : content);
 
 export const MARKUP_LIST_COLUMNS: readonly Column[] = [
   {
     key: "type",
     label: "Type",
-    width: "40px",
+    width: "56px",
     cell: (row) => {
-      const Icon = TYPE_ICONS[row.type];
+      const Icon = isHead(row.markup) ? SprinklerHeadIcon : TYPE_ICONS[row.type];
       return (
         <>
           <Icon size={14} aria-hidden="true" />
@@ -169,7 +169,7 @@ export const MARKUP_LIST_COLUMNS: readonly Column[] = [
   { key: "label", label: "Label", width: "minmax(72px, 1fr)", cell: (row) => row.markup.label ?? "", title: (row) => row.markup.label ?? "" },
   { key: "page", label: "Page", width: "minmax(64px, 1fr)", sort: "page", cell: (row) => row.page, title: (row) => row.page },
   { key: "comments", label: "Comments", width: "minmax(120px, 2fr)", cell: (row) => row.markup.comment ?? "", title: (row) => row.markup.comment ?? "" },
-  { key: "date", label: "Date", width: "minmax(132px, 1fr)", sort: "date", cell: (row) => when(row.date) },
+  { key: "date", label: "Date", width: "minmax(168px, 1fr)", sort: "date", cell: (row) => <span className="num truncate">{formatDateTime(row.date)}</span>, title: (row) => formatDateTime(row.date) },
   { key: "author", label: "Author", width: "minmax(96px, 1fr)", cell: (_row, ctx) => ctx.author, title: () => "" },
   { key: "status", label: "Status", width: "84px", sort: "status", cell: (row) => row.status, title: (row) => row.status },
   {
@@ -186,10 +186,16 @@ export const MARKUP_LIST_COLUMNS: readonly Column[] = [
   },
   { key: "layer", label: "Layer", width: "minmax(72px, 1fr)", sort: "layer", cell: (row) => row.layer, title: (row) => row.layer },
   { key: "device", label: "Device", width: "minmax(96px, 1fr)", sort: "device", cell: (row) => row.device, title: (row) => row.device },
-  { key: "value", label: "Measurement", width: "minmax(96px, 1fr)", sort: "value", cell: (row) => <span className="num">{row.value}</span> },
+  { key: "value", label: "Measurement", width: "minmax(96px, 1fr)", sort: "value", cell: (row) => <span className="num truncate">{row.value}</span>, title: (row) => row.value },
 ];
 
 const TEMPLATE = MARKUP_LIST_COLUMNS.map((c) => c.width).join(" ");
+/**
+ * The narrowest the list gets before it scrolls sideways: the sum of its columns' least widths. The
+ * header and the rows share it, so every row has the same width and its cells stand under their
+ * headings (a width taken from each row's own text put dates under "Status").
+ */
+export const MARKUP_LIST_MIN_WIDTH = MARKUP_LIST_COLUMNS.reduce((sum, c) => sum + Number(/\d+/.exec(c.width)?.[0] ?? 0), 0);
 
 /** Story 6.8: the list's sort and filters this session (D1: one view for every document). */
 export const markupListView = createStore<ListView>(() => EMPTY_VIEW);
@@ -520,7 +526,7 @@ function MarkupGrid({ rows, author, sort }: { rows: readonly MarkupListRow[]; au
       onScroll={(event) => setScrollTop(event.currentTarget.scrollTop)}
       className="group relative h-full min-h-0 overflow-auto text-ws-md outline-none"
     >
-      <div role="row" aria-rowindex={1} className="sticky top-0 z-10 grid min-w-max border-b border-border bg-surface-2 text-ws-sm text-muted" style={{ gridTemplateColumns: TEMPLATE, height: ROW_HEIGHT }}>
+      <div role="row" aria-rowindex={1} className="sticky top-0 z-10 grid border-b border-border bg-surface-2 text-ws-sm text-muted" style={{ gridTemplateColumns: TEMPLATE, height: ROW_HEIGHT, minWidth: MARKUP_LIST_MIN_WIDTH }}>
         {MARKUP_LIST_COLUMNS.map((column) => {
           const sorted = column.sort && sort?.key === column.sort ? sort.dir : null;
           return (
@@ -546,7 +552,7 @@ function MarkupGrid({ rows, author, sort }: { rows: readonly MarkupListRow[]; au
           );
         })}
       </div>
-      <div style={{ height: rows.length * ROW_HEIGHT, position: "relative" }}>
+      <div style={{ height: rows.length * ROW_HEIGHT, minWidth: MARKUP_LIST_MIN_WIDTH, position: "relative" }}>
         {rows.slice(start, end).map((row, i) => {
           const index = start + i;
           const isSelected = selectedSet.has(row.id);
@@ -560,7 +566,7 @@ function MarkupGrid({ rows, author, sort }: { rows: readonly MarkupListRow[]; au
               data-id={row.id}
               onClick={(event) => onRowClick(event, index)}
               onDoubleClick={() => reveal(row, rows)}
-              className={cx("absolute left-0 grid min-w-max w-full cursor-default", isSelected ? "bg-accent-soft text-text" : "hover:bg-surface-3")}
+              className={cx("absolute left-0 grid w-full cursor-default", isSelected ? "bg-accent-soft text-text" : "hover:bg-surface-3")}
               style={{ top: index * ROW_HEIGHT, height: ROW_HEIGHT, gridTemplateColumns: TEMPLATE }}
             >
               {MARKUP_LIST_COLUMNS.map((column, col) => (
@@ -574,7 +580,7 @@ function MarkupGrid({ rows, author, sort }: { rows: readonly MarkupListRow[]; au
                     index === activeRow && col === activeCol && "group-focus-visible:ring-2 group-focus-visible:ring-inset group-focus-visible:ring-accent",
                   )}
                 >
-                  {column.cell(row, ctx)}
+                  {cellContent(column.cell(row, ctx))}
                 </div>
               ))}
             </div>

@@ -125,6 +125,21 @@ describe("rule-break markers (Story 9.11)", () => {
     expect(other.ops.filter((o) => o.op === "fillText")).toEqual([]);
   });
 
+  it("leaves a label out where it would run over another one, but not the focused one's (design review 2026-12-30)", () => {
+    const wall = (x: number, y: number) => flag({ code: "WALL_DIST", value: Infinity, limit: 2000, where: at({ x, y }) });
+    setChecks({ pageId: PAGE, reports: { [ZONE]: report([wall(200, 100), wall(230, 104), wall(500, 100)]) } }, true);
+    const texts = () => {
+      const { ctx, ops } = recorder();
+      paintRuleMarkers(ctx, view, CAL);
+      return { labels: ops.filter((o) => o.op === "fillText").map((o) => Math.round(o.args[1] as number)), symbols: ops.filter((o) => o.op === "arc").length };
+    };
+    // The one at 200 has a symbol in its label's way: every symbol shows, its label does not.
+    expect(texts()).toEqual({ labels: [242, 512], symbols: 3 });
+    expect(ruleMarkerAt({ x: 200, y: 100 }, { documentId: SHA, pageIndex: 0 })).toEqual({ zoneId: ZONE, index: 0 });
+    revealFlag({ zoneId: ZONE, index: 0 });
+    expect(texts().labels).toEqual([212, 512]);
+  });
+
   it("hits a marker by its symbol or its label; the focused one gets a ring", () => {
     paintRuleMarkers(recorder().ctx, view, CAL);
     expect(ruleMarkerAt({ x: 203, y: 102 }, { documentId: SHA, pageIndex: 0 })).toEqual({ zoneId: ZONE, index: 0 });

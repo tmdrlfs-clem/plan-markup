@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { factorForRatio } from "@/core/calibration/calibration";
 import type { Markup, ZoneMarkup } from "@/core/schema/markup";
 import { headMarkup, manualHead, pageScaleOf } from "@/core/sprinkler/heads";
+import { NZS4541_V1 } from "@/core/sprinkler/rules/rules";
 import { newZone, withUse } from "@/core/sprinkler/zone";
 import type { LayerView } from "@/features/viewer";
 
@@ -109,13 +110,13 @@ describe("coverage overlay (Story 9.9)", () => {
     expect(zoneCoverage([a, moved], CAL, 1)[0].rings).not.toBe(square);
   });
 
-  it("a head in no zone shows its whole circle at its hazard class's radius, and so does the one about to be placed", () => {
+  it("a head in no zone shows its whole circle, half its hazard class's maximum spacing, and so does the one about to be placed", () => {
     const s = pageScaleOf(CAL);
     const put = (hazard: "ELH" | "OH1", x: number) => manualHead({ x, y: 5000 }, "doc:0", null, hazard, s, `00000000-0000-7000-9000-00000000000${x / 1000}`, "t");
     const heads = [put("OH1", 5000), put("ELH", 9000)];
     const radii = freeCoverage(heads, CAL, 1).map((r, i) => r.map((p) => Math.hypot(p.x * s.x - (i ? 9000 : 5000), p.y * s.y - 5000)));
-    for (const r of radii[0]) expect(r).toBeCloseTo(2500, 3);
-    for (const r of radii[1]) expect(r).toBeCloseTo(3240, -1);
+    for (const r of radii[0]) expect(r).toBeCloseTo(2000, 3);
+    for (const r of radii[1]) expect(r).toBeCloseTo(2300, 3);
     const on = recorder();
     paintCoverage(on.c, VIEW, heads, CAL);
     expect(on.calls.filter((x) => x.startsWith("moveTo("))).toHaveLength(2);
@@ -126,6 +127,19 @@ describe("coverage overlay (Story 9.9)", () => {
     const off = recorder();
     paintGhostCoverage(off.c, VIEW, heads[0], null, CAL);
     expect(off.calls).toEqual([]);
+  });
+
+  it("founder 2026-12-30: in a room the circle drawn is half the maximum spacing, the gaps are still found with the rules' reach", () => {
+    const a = zone("00000000-0000-7000-8000-00000000000a");
+    const s = pageScaleOf(CAL);
+    const [one] = zoneCoverage([a, head(a, 5500, 5500, "00000000-0000-7000-9000-000000000001")], CAL, 1);
+    const far = (ring: { x: number; y: number }[]) => Math.max(...ring.map((p) => Math.hypot(p.x * s.x - 5500, p.y * s.y - 5500)));
+    const rule = NZS4541_V1.hazards.ELH;
+    expect(far(one.rings[0])).toBeLessThanOrEqual(rule.Smax * 500 + 1);
+    expect(far(one.covered[0])).toBeGreaterThan(rule.Smax * 500 + 1);
+    setCoverageShape("square");
+    const [square] = zoneCoverage([a, head(a, 5500, 5500, "00000000-0000-7000-9000-000000000001")], CAL, 1);
+    expect(square.rings).toBe(square.covered);
   });
 
   it("paints one translucent fill of the coverage and its outline; nothing when off or uncalibrated", () => {

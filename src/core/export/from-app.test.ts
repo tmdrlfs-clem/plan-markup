@@ -4,6 +4,9 @@ import { describe, expect, it } from "vitest";
 import { factorForRatio, type Calibration as AppCalibration } from "@/core/calibration/calibration";
 import { DEFAULT_MARKUP_STYLE, markupSchema, type Markup as AppMarkup } from "@/core/schema/markup";
 
+import { HEAD_STYLE, HEAD_SYMBOL, manualHead } from "@/core/sprinkler/heads";
+
+import { markupAppearance } from "./appearance";
 import { exportJobPdf } from "./export";
 import { axisAligned, captionText, exportCalibration, exportJob, exportMarkup, legendText, rgbOf, type ConvertContext } from "./from-app";
 import { measureValue } from "./measure";
@@ -198,5 +201,21 @@ describe("app markups → export model (Story 8.1, FR60)", () => {
     expect((polyDict.get(PDFName.of("LE")) as PDFArray).asArray().map(String)).toEqual(["/None", "/Diamond"]);
     const lineDict = dicts.find((d) => d.get(PDFName.of("Subtype")) === PDFName.of("Line"))!;
     expect((lineDict.get(PDFName.of("LE")) as PDFArray).asArray().map(String)).toEqual(["/Circle", "/OpenArrow"]);
+  });
+});
+
+describe("a sprinkler head in the PDF (founder 2026-12-30)", () => {
+  const scale = { x: cal.xFactor, y: cal.yFactor };
+  const put = () => manualHead({ x: 5000, y: 5000 }, P0, null, "ELH", scale, "00000000-0000-7000-9000-000000000001", "2026-12-30T00:00:00Z");
+
+  it("is the ring and dot the screen shows, on white; one from before is in the present colours", () => {
+    const out = exportMarkup(put(), ctx())!;
+    expect(out).toMatchObject({ type: "ellipse", color: [1, 0, 0], fill: [1, 1, 1], head: HEAD_SYMBOL });
+    const { form } = markupAppearance(out, exportCalibration(cal, 1));
+    expect(form.content).toMatch(/1 1 1 rg[\s\S]*1 0 0 rg[\s\S]*f\*[\s\S]*f/);
+    const before = { ...put(), style: { ...HEAD_STYLE, color: "#c62828", fill: "#ef9a9a" } };
+    expect(exportMarkup(before, ctx())).toMatchObject({ color: [1, 0, 0], fill: [1, 1, 1] });
+    // A colour the designer chose stays.
+    expect(exportMarkup({ ...put(), style: { ...HEAD_STYLE, color: "#0000ff" } }, ctx())).toMatchObject({ color: [0, 0, 1], fill: [1, 1, 1] });
   });
 });

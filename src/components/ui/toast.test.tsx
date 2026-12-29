@@ -57,6 +57,30 @@ describe("Toaster", () => {
     expect(screen.queryByText("Saved")).not.toBeInTheDocument();
   });
 
+  it("stays drawn, closed, while it slides out; the others stay (design review 2026-12-30)", async () => {
+    // What the browser has and jsdom does not: a running exit animation.
+    const real = window.getComputedStyle.bind(window);
+    const spy = vi.spyOn(window, "getComputedStyle").mockImplementation((el, pseudo) => {
+      const style = real(el, pseudo);
+      if (!(el instanceof HTMLElement) || el.dataset.variant === undefined) return style;
+      Object.defineProperty(style, "animationName", { get: () => (el.dataset.state === "closed" ? "toast-out" : "toast-in"), configurable: true });
+      return style;
+    });
+    const user = setup();
+    push({ title: "A" });
+    push({ title: "B" });
+    await user.click(screen.getAllByRole("button", { name: "Dismiss" })[0]);
+    const leaving = screen.getByText("A").closest("[data-variant]") as HTMLElement;
+    expect(leaving).toHaveAttribute("data-state", "closed");
+    expect(screen.getByText("B").closest("[data-variant]")).toHaveAttribute("data-state", "open");
+    const end = new Event("animationend", { bubbles: true }) as Event & { animationName: string };
+    end.animationName = "toast-out";
+    act(() => void leaving.dispatchEvent(end));
+    expect(screen.queryByText("A")).not.toBeInTheDocument();
+    expect(screen.getByText("B")).toBeInTheDocument();
+    spy.mockRestore();
+  });
+
   it("pauses while hovered and resumes after", async () => {
     const user = setup();
     push({ title: "Saved" });

@@ -75,6 +75,7 @@ describe("Landing", () => {
     render(<Landing />);
     const heads = screen.getByRole("img", { name: /ten sprinkler heads placed/ });
     expect(heads.querySelectorAll(".lp-head")).toHaveLength(10);
+    expect(heads.querySelectorAll(".lp-head-cover")).toHaveLength(10);
     expect(screen.getByText(ADVISORY_NOTICE)).toBeInTheDocument();
     expect(screen.getByText(/not affiliated with or endorsed by Bluebeam, Inc\./)).toBeInTheDocument();
   });

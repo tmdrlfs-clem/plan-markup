@@ -98,7 +98,7 @@ test("save a markup as a tool: Add to Tool Chest…, a new set, a device, the ti
 
   // A rectangle on the fixture's rectangle.
   await press(page, "r");
-  await expect(page.getByText(/^Rectangle: drag from one corner/)).toBeVisible();
+  await expect(page.getByText(/^Rectangle: drag from corner to corner/)).toBeVisible();
   await stable(page);
   await snapTo(page, 100, 100);
   await page.mouse.down();
@@ -168,7 +168,7 @@ test("an image tool keeps its pixels in the bucket and shows them after a reload
   const chooser = page.waitForEvent("filechooser");
   await page.getByRole("toolbar", { name: "Drawing tools" }).getByRole("radio", { name: "Image" }).click();
   await (await chooser).setFiles({ name: "photo.png", mimeType: "image/png", buffer: Buffer.from(png, "base64") });
-  await expect(page.getByText(/^Image: click where the image goes/)).toBeVisible();
+  await expect(page.getByText(/^Image: click where its centre goes/)).toBeVisible();
   await stable(page);
   const centre = await screenOf(page, 500, 300);
   await page.mouse.click(centre.x, centre.y);
@@ -201,7 +201,7 @@ test("place tools: a click arms, clicks place, Esc and S, a drag places once; de
 
   // A rectangle saved as a device tool.
   await press(page, "r");
-  await expect(page.getByText(/^Rectangle: drag from one corner/)).toBeVisible();
+  await expect(page.getByText(/^Rectangle: drag from corner to corner/)).toBeVisible();
   await stable(page);
   await snapTo(page, 100, 100);
   await page.mouse.down();
@@ -228,7 +228,7 @@ test("place tools: a click arms, clicks place, Esc and S, a drag places once; de
   const tile = chest(page).getByRole("button", { name: "Zone (Zones: Riser)" });
   await tile.click();
   await expect(tile).toHaveAttribute("aria-pressed", "true");
-  await expect(page.getByText(/^Tool: click where it goes/)).toBeVisible();
+  await expect(page.getByText(/^Tool: click where its centre goes/)).toBeVisible();
   await stable(page);
   for (const [x, y] of [[500, 200], [600, 200]] as const) {
     const at = await screenOf(page, x, y);

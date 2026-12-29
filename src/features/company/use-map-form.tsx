@@ -6,6 +6,7 @@ import { useRef, useState, useSyncExternalStore, useTransition, type FormEvent }
 import { AlertDialog } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { cx } from "@/components/ui/cx";
+import { TableScroll } from "@/components/ui/table-scroll";
 import { toast } from "@/components/ui/toast-store";
 import { HAZARDS, type Hazard } from "@/core/sprinkler/rules/rules";
 import { MAX_COMPANY_USES, USE_NAME_HINT, companyUseMapSchema, type MappingSource } from "@/core/sprinkler/use-map";
@@ -39,7 +40,7 @@ export type UseMapFormProps = {
 
 const COMPANY_SAVED = {
   title: "Mapping saved (v{version}).",
-  description: "New zones use it. Zones already drawn keep their use and hazard class.",
+  description: "New rooms use it. Rooms already drawn keep their use and hazard class.",
 };
 
 const CONTROL = "h-10 w-full rounded border bg-surface-2 px-3 text-ad-sm text-text focus-ring";
@@ -140,7 +141,7 @@ export function UseMapForm({ source, defaultUse, uses, save = saveCompanyUseMap,
 
   return (
     <form onSubmit={submit} noValidate aria-labelledby="use-map-heading" className="flex flex-col gap-4">
-      <div className="overflow-x-auto rounded border border-border bg-surface-2 shadow-1">
+      <TableScroll label="Uses">
         <table ref={tableRef} className="w-full min-w-[640px] table-fixed border-collapse">
           <caption className="sr-only">Uses and their default hazard class</caption>
           <colgroup>
@@ -236,7 +237,7 @@ export function UseMapForm({ source, defaultUse, uses, save = saveCompanyUseMap,
             })}
           </tbody>
         </table>
-      </div>
+      </TableScroll>
       <p className="text-ad-sm text-muted">Use names: {USE_NAME_HINT}</p>
       {formError ? (
         // On the page background the danger red needs a light backing to be readable (WCAG AA).
@@ -261,7 +262,7 @@ export function UseMapForm({ source, defaultUse, uses, save = saveCompanyUseMap,
         open={confirmReset}
         onOpenChange={setConfirmReset}
         title="Go back to the platform default?"
-        description="Your company's own mapping is removed and new zones follow the platform default mapping. Zones already drawn keep their use and hazard class."
+        description="Your company's own mapping is removed and new rooms follow the platform default mapping. Rooms already drawn keep their use and hazard class."
         actionLabel="Use the platform default"
         destructive
         onAction={() => {

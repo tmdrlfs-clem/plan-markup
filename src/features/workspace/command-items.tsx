@@ -141,6 +141,7 @@ function FormatPainterButton({ size }: Props) {
         icon={Paintbrush}
         size={size}
         pressed={painting}
+        look="fill"
         disabled={!source && !painting}
         disabledReason="Select one markup first"
         onPressedChange={() => {

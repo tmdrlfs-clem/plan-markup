@@ -13,8 +13,8 @@
 // come first, marked Company: their tools are used like any other, and the
 // set only exports. A company admin publishes and withdraws their own sets.
 
-import { useEffect, useState, type KeyboardEvent } from "react";
-import { ArrowDown, ArrowUp, Building2, Download, Pencil, Plus, Trash2 } from "lucide-react";
+import { useDeferredValue, useEffect, useState, type KeyboardEvent } from "react";
+import { ArrowDown, ArrowUp, Building2, Download, Minus, Pencil, Plus, Trash2 } from "lucide-react";
 import { useStore } from "zustand";
 import { createStore } from "zustand/vanilla";
 
@@ -24,6 +24,7 @@ import { Collapsible } from "@/components/ui/collapsible";
 import { cx } from "@/components/ui/cx";
 import { fieldControlClasses } from "@/components/ui/field";
 import { IconButton } from "@/components/ui/icon-button";
+import { Slider } from "@/components/ui/slider";
 import { toast } from "@/components/ui/toast-store";
 import { pageIdOf } from "@/core/calibration/calibration";
 import { NEEDS_SCALE, needsScale } from "@/core/tools/place";
@@ -35,6 +36,7 @@ import { TOOL_DRAG_TYPE, setTool, viewerCommands, viewerStore } from "@/features
 import { createToolSet, deleteToolSet, listToolSets, moveToolSet, publishToolSet, renameToolSet } from "./actions";
 import { resetStamps, setArmedStamp, setDraggedStamp, stampStore, type StampTool } from "./stamp-store";
 import { ImportBtxButton } from "./import-btx-ui";
+import { NAMED_FROM, TILE_SIZE, setTileSize, tileColumn, tileSizeStore } from "./tile-size";
 import { ToolPreview, cachedToolImage, toolImageDataUrl } from "./tool-preview";
 import { exportToolSet, exportedText, saveBlob } from "./tool-file";
 
@@ -183,7 +185,7 @@ function useDisabledReason(tool: Tool): string | null {
   return null;
 }
 
-function ToolTile({ tool }: { tool: Tool }) {
+function ToolTile({ tool, size }: { tool: Tool; size: number }) {
   const reason = useDisabledReason(tool);
   const stamping = useStore(viewerStore, (s) => s.tool === "stamp");
   const mine = useStore(stampStore, (s) => s.armed?.id === tool.id && !s.heads);
@@ -194,7 +196,7 @@ function ToolTile({ tool }: { tool: Tool }) {
   }, [tool.clipUrl]);
   const name = tool.device ? `${tool.name} (${tool.device.group}: ${tool.device.label})` : tool.name;
   return (
-    <li className="min-w-0">
+    <li className="flex min-w-0 justify-center">
       <button
         type="button"
         data-testid="tool"
@@ -219,14 +221,15 @@ function ToolTile({ tool }: { tool: Tool }) {
         }}
         onDragEnd={() => setDraggedStamp(null)}
         className={cx(
-          "flex w-full min-w-0 flex-col items-center gap-1 rounded-[2px] p-1 focus-ring",
+          "flex min-w-0 flex-col items-center gap-1 rounded-[2px] p-1 focus-ring",
+          size >= NAMED_FROM && "w-full",
           reason === null ? "hover:bg-surface-2" : "cursor-not-allowed opacity-50",
           armed && "bg-surface-2 ring-2 ring-accent",
         )}
       >
-        <ToolPreview content={tool.content} imageUrl={tool.imageUrl} />
-        <span className="w-full truncate text-center text-ws-sm">{tool.name}</span>
-        {tool.device ? <span className="w-full truncate text-center text-ws-xs text-muted">{tool.device.label}</span> : null}
+        <ToolPreview content={tool.content} imageUrl={tool.imageUrl} size={size} />
+        {size >= NAMED_FROM ? <span className="w-full truncate text-center text-ws-sm">{tool.name}</span> : null}
+        {size >= NAMED_FROM && tool.device ? <span className="w-full truncate text-center text-ws-xs text-muted">{tool.device.label}</span> : null}
       </button>
     </li>
   );
@@ -279,6 +282,18 @@ async function exportSet(set: ToolSet): Promise<void> {
   }
 }
 
+/** Founder 2026-12-30: how large the tools are shown, a slider under the sets as in Revu. */
+function TileSizeBar() {
+  const px = useStore(tileSizeStore, (s) => s.px);
+  return (
+    <div className="flex shrink-0 items-center gap-2 border-t border-border bg-surface-2 px-2 py-1" data-testid="tool-size">
+      <IconButton size="xs" label="Smaller tools" icon={Minus} disabled={px <= TILE_SIZE.min} onClick={() => setTileSize(px - 2 * TILE_SIZE.step)} />
+      <Slider aria-label="Tool size" valueText={`${px} px`} value={px} onValueChange={setTileSize} min={TILE_SIZE.min} max={TILE_SIZE.max} step={TILE_SIZE.step} />
+      <IconButton size="xs" label="Larger tools" icon={Plus} disabled={px >= TILE_SIZE.max} onClick={() => setTileSize(px + 2 * TILE_SIZE.step)} />
+    </div>
+  );
+}
+
 function ImportButton() {
   return <ImportBtxButton onSet={addImportedSet} />;
 }
@@ -287,6 +302,8 @@ export function ToolChestPanel() {
   const status = useStore(toolChestStore, (s) => s.status);
   const sets = useStore(toolChestStore, (s) => s.sets);
   const canPublish = useStore(publisherStore, (s) => s.canPublish);
+  // The slider moves at once; the pictures (painted again at each size) follow.
+  const size = useDeferredValue(useStore(tileSizeStore, (s) => s.px));
   const [query, setQuery] = useState("");
   const [creating, setCreating] = useState(false);
   const [renaming, setRenaming] = useState<string | null>(null);
@@ -438,9 +455,9 @@ export function ToolChestPanel() {
                 {set.tools.length === 0 ? (
                   <p className="text-ws-sm text-muted">{shared ? "No tools yet." : "No tools yet. Select a markup and add it to the Tool Chest."}</p>
                 ) : (
-                  <ul className="grid grid-cols-[repeat(auto-fill,minmax(72px,1fr))] gap-1" aria-label={`${set.name} tools`}>
+                  <ul className="grid gap-1" style={{ gridTemplateColumns: `repeat(auto-fill, minmax(${tileColumn(size)}px, 1fr))` }} aria-label={`${set.name} tools`}>
                     {set.tools.map((tool) => (
-                      <ToolTile key={tool.id} tool={tool} />
+                      <ToolTile key={tool.id} tool={tool} size={size} />
                     ))}
                   </ul>
                 )}
@@ -450,6 +467,7 @@ export function ToolChestPanel() {
         })}
         {createField}
       </div>
+      <TileSizeBar />
       <AlertDialog
         open={deleting !== null}
         onOpenChange={(open) => {

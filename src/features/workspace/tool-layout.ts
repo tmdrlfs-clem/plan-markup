@@ -61,9 +61,9 @@ export const DEFAULT_LAYOUT: Readonly<ToolLayout> = Object.freeze({
     "snapshot",
     "capture",
     "selectarea",
+    // Founder 2026-12-30 (the rail in two columns): an even number between separators, so every row is full.
     "sep:r1",
     "slot:lines",
-    "sep:r2",
     "rectangle",
     "ellipse",
     "slot:clouds",
@@ -75,16 +75,18 @@ export const DEFAULT_LAYOUT: Readonly<ToolLayout> = Object.freeze({
     "attachment",
     "stamp",
     "revision",
-    "legend",
     "sep:r3",
     "slot:measure",
-    "sep:r4",
     "slot:cover",
-    "sep:r5",
+    "legend",
     "sprinkler-zone",
   ],
   hidden: [],
 }) as Readonly<ToolLayout>;
+
+/** The rail's default until 2026-12-30: one column, single tools between separators. */
+const FORMER_RAIL: readonly string[] =
+  "select pan zoom snapshot capture selectarea sep:r1 slot:lines sep:r2 rectangle ellipse slot:clouds slot:text slot:textmark pen highlight image attachment stamp revision legend sep:r3 slot:measure sep:r4 slot:cover sep:r5 sprinkler-zone".split(" ");
 
 /** Select is always on the screen: with every tool hidden there would be no way back. */
 export const ALWAYS_SHOWN = "select";
@@ -154,6 +156,8 @@ export function normalizeLayout(raw: unknown): ToolLayout {
       list.splice(at, 0, id);
     });
   }
+  // A rail nobody rearranged, stored with a change elsewhere: it follows the default.
+  if (layout.rail.length === FORMER_RAIL.length && layout.rail.every((id, i) => id === FORMER_RAIL[i])) layout.rail = [...DEFAULT_LAYOUT.rail];
   return layout;
 }
 

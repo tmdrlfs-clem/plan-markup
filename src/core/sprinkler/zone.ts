@@ -37,14 +37,14 @@ export function defaultHoleTag(areaM2: number | null): HoleTag {
   return areaM2 !== null && areaM2 < COLUMN_MAX_M2 ? "column" : "shaft";
 }
 
-/** The next free "Zone n" among `zones` (n one more than the highest taken). */
+/** The next free "Room n" among `zones` (n one more than the highest taken; rooms drawn before 2026-12-30 were named "Zone n"). */
 export function nextZoneName(zones: readonly ZoneMarkup[]): string {
   let n = 0;
   for (const z of zones) {
-    const match = /^Zone (\d+)$/.exec(z.zone.name);
+    const match = /^(?:Room|Zone) (\d+)$/.exec(z.zone.name);
     if (match) n = Math.max(n, Number(match[1]));
   }
-  return `Zone ${Math.min(n + 1, 9999)}`;
+  return `Room ${Math.min(n + 1, 9999)}`;
 }
 
 /** The use a new zone takes: the map's default (the company's once companies exist, FR72). */
@@ -69,6 +69,15 @@ export function withUse(z: ZoneMarkup, use: string, map: UseHazardMap = USE_HAZA
   return { ...z, zone: { name, use, ...(hazard ? { hazard } : {}), ...(holeTags ? { holeTags } : {}), ...(options ? { options } : {}) } };
 }
 
+/** The use of a zone whose class the designer chose without saying what the room is used for. */
+export const NO_USE = "Use not set";
+
+/** The zone with the hazard class the designer chose; its use stays when the map gives it that class (else it is not set). */
+export function withHazard(z: ZoneMarkup, hazard: Hazard, map: UseHazardMap = USE_HAZARD_V1): ZoneMarkup {
+  if (zoneHazard(z, map) === hazard) return z;
+  return { ...z, zone: { ...z.zone, use: hazardOf(map, z.zone.use) === hazard ? z.zone.use : NO_USE, hazard } };
+}
+
 /**
  * How a zone's kept class stands against `map` now: null when they agree (or
  * the zone keeps no class); else the class the map gives its use today (null:
@@ -76,7 +85,7 @@ export function withUse(z: ZoneMarkup, use: string, map: UseHazardMap = USE_HAZA
  */
 export function mappingChange(z: ZoneMarkup, map: UseHazardMap = USE_HAZARD_V1): { kept: Hazard; now: Hazard | null } | null {
   const kept = z.zone.hazard;
-  if (!kept) return null;
+  if (!kept || z.zone.use === NO_USE) return null;
   const now = hazardOf(map, z.zone.use);
   return now === kept ? null : { kept, now };
 }

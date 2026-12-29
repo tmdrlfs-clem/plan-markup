@@ -73,7 +73,7 @@ function Keys({ keys }: { keys: string }) {
   );
 }
 
-// The sprinkler example: an L-shaped zone with a hole, in its own units. The
+// The sprinkler example: an L-shaped room with a hole, in its own units (80 to 4 m). The
 // heads sit in the middle of ceiling tiles (the grid lines run 10 + 20k across, 5 + 20k down).
 const ZONE = "40,40 360,40 360,260 200,260 200,170 40,170";
 const ZONE_PATH = "M40 40H360V260H200V170H40Z M250 90V120H290V90Z";
@@ -92,7 +92,7 @@ const HEADS: [number, number][] = [
 
 function SprinklerDrawing() {
   return (
-    <svg className="lp-zone-art" viewBox="0 0 400 300" role="img" aria-label="An L-shaped zone with ten sprinkler heads placed on a grid and their coverage shown">
+    <svg className="lp-zone-art" viewBox="0 0 400 300" role="img" aria-label="An L-shaped room with ten sprinkler heads placed in rows, the circle each one covers and the 4.0 m between two of them">
       <defs>
         <clipPath id="lp-zone-clip">
           <path d={ZONE_PATH} clipRule="evenodd" />
@@ -108,6 +108,10 @@ function SprinklerDrawing() {
             <line key={`h${i}`} x1={0} y1={5 + i * 20} x2={400} y2={5 + i * 20} />
           ))}
         </g>
+        {/* As the app draws it: half the maximum spacing round each head. */}
+        {HEADS.map(([x, y]) => (
+          <circle key={`${x},${y}`} className="lp-head-cover" cx={x} cy={y} r={40} />
+        ))}
       </g>
       <g className="lp-zone-spacing">
         <line x1={80} y1={75} x2={160} y2={75} />
@@ -262,8 +266,8 @@ export function Landing() {
               <p className="lp-who">For fire sprinkler designers in New Zealand</p>
               <h2 id="lp-sprinklers-title">Sprinkler layouts to NZS 4541</h2>
               <p>
-                Outline a zone and choose its use: Plan Markup places the heads to the spacing and coverage rules, lines them up with the ceiling grid,
-                and reports every check. Move a head and the checks follow.
+                You place the heads and draw the pipes; Plan Markup shows what each head covers, measures it to the walls and to the next head, and
+                checks the room against the rules. Move a head and the checks follow.
               </p>
               <ul className="lp-points">
                 {SPRINKLER_POINTS.map((p) => (

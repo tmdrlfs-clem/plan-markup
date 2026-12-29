@@ -52,6 +52,7 @@ import { RearrangeSurfaces, ToolRail, layoutItemInfo } from "./tool-rail";
 import { CustomizeToolsDialog } from "./customize-tools-dialog";
 import { ToolsContextMenu } from "./rearrange-tools";
 import { useToolLayoutPersistence } from "./tool-layout-store";
+import { ToolHint } from "./tool-hint";
 import { useFileDropGuard } from "./use-file-drop-guard";
 import { useRegionCycling } from "./use-region-cycling";
 import { useWorkspaceShortcuts } from "./use-workspace-shortcuts";
@@ -319,6 +320,8 @@ function ShellBody({ user, initialTheme }: { user: WorkspaceUser; initialTheme: 
           )}
           {/* Story 4.7: a measuring tool on a page with no scale offers the detected scale or Calibrate (under the tabs). */}
           <ScalePrompt />
+          {/* How the tool in use works, over the foot of the drawing (2026-12-30: it no longer moves the drawing). */}
+          <ToolHint />
           {/* Story 5.3: the markups' context menu (a right-click with Select). */}
           <MarkupContextMenu />
           <AddToolDialog />
@@ -333,7 +336,7 @@ function ShellBody({ user, initialTheme }: { user: WorkspaceUser; initialTheme: 
           <CustomizeToolsDialog />
           <ImportReportDialog />
         </main>
-        <aside aria-label="Tools" data-region="tool-rail" className="box-content w-11 shrink-0 border-l border-border bg-surface-2">
+        <aside aria-label="Tools" data-region="tool-rail" className="box-content w-11 shrink-0 md:w-23 border-l border-border bg-surface-2">
           <ToolsContextMenu describe={describeLayoutItem} className="h-full">
             <ToolRail onOpen={open} author={displayName(user)} />
           </ToolsContextMenu>

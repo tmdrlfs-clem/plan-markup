@@ -65,7 +65,7 @@ async function showPanel(page: Page) {
 
 /** Adds a zone with these corners (user space) from the 4541 panel. */
 async function drawZone(page: Page, corners: readonly (readonly [number, number])[]) {
-  await panel(page).getByRole("button", { name: "Polygon zone" }).click();
+  await panel(page).getByRole("button", { name: "Polygon room" }).click();
   await stable(page);
   for (const [x, y] of corners) {
     const at = await screenOf(page, x, y);
