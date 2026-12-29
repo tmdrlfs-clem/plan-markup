@@ -12,7 +12,7 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { expect, test, type Page } from "@playwright/test";
-import { signIn } from "./helpers";
+import { openWay, signIn } from "./helpers";
 
 test.skip(process.env.PERF_M2 !== "1", "local check: set PERF_M2=1 (production build, reference hardware)");
 
@@ -73,7 +73,7 @@ async function timedPlace(page: Page, zones: number) {
     }
   });
   await panel(page).getByTestId("place-heads").click();
-  await expect(panel(page).getByTestId("place-status")).toHaveText(new RegExp(`^\\d+ heads placed in ${zones} zones?\\.$`), { timeout: 30_000 });
+  await expect(panel(page).getByTestId("place-status")).toHaveText(new RegExp(`^\\d+ heads placed in ${zones} rooms?\\.$`), { timeout: 30_000 });
   // The second after the run counts too: the coverage overlay fades in and each zone is checked again.
   await page.waitForTimeout(1_300);
   return page.evaluate(() => {
@@ -102,6 +102,7 @@ test("NFR6: one 196 m² zone and a 600 m² floor of 15 zones, timed, with no lon
   await dialog.getByTestId("calibrate-ratio").fill("1:100");
   await dialog.getByRole("button", { name: "Apply" }).click();
   await expect(dialog).toBeHidden();
+  await openWay(page, 1);
 
   // 1. One zone, 14 × 14 m = 196 m² (1 pt = 35.28 mm at 1:100: 397 pt).
   const rows = panel(page).getByTestId("zone-row");

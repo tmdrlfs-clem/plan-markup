@@ -55,7 +55,7 @@ import { createStore } from "zustand/vanilla";
 import { Menu, MenuContent, MenuRadioGroup, MenuRadioItem, MenuTrigger } from "@/components/ui/menu";
 import { ArcIcon, TextCloudIcon, InsertTextIcon, ReplaceTextIcon, SprinklerHeadIcon, SquigglyIcon, TextHighlightIcon } from "@/components/ui/extra-icons";
 import { Toolbar, ToolbarButton, ToolbarSeparator, ToolbarToggleGroup, ToolbarToggleItem } from "@/components/ui/toolbar";
-import { pickAttachmentFile, pickImageFile } from "@/features/editor";
+import { listSprinklerWays, pickAttachmentFile, pickImageFile } from "@/features/editor";
 import { hasDocument, isCoverTool, isLineTool, isMeasureTool, isTextMarkTool, isTextTool, type CoverTool, type TextMarkTool, pickTool, viewerStore, type LineTool, type TextTool, type MeasureTool, type ViewerTool } from "@/features/viewer";
 
 import { COMMAND_ITEMS, NO_DRAWING, type CommandEnv } from "./command-items";
@@ -318,7 +318,11 @@ function ToolGroup({ label, tools, open, active, orientation = "vertical" }: { l
         // Clicking the active tool again keeps it: a tool is always active.
         if (value === "image") pickers.image?.click();
         else if (value === "attachment") pickers.file?.click();
-        else if (value === SPRINKLER_TOOLS) openLeftPanel("sprinkler");
+        else if (value === SPRINKLER_TOOLS) {
+          // Founder 2026-12-30: it starts from the four ways of designing, also with the panel open.
+          listSprinklerWays();
+          openLeftPanel("sprinkler");
+        }
         else if (LIVE_TOOLS.has(value)) pickTool(value as ViewerTool);
       }}
     >

@@ -15,7 +15,7 @@ import path from "node:path";
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 import { deleteUser, makeActiveUser, sql } from "./auth-mail";
-import { signIn } from "./helpers";
+import { openWay, signIn } from "./helpers";
 
 const PDF = path.join(__dirname, "..", "fixtures", "pdf", "snap.pdf");
 const PASSWORD = "admin rules e2e password";
@@ -68,6 +68,7 @@ async function showPanel(page: Page) {
 }
 
 async function drawZone(page: Page, corners: readonly (readonly [number, number])[]) {
+  await openWay(page, 1);
   await panel(page).getByRole("button", { name: "Polygon room" }).click();
   await stable(page);
   for (const [x, y] of corners) {

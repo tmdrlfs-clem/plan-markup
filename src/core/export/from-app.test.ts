@@ -4,7 +4,8 @@ import { describe, expect, it } from "vitest";
 import { factorForRatio, type Calibration as AppCalibration } from "@/core/calibration/calibration";
 import { DEFAULT_MARKUP_STYLE, markupSchema, type Markup as AppMarkup } from "@/core/schema/markup";
 
-import { HEAD_STYLE, HEAD_SYMBOL, manualHead } from "@/core/sprinkler/heads";
+import { EXPOSED_HEAD_SYMBOL, HEAD_SYMBOL } from "@/core/sprinkler/head-symbol";
+import { HEAD_STYLE, manualHead } from "@/core/sprinkler/heads";
 
 import { markupAppearance } from "./appearance";
 import { exportJobPdf } from "./export";
@@ -217,5 +218,16 @@ describe("a sprinkler head in the PDF (founder 2026-12-30)", () => {
     expect(exportMarkup(before, ctx())).toMatchObject({ color: [1, 0, 0], fill: [1, 1, 1] });
     // A colour the designer chose stays.
     expect(exportMarkup({ ...put(), style: { ...HEAD_STYLE, color: "#0000ff" } }, ctx())).toMatchObject({ color: [0, 0, 1], fill: [1, 1, 1] });
+  });
+
+  it("on exposed pipe is a ring with a cross, as on screen", () => {
+    const h = put();
+    const exposed = { ...h, head: { ...h.head, exposed: true as const } };
+    expect(markupSchema.parse(exposed)).toEqual(exposed);
+    const out = exportMarkup(exposed, ctx())!;
+    expect(out).toMatchObject({ type: "ellipse", color: [1, 0, 0], fill: [1, 1, 1], head: EXPOSED_HEAD_SYMBOL });
+    const { form } = markupAppearance(out, exportCalibration(cal, 1));
+    // After the ring, one closed path of twelve corners.
+    expect(form.content.split("f*")[1].match(/ l\b/g)!.length).toBeGreaterThanOrEqual(11);
   });
 });

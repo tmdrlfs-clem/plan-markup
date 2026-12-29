@@ -6,6 +6,7 @@ import type { PDFRef } from "@cantoo/pdf-lib";
 import type { ClipQuarter } from "../markup/clip";
 import type { FontFamily } from "../pdf/std-fonts";
 import type { Box, Pt } from "../pdf/content";
+import type { HeadSymbol } from "../sprinkler/head-symbol";
 
 export type { Box, Pt };
 
@@ -109,8 +110,8 @@ export type Markup = MarkupBase &
     | { type: "polyline"; points: Pt[] }
     | { type: "polygon"; points: Pt[] }
     | { type: "rectangle"; rect: Box }
-    /** `head`: a sprinkler head's symbol, a ring with a dot in it (founder 2026-12-30). */
-    | { type: "ellipse"; rect: Box; head?: { ring: number; dot: number } }
+    /** `head`: a sprinkler head's symbol, a ring with a dot in it, or a cross on exposed pipe (founder 2026-12-30). */
+    | { type: "ellipse"; rect: Box; head?: HeadSymbol }
     | { type: "arc"; center: Pt; radius: number; startDeg: number; sweepDeg: number }
     | { type: "cloud"; points: Pt[]; intensity: number }
     | ({

@@ -1,7 +1,8 @@
 /**
  * Heads joined to a pipe beside them (founder 2026-12-23): the designer places the heads, then draws
  * the pipe, and every head within the pipe's reach that is on no pipe joins the nearest one, by a
- * flexible hose (a curve) or a straight branch pipe. A connection is worked out from where the head
+ * flexible hose (a curve) or a straight branch pipe. A pipe that takes its heads one by one
+ * (`connect.each`, founder 2026-12-30) joins only those joined by hand (`head.flexi`). A connection is worked out from where the head
  * and the pipe are and never stored: a head dragged out of reach comes off, one dragged near joins,
  * and copying, undo and saving need nothing kept in step. Lengths mm. Framework-free.
  */
@@ -43,7 +44,7 @@ function flexi(a: Point, dir: Point, length: number, t: number, side: number, c:
   });
 }
 
-/** The connections of `heads` to `pipes` (one page's): each head on no pipe to the nearest pipe that connects and reaches it. */
+/** The connections of `heads` to `pipes` (one page's): each head on no pipe to the nearest pipe that takes it and reaches it. */
 export function connectionsOf(pipes: readonly PipeMarkup[], heads: readonly HeadMarkup[], s: PageScale): Connection[] {
   const joining = pipes.filter((p) => p.pipe.connect).map((pipe) => ({ pipe, connect: pipe.pipe.connect!, ...pipeLine(pipe, s) }));
   if (joining.length === 0) return [];
@@ -54,7 +55,7 @@ export function connectionsOf(pipes: readonly PipeMarkup[], heads: readonly Head
     const c = toMm(headCentre(head), s);
     let best: { d: number; at: Point; run: (typeof joining)[number] } | null = null;
     for (const run of joining) {
-      if (run.pipe.pageId !== head.pageId || run.length === 0) continue;
+      if (run.pipe.pageId !== head.pageId || run.length === 0 || (run.connect.each && !head.head.flexi)) continue;
       const n = nearestOn(run.a, run.b, c);
       if (n.d <= run.connect.reach && (!best || n.d < best.d)) best = { d: n.d, at: n.at, run };
     }

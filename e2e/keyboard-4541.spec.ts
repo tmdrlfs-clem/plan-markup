@@ -74,6 +74,11 @@ test("keyboard only: zone, use, Place heads, read the report; axe clean", async 
   await expect(dialog).toBeHidden();
   await expect(page.getByTestId("status-scale")).toHaveText("Scale 1:100");
 
+  // The four ways to design: the first one, and the focus goes on to what comes up.
+  await tabTo(page, panel(page).getByRole("button", { name: /^1\. Heads/ }));
+  await page.keyboard.press("Enter");
+  await expect(panel(page).getByRole("heading", { name: "1. Heads" })).toBeFocused();
+
   // Zone: Polygon room from the panel, four corners with the keyboard pointer, Enter again adds it.
   const polygon = panel(page).getByRole("button", { name: "Polygon room" });
   await tabTo(page, polygon);

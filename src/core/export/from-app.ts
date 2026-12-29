@@ -22,7 +22,7 @@ import { areaCaption, areaCaptionText } from "@/core/measure/area";
 import { circleCaption, circleThrough } from "@/core/measure/circle";
 import { arcGeometry } from "@/core/markup/arc";
 import { dimensionFigure, lengthCaption } from "@/core/measure/length";
-import { HEAD_SYMBOL, headLook, isHead } from "@/core/sprinkler/heads";
+import { headLook, headSymbolOf, isHead } from "@/core/sprinkler/heads";
 import type { Layer as AppLayer } from "@/core/schema/layer";
 import type { Markup as AppMarkup, MarkupStyle } from "@/core/schema/markup";
 
@@ -230,9 +230,10 @@ export function exportMarkup(m: AppMarkup, ctx: ConvertContext): Markup | null {
     case "ellipse":
       if (isHead(m)) {
         const look = headLook(s);
+        const head = headSymbolOf(m);
         const { x, y, width, height } = ellipseBounds(ellipseFrame(m.points));
         const rect: Box = [x, y, x + width, y + height];
-        return { ...base, color: rgbOf(look.color), ...(look.fill ? { fill: rgbOf(look.fill) } : {}), width: (HEAD_SYMBOL.ring * Math.min(width, height)) / 2, type: "ellipse", rect, head: HEAD_SYMBOL };
+        return { ...base, color: rgbOf(look.color), ...(look.fill ? { fill: rgbOf(look.fill) } : {}), width: (head.ring * Math.min(width, height)) / 2, type: "ellipse", rect, head };
       }
       return axisAligned(m.points) ? { ...base, type: "ellipse", rect: box(m.points) } : { ...base, type: "polygon", points: ellipseOutline(ellipseFrame(m.points), 72).map(pt) };
     case "cloud":

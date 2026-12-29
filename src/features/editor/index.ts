@@ -36,13 +36,14 @@ export {
 export type { UndoCommand } from "@/core/undo/stack";
 export { coverageStore, holdCoverage, revealCoverage, resetCoverage, setCoverageOn, setCoverageRules, setCoverageShape } from "./coverage-overlay";
 // Story 9.10: the Sprinkler panel's Head tool.
-export { DIMENSION_KINDS, headDimensionsForPdf, headDimensionsOf, headDimensionsStore, resetHeadDimensions, setDimensionKind, setHeadDimensionsOn } from "./head-dimensions";
+export { DIMENSION_KINDS, headDimensionsForPdf, headDimensionsOf, headDimensionsStore, resetHeadDimensions, setDimensionKind, setHeadDimensionsOn, showHeadDimensions } from "./head-dimensions";
 export { armDimensionPick, dimensionPickStore, switchDimensions } from "./site-dimensions";
-export { MAX_REACH_MM, MAX_SPACING_MM, MIN_REACH_MM, MIN_SPACING_MM, armPipeDraw, choosePipeHeads, pipeDrawStore, pipeSettingsStore, setPipeSettings, type PipeHeads } from "./pipe-draw";
+export { MAX_REACH_MM, MAX_SPACING_MM, MIN_REACH_MM, MIN_SPACING_MM, armPipeDraw, choosePipeJoin, pipeDrawStore, pipeSettingsStore, setPipeSettings, type PipeJoin } from "./pipe-draw";
 export { connectionMarkupsOf } from "./connections";
 export { ADD_WALL_DISTANCES, measureToWalls, wallLook } from "./wall-dimensions";
 export { scaleOfPage } from "./page-scale";
 export { ADD_HEAD_LINE, armGuideDraw, endGuideDraw, guideDrawStore } from "./guide-draw";
+export { SPRINKLER_WAYS, listSprinklerWays, setSprinklerWay, sprinklerWayStore, type SprinklerWay } from "./sprinkler-way";
 export { ADD_HEAD, CALIBRATE_FOR_HEADS, CHANGE_HEAD_HAZARD, CHANGE_ROOM_HAZARD, armHeadPlace, chooseHeadHazard, endHeadPlace, headHazardStore, headPlaceStore, placeHeadAt, setNewHeadHazard } from "./head-place";
 // Story 9.11: rule-break markers.
 export { revealFlag } from "./rule-markers";

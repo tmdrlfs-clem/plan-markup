@@ -159,8 +159,11 @@ import { dimensionAt, pickingDimensions, toggleDimensionAt } from "./site-dimens
 import { scaleOfPage } from "./page-scale";
 import { wallLook, wallsDuring, withWallsOf } from "./wall-dimensions";
 import { makesPipe, notePipeScale, pipeAt, placePipe } from "./pipe-draw";
-import { HEAD_SYMBOL, headLook, isHead } from "@/core/sprinkler/heads";
-import { headAt, headOn, headToDelete, placeHeadAt, placingHeads, zoneUnder } from "./head-place";
+import { connectionMarkups, connectionsOf } from "@/core/sprinkler/connections";
+import { isPipe } from "@/core/sprinkler/pipes";
+import { crossOutline, type HeadSymbol } from "@/core/sprinkler/head-symbol";
+import { headLook, headSymbolOf, isHead, type HeadMarkup } from "@/core/sprinkler/heads";
+import { headAt, headOn, headToDelete, joinedByHand, placeHeadAt, placingHeads, zoneUnder } from "./head-place";
 import { paintRuleMarkers } from "./rule-markers";
 import { ADD_REVISION, placeRevision, revisionAt } from "./revision-tool";
 import { LEGEND_EMPTY, LEGEND_QTY, LEGEND_TEXT, LEGEND_TOTAL, fitSymbol, legendLabel, legendLayout, legendRows, legendScopeMarkups, legendTotal, type LegendRow, type MeasureText } from "@/core/markup/legend";
@@ -521,15 +524,16 @@ function lineEndShape(kind: LineEnding, tip: Point, from: Point, style: MarkupSt
 }
 
 /**
- * Founder 2026-12-30 (their sample): a sprinkler head is a ring with a dot in it on white, its
- * proportions its own (HEAD_SYMBOL), so it reads the same at every zoom; `pts`: its box (device px).
+ * Founder 2026-12-30 (their samples): a sprinkler head is a ring with a dot in it on white, or with a
+ * cross in it on exposed pipe, its proportions its own (`symbol`), so it reads the same at every
+ * zoom; `pts`: its box (device px).
  */
-function paintHead(c: CanvasRenderingContext2D, pts: readonly Point[], style: MarkupStyle, view: LayerView): void {
+function paintHead(c: CanvasRenderingContext2D, pts: readonly Point[], symbol: HeadSymbol, style: MarkupStyle, view: LayerView): void {
   const f = ellipseFrame(pts);
   const radius = Math.min(Math.hypot(f.u.x, f.u.y), Math.hypot(f.v.x, f.v.y));
   if (!(radius > 0)) return;
   // The ring never thinner than a screen pixel.
-  const ring = Math.min(0.4, Math.max(HEAD_SYMBOL.ring, view.dpr / radius));
+  const ring = Math.min(0.4, Math.max(symbol.ring, view.dpr / radius));
   c.save();
   if ((style.opacity ?? 1) < 1) c.globalAlpha = style.opacity ?? 1;
   c.transform(f.u.x, f.u.y, f.v.x, f.v.y, f.centre.x, f.centre.y);
@@ -546,7 +550,13 @@ function paintHead(c: CanvasRenderingContext2D, pts: readonly Point[], style: Ma
   c.arc(0, 0, 1 - ring, 0, 2 * Math.PI);
   c.fillStyle = style.color;
   c.fill("evenodd");
-  disc(HEAD_SYMBOL.dot, style.color);
+  if ("dot" in symbol) disc(symbol.dot, style.color);
+  else {
+    c.beginPath();
+    crossOutline(symbol.cross).forEach((p, i) => (i === 0 ? c.moveTo(p.x, p.y) : c.lineTo(p.x, p.y)));
+    c.closePath();
+    c.fill();
+  }
   c.restore();
 }
 
@@ -1309,7 +1319,7 @@ function paintList(c: CanvasRenderingContext2D, markups: readonly Markup[], view
       // Story 5.5: an ellipse's outline lies inside its box's corners.
       const outline = any.type === "ellipse" || any.type === "arc" ? devicePoints(outlinePoints(any), view) : pts;
       if (selected.has(any.id)) strokeSelection(c, outline, view);
-      if (isHead(any)) paintHead(c, pts, headLook(any.style), view);
+      if (isHead(any)) paintHead(c, pts, headSymbolOf(any), headLook(any.style), view);
       else if (any.type === "arc") strokeShape(c, "polyline", outline, any.style, view);
       else strokeShape(c, any.type, pts, any.style, view);
       continue;
@@ -1359,6 +1369,14 @@ const PICK_DIMENSION_PX = 8;
 /** Ids for the pipe being drawn and its heads: the same each time, and none of a stored markup's. */
 const ghostId = (n: number) => `00000000-0000-7000-9000-${n.toString(16).padStart(12, "0")}`;
 
+/** The hoses and branches from the page's pipes to `head`, one that is not stored as it is given here. */
+function hosesTo(head: HeadMarkup | null, view: LayerView): Markup[] {
+  const scale = head ? scaleOfPage(head.pageId) : null;
+  if (!head || !scale) return [];
+  const pipes = pageMarkups(editorStore.getState(), view.documentId, head.pageId).filter(isPipe);
+  return connectionMarkups(connectionsOf(pipes, [head], scale), scale);
+}
+
 /**
  * Founder 2026-12-22: the pipe a second click would add: its heads with their coverage (or the hoses
  * and branches to the heads it joins), the distances along it and to the pipes beside it, and its
@@ -1376,7 +1394,8 @@ function paintPipeGhost(c: CanvasRenderingContext2D, view: LayerView, from: Poin
   paintMarkupsPreview(c, [...joins, ...ghost, ...openDimensionsOf([...stored, ...ghost], () => ({ calibration, userUnit: view.userUnit }), pipe.id)], view, calibration);
   const length = lengthCaption(pipe.points, calibration, view.userUnit);
   const count = pipe.pipe.connect ? joins.length : heads.length;
-  const text = `${length.text} · ${count} ${count === 1 ? "head" : "heads"}`;
+  // A pipe that takes its heads one by one has none while it is drawn.
+  const text = pipe.pipe.connect?.each ? length.text : `${length.text} · ${count} ${count === 1 ? "head" : "heads"}`;
   liveLabel(c, view.toDevice(to), text, length.scaled, view);
   return text;
 }
@@ -1504,6 +1523,10 @@ export const measurePainter: MarkupPainter = {
         // Not on a head that is there, nor while one is dragged (founder 2026-12-30).
         const free = pointer !== null && !selectGestureActive() && !headOn(pointer, view.documentId, view.pageIndex) && !onSelectionHandle(pointer, view);
         const ghost = pointer && free ? headAt(pointer, view.documentId, view.pageIndex) : null;
+        // Founder 2026-12-30: the hose this head would get, or the one a head that is there would.
+        const under = pointer && !free && !selectGestureActive() ? headOn(pointer, view.documentId, view.pageIndex) : null;
+        const hose = hosesTo(ghost ?? (under ? joinedByHand(under, view.documentId) : null), view);
+        if (hose.length > 0) paintMarkupsPreview(c, hose, view, calibrationOf(view.documentId, view.pageIndex));
         if (ghost && pointer) {
           // How far this head would cover, before it is placed (founder 2026-12-22).
           paintGhostCoverage(c, view, ghost, zoneUnder(pointer, view.documentId, view.pageIndex), calibrationOf(view.documentId, view.pageIndex));

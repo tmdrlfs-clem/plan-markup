@@ -14,7 +14,7 @@ import { uuidv7 } from "@/core/ids/uuid";
 import { translateMarkup, type Point } from "@/core/markup/geometry";
 import type { Markup, MarkupStyle, PipeConnect, PipeMeta } from "@/core/schema/markup";
 
-import { HEAD_DIAMETER_MM, headCentre, isHead, manualHead, toMm, toPage, type HeadMarkup, type PageScale } from "./heads";
+import { HEAD_DIAMETER_MM, headCentre, isHead, manualHead, toMm, toPage, type HeadMarkup, type HeadOf, type PageScale } from "./heads";
 import type { Hazard } from "./rules/rules";
 
 export type PipeMarkup = Extract<Markup, { type: "line" }> & { pipe: PipeMeta };
@@ -103,6 +103,7 @@ export function ontoPipeDelta(from: Point, d: Point, pipes: readonly PipeMarkup[
 /**
  * The pipe from `from` to `to` (page points) and its heads, for `hazard`; the pipe first, so the heads
  * are drawn over it. No head comes up where one of `there` already is (a pipe that runs on from another).
+ * `of`: what the heads are (on exposed pipe).
  */
 export function pipeWithHeads(
   from: Point,
@@ -114,6 +115,7 @@ export function pipeWithHeads(
   createdAt: string,
   there: readonly HeadMarkup[] = [],
   newId: () => string = uuidv7,
+  of: HeadOf = {},
 ): [PipeMarkup, ...HeadMarkup[]] {
   const pipe: PipeMarkup = { id: newId(), pageId, createdAt, type: "line", style: PIPE_STYLE, subject: PIPE_SUBJECT, points: [from, to], pipe: { spacing: run.spacing, ...(run.connect ? { connect: run.connect } : {}) } };
   if (run.connect) return [pipe];
@@ -122,7 +124,7 @@ export function pipeWithHeads(
   const free = pipePositions(length, run)
     .map((t) => along(a, b, t))
     .filter((p) => !taken.some((q) => Math.hypot(p.x - q.x, p.y - q.y) <= PIPE_REACH_MM));
-  return [pipe, ...free.map((p) => manualHead(p, pageId, null, hazard, s, newId(), createdAt))];
+  return [pipe, ...free.map((p) => manualHead(p, pageId, null, hazard, s, newId(), createdAt, of))];
 }
 
 export type ScaleOf = (pageId: string) => PageScale | null;
