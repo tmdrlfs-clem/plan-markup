@@ -32,6 +32,7 @@ let uninstall: () => void;
 const heads = () => markupsOf(editorStore.getState(), SHA).filter(isHead);
 
 beforeEach(() => {
+  headHazardStore.setState({ hazard: "OH1" });
   viewerStore.setState({ tabId: "t1", documentId: SHA, openSeq: 1, pageIndex: 0, pages: [{ width: 842, height: 595, rotate: 0 }], calibrations: { [PAGE]: CAL } });
   a = newZone({ id: "00000000-0000-7000-8000-0000000000a1", pageId: PAGE, createdAt: "2026-11-12T00:00:00.000Z", outer: ring(100, 100, 200, 150), holes: [] }, [], CAL);
   setDocMarkups(SHA, [a]);
@@ -41,7 +42,6 @@ beforeEach(() => {
 afterEach(() => {
   uninstall();
   endHeadPlace();
-  headHazardStore.setState({ hazard: "OH1" });
   setTool("select");
   resetEditor();
   clearUndo();

@@ -39,6 +39,7 @@ const draw = (length: number, y = 200) => {
 };
 
 beforeEach(() => {
+  headHazardStore.setState({ hazard: "OH1" });
   viewerStore.setState({ tabId: "t1", documentId: SHA, openSeq: 1, pageIndex: 0, pages: [{ width: 842, height: 595, rotate: 0 }], calibrations: { [PAGE]: CAL } });
   setDocMarkups(SHA, []);
   uninstall = installMeasureTools();
@@ -49,7 +50,6 @@ afterEach(() => {
   endPipeDraw();
   endGuideDraw();
   endHeadPlace();
-  headHazardStore.setState({ hazard: "OH1" });
   setPipeSettings({ spacing: null, first: 0, heads: "along", reach: 1500 });
   setTool("select");
   resetHeadDimensions();
