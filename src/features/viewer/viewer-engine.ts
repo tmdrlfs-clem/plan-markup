@@ -2123,7 +2123,7 @@ export class ViewerEngine {
     const painter = markupPainter();
     const view = this.layerView();
     if (!painter?.selectionKey || !view) return false;
-    const at = { documentId: view.documentId, pageIndex: view.pageIndex, view };
+    const at = { documentId: view.documentId, pageIndex: view.pageIndex, view, pointer: this.pointerScreen ? this.screenToUser(this.pointerScreen) : null };
     if (key === "paste" || key === "paste-in-place") {
       const where = this.screenToUser(this.pointerScreen ?? { x: this.viewport.width / 2, y: this.viewport.height / 2 });
       return !!where && painter.selectionKey({ kind: "paste", inPlace: key === "paste-in-place", at: where }, at);

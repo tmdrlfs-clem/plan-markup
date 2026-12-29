@@ -61,7 +61,7 @@ async function expectUndo(page: Page, label: string) {
 /** Drags a rectangle from (x0, y0) to (x1, y1) with R. */
 async function rectangle(page: Page, x0: number, y0: number, x1: number, y1: number) {
   await press(page, "r");
-  await expect(page.getByText(/^Rectangle: drag from one corner/)).toBeVisible();
+  await expect(page.getByText(/^Rectangle: drag from corner to corner/)).toBeVisible();
   await stable(page);
   const a = await screenOf(page, x0, y0);
   const b = await screenOf(page, x1, y1);

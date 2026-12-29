@@ -20,6 +20,7 @@ vi.mock("./actions", () => ({
   addTool: vi.fn(),
 }));
 
+import { TILE_SIZE_KEY, rememberedTileSize, setTileSize } from "./tile-size";
 import { EMPTY_TOOL_CHEST, ToolChestPanel, setToolChestOwner, toolChestStore } from "./tool-chest-panel";
 
 const A: ToolSet = { id: "a", name: "Sprinkler", position: 1, tools: [tool("1", "Pendant"), tool("2", "Upright")] };
@@ -61,6 +62,31 @@ describe("Tool Chest panel (Story 7.1)", () => {
     expect(screen.getAllByTestId("tool").map((t) => t.textContent)).toEqual(["Pendant", "Upright"]);
     await user.click(screen.getByRole("button", { name: "Sprinkler (2)" }));
     expect(screen.queryAllByTestId("tool")).toHaveLength(0);
+  });
+
+  it("founder 2026-12-30: the slider under the sets sizes the tools; small ones are pictures alone, still named; kept in this browser", async () => {
+    setTileSize(48);
+    const user = setup([A, B]);
+    await screen.findAllByTestId("tool-set");
+    const sizes = () => screen.getAllByTestId("tool-preview").map((c) => c.style.width);
+    expect(sizes()).toEqual(["48px", "48px"]);
+    const thumb = screen.getByRole("slider", { name: "Tool size" });
+    expect(thumb).toHaveAttribute("aria-valuetext", "48 px");
+    await user.click(screen.getByRole("button", { name: "Smaller tools" }));
+    await vi.waitFor(() => expect(sizes()).toEqual(["40px", "40px"]));
+    expect(screen.getAllByTestId("tool").map((t) => t.textContent)).toEqual(["", ""]);
+    expect(screen.getByRole("button", { name: "Pendant" })).toBeTruthy();
+    thumb.focus();
+    await user.keyboard("{End}");
+    await vi.waitFor(() => expect(sizes()).toEqual(["96px", "96px"]));
+    expect(screen.getAllByTestId("tool").map((t) => t.textContent)).toEqual(["Pendant", "Upright"]);
+    expect(screen.getByRole("button", { name: "Larger tools" })).toHaveAttribute("aria-disabled", "true");
+    expect(rememberedTileSize()).toBe(96);
+    localStorage.setItem(TILE_SIZE_KEY, "7000");
+    expect(rememberedTileSize()).toBe(96);
+    localStorage.setItem(TILE_SIZE_KEY, "x");
+    expect(rememberedTileSize()).toBe(48);
+    setTileSize(48);
   });
 
   it("instant search filters sets and tools and opens the groups", async () => {

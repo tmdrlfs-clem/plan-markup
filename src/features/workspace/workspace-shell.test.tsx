@@ -21,6 +21,7 @@ import {
 import { storageKey } from "./layout-persistence";
 import { DEFAULT_LAYOUT, SLOT_MEMBERS, defaultLayout, moveItem, setHidden } from "./tool-layout";
 import { toolLayoutKey, toolLayoutStore } from "./tool-layout-store";
+import { hiddenToolHints } from "./tool-hint";
 import { SLOTS, layoutItemInfo } from "./tool-rail";
 import { BANNER_DISMISSED_KEY } from "./narrow-banner";
 import { WorkspaceShell } from "./workspace-shell";
@@ -92,18 +93,44 @@ afterEach(() => {
 });
 
 describe("Length snapping preview (Story 4.1)", () => {
-  it("arming Length shows what it does in the HintBar, with a note on a page snapped only in part; another tool hides it", async () => {
+  it("arming Length says how it works over the drawing, with a note on a page snapped only in part; another tool hides it; Hide keeps it away", async () => {
     const { user } = setup();
     act(() => {
       openDocument(new File(["%PDF"], "a.pdf", { type: "application/pdf" }));
       viewerStore.setState({ status: "ready", pageCount: 1, zoom: 64 });
     });
     await user.click(screen.getByRole("radio", { name: "Length" }));
-    expect(hintStore.getState().hint?.text).toMatch(/^Length: click the start and the end point/);
-    act(() => viewerStore.setState({ snapPartial: true }));
-    expect(hintStore.getState().hint?.text).toMatch(/snapping covers only part of its linework/);
-    await user.click(screen.getByRole("radio", { name: "Select" }));
+    expect(screen.getByTestId("tool-hint")).toHaveTextContent(/^Length: click the start, then the end\./);
+    // Over the drawing, not a bar that moves it.
+    expect(screen.getByRole("main")).toContainElement(screen.getByTestId("tool-hint"));
     expect(hintStore.getState().hint).toBeNull();
+    act(() => viewerStore.setState({ snapPartial: true }));
+    expect(screen.getByTestId("tool-hint")).toHaveTextContent(/snapping covers only part of its linework/);
+    await user.click(screen.getByRole("radio", { name: "Select" }));
+    expect(screen.queryByTestId("tool-hint")).not.toBeInTheDocument();
+    await user.click(screen.getByRole("radio", { name: "Length" }));
+    await user.click(screen.getByRole("button", { name: "Hide this hint" }));
+    expect(screen.queryByTestId("tool-hint")).not.toBeInTheDocument();
+    await user.click(screen.getByRole("radio", { name: "Pan" }));
+    await user.click(screen.getByRole("radio", { name: "Length" }));
+    expect(screen.queryByTestId("tool-hint")).not.toBeInTheDocument();
+    act(() => hiddenToolHints.setState({ hidden: [] }));
+  });
+
+  it("the menus open the Tool Chest and Sprinkler panels, and so does the rail's Sprinkler button (design review 2026-12-30)", async () => {
+    const { user } = setup();
+    act(() => {
+      openDocument(new File(["%PDF"], "a.pdf", { type: "application/pdf" }));
+      viewerStore.setState({ status: "ready", pageCount: 1, zoom: 64 });
+    });
+    await user.click(screen.getByRole("menuitem", { name: "Tools" }));
+    await user.click(await screen.findByRole("menuitem", { name: /^Sprinkler/ }));
+    expect(screen.getByRole("complementary", { name: "Sprinkler" })).toBeInTheDocument();
+    await user.click(screen.getByRole("menuitem", { name: "Tools" }));
+    await user.click(await screen.findByRole("menuitem", { name: /^Tool Chest/ }));
+    expect(screen.getByRole("complementary", { name: "Tool Chest" })).toBeInTheDocument();
+    await user.click(screen.getByRole("radio", { name: "Sprinkler tools" }));
+    expect(screen.getByRole("complementary", { name: "Sprinkler" })).toBeInTheDocument();
   });
 
   it("the measuring tools share one slot: the menu arms any of them and the slot shows the last armed", async () => {

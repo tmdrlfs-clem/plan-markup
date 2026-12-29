@@ -35,11 +35,17 @@ describe("ToggleButton", () => {
     expect(onPressedChange).toHaveBeenCalledTimes(2);
   });
 
-  it("marks the pressed state with an accent fill and an inset bar, not colour alone", () => {
-    render(<ToggleButton label="Snap" icon={Magnet} defaultPressed />);
-    const cls = screen.getByRole("button", { name: "Snap" }).className;
-    expect(cls).toContain("aria-pressed:bg-accent");
-    expect(cls).toContain("aria-pressed:shadow-[inset_0_-2px_0_0_var(--accent-fg)]");
+  it("marks a switch that is on softly and the tool in use with the accent fill, both with an inset bar", () => {
+    render(
+      <>
+        <ToggleButton label="Snap" icon={Magnet} defaultPressed />
+        <ToggleButton label="Painter" icon={Ruler} look="fill" defaultPressed />
+      </>,
+    );
+    const soft = screen.getByRole("button", { name: "Snap" });
+    expect(soft).toHaveClass("aria-pressed:bg-accent-soft", "aria-pressed:shadow-[inset_0_-2px_0_0_var(--accent)]");
+    expect(soft).not.toHaveClass("aria-pressed:bg-accent");
+    expect(screen.getByRole("button", { name: "Painter" })).toHaveClass("aria-pressed:bg-accent", "aria-pressed:shadow-[inset_0_-2px_0_0_var(--accent-fg)]");
   });
 
   it("does not toggle while disabled but stays focusable", async () => {

@@ -175,7 +175,7 @@ export function FlattenDialog() {
       open
       onOpenChange={(o) => (o || busy ? undefined : close())}
       title="Flatten markups into the drawing?"
-      description={`${n} become part of the drawing and can no longer be edited. Unflatten (File menu) or Ctrl+Z brings them back. Zones and guides stay editable. The PDF on your computer is not changed until you Save as….`}
+      description={`${n} become part of the drawing and can no longer be edited. Unflatten (File menu) or Ctrl+Z brings them back. Rooms and guides stay editable. The PDF on your computer is not changed until you Save as….`}
       size="sm"
       footer={
         <DialogFooter

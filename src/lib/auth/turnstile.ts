@@ -21,6 +21,12 @@ export function turnstileRequired(env: Record<string, string | undefined> = proc
   return { secret, required: secret !== null || env.VERCEL_ENV === "production" };
 }
 
+/** Whether a person can sign up here: production without a secret refuses every sign-up (verifyTurnstile). */
+export function signUpOpen(env: Record<string, string | undefined> = process.env): boolean {
+  const { secret, required } = turnstileRequired(env);
+  return !required || secret !== null;
+}
+
 /**
  * Verifies a Turnstile token (Story 10.1, NFR14). Tokens are single-use, so
  * the form gets a fresh widget after every submit.

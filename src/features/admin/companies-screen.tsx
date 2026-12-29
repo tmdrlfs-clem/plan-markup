@@ -1,3 +1,4 @@
+import { TableScroll } from "@/components/ui/table-scroll";
 import { ADMIN_COMPANIES_LIMIT, type AdminCompanyRow } from "@/lib/db/admin-companies";
 import { CreateCompanyForm } from "./create-company-form";
 import { PlanSelect } from "./plan-select";
@@ -60,7 +61,7 @@ export function CompaniesScreen({ companies }: { companies: AdminCompanyRow[] })
 
       <CreateCompanyForm />
 
-      <div className="overflow-x-auto rounded border border-border bg-surface-2 shadow-1">
+      <TableScroll label="Companies">
         <table className="w-full min-w-[700px] table-fixed border-collapse">
           <caption className="sr-only">Companies</caption>
           <colgroup>
@@ -98,7 +99,7 @@ export function CompaniesScreen({ companies }: { companies: AdminCompanyRow[] })
         {companies.length === 0 ? (
           <p className="border-t border-border px-4 py-10 text-center text-ad-sm text-muted">No companies yet. Create the first one above.</p>
         ) : null}
-      </div>
+      </TableScroll>
 
       <p role="status" className="text-ad-sm text-muted">
         {companies.length === 1 ? "1 company" : `${companies.length} companies`}

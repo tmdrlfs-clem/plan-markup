@@ -106,7 +106,7 @@ export function SheetDemo() {
         <span className="lp-tab-bar" aria-hidden="true" />
       </div>
 
-      <div className="lp-canvas" id="lp-sheet" role="tabpanel" aria-labelledby={`lp-tab-${job.id}`}>
+      <div className="lp-canvas" id="lp-sheet" role="tabpanel" tabIndex={0} aria-labelledby={`lp-tab-${job.id}`}>
         <svg className="lp-sheet" viewBox={`0 0 ${SHEET_W} ${SHEET_H}`} role="img" aria-label={job.alt}>
           <SheetBase revision="B" />
           <g className={job.id === "takeoff" ? "lp-layer is-on" : "lp-layer"}>

@@ -9,6 +9,7 @@ import { cx } from "@/components/ui/cx";
 import { IconButton } from "@/components/ui/icon-button";
 import { toAriaKeyShortcuts } from "@/components/ui/shortcut";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { MiddleTruncate } from "@/components/ui/middle-truncate";
 import { Tooltip } from "@/components/ui/tooltip";
 import { TAB_SHORTCUTS, resolveTabKey } from "@/core/documents/tabs";
 
@@ -141,7 +142,7 @@ function DocumentTabItem({
       <ContextMenuTrigger asChild tabIndex={undefined}>
         <div
           data-tab-item=""
-          className={cx("group relative flex max-w-[220px] min-w-0 shrink-0 items-center", active ? "bg-surface-0" : "hover:bg-surface-3")}
+          className={cx("group relative flex max-w-[280px] min-w-0 shrink-0 items-center", active ? "bg-surface-0" : "hover:bg-surface-3")}
           // A middle click closes; its mousedown would start the browser's autoscroll.
           onMouseDown={(event) => event.button === 1 && event.preventDefault()}
           onAuxClick={onAuxClick}
@@ -156,7 +157,7 @@ function DocumentTabItem({
               className="flex min-w-0 items-center gap-1.5 pr-8"
             >
               {tab.failed ? <FileWarning aria-hidden="true" size={14} className="shrink-0 text-danger" /> : null}
-              <span className="truncate">{tab.title}</span>
+              <MiddleTruncate text={tab.title} />
               {loading ? <span className="sr-only">, loading</span> : null}
               {tab.failed ? <span className="sr-only">, could not be opened</span> : null}
             </TabsTrigger>

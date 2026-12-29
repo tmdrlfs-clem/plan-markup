@@ -12,6 +12,7 @@ import { RefreshCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Popover } from "@/components/ui/popover";
 import { StatusBarItem, type StatusTone } from "@/components/ui/status-bar-item";
+import { formatTime } from "@/lib/date-time";
 
 import { saveNow, saveStatusStore, type SaveStatus } from "./sync";
 
@@ -35,7 +36,7 @@ export function saveLabel(status: SaveStatus): { label: string; tone: StatusTone
 
 function savedAt(ms: number | null): string {
   if (ms === null) return "Not saved yet in this session";
-  return `Last saved at ${new Date(ms).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" })}`;
+  return `Last saved at ${formatTime(ms)}`;
 }
 
 export function SaveIndicator() {

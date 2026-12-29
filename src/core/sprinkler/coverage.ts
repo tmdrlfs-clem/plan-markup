@@ -2,7 +2,8 @@
  * Story 9.9 (FR75, UX-DR25): each head's coverage polygon, for the coverage overlay. Framework-free, mm.
  *
  * A head covers what it can see within its coverage shape:
- * - `circle` (default): radius Rc = ½·√(Smax² + (Amax/Smax)²), the oracle's coverage radius;
+ * - `circle` (default): radius Rc = ½·√(Smax² + (Amax/Smax)²), the oracle's coverage radius (what is
+ *   checked and hatched); the circle drawn is half the maximum spacing (circleRadiusMm);
  * - `square`: the square inscribed in that circle (side Rc·√2, so its area is about Amax), turned to the
  *   zone's longest outline edge.
  * Walls, columns and shafts all block the spray, so each polygon is the shape clipped by the head's
@@ -25,6 +26,16 @@ export function coverageRadiusMm(rule: { Smax: number; Amax: number }): number {
   const S = rule.Smax * 1000;
   const L = (rule.Amax * 1e6) / S;
   return Math.sqrt(S * S + L * L) / 2;
+}
+
+/**
+ * Founder 2026-12-30 ("why is the ELH circle 3.2 m"): the radius (mm) of the circle a head is drawn
+ * with, half the maximum spacing: two circles that touch are at the maximum spacing, and one that
+ * touches a wall is at the maximum wall distance (half the spacing too). Rc, the farthest point of
+ * the largest cell four heads can make, stays what gaps are found with.
+ */
+export function circleRadiusMm(rule: { Smax: number }): number {
+  return rule.Smax * 500;
 }
 
 const ARC_STEP = (2 * Math.PI) / 96; // 3.75°: an arc's chord is within 0.06 % of Rc

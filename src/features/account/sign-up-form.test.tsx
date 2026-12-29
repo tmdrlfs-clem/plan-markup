@@ -16,7 +16,7 @@ vi.mock("react", async (importOriginal) => {
   return { ...actual, useActionState: () => [action.state, vi.fn(), false] };
 });
 
-import { LINK_INVALID_NOTICE, SignInForm } from "./sign-in-form";
+import { BY_INVITATION, LINK_INVALID_NOTICE, SignInForm } from "./sign-in-form";
 import { PASSWORD_MESSAGES } from "./sign-up-schema";
 import { SENT_HEADING, SignUpForm } from "./sign-up-form";
 import { ForgotPasswordForm, ResetLinkNeeded, ResetPasswordForm, RESET_SENT_HEADING } from "./password-reset-forms";
@@ -64,6 +64,13 @@ describe("SignInForm (Story 10.1 additions)", () => {
     render(<SignInForm next="/workspace" linkInvalid />);
     expect(screen.getByRole("link", { name: "Create an account" })).toHaveAttribute("href", "/sign-up");
     expect(screen.getByRole("alert")).toHaveTextContent(LINK_INVALID_NOTICE);
+  });
+
+  it("says accounts come by invitation where sign-up is not open", () => {
+    action.state = { status: "idle" };
+    render(<SignInForm next="/workspace" signUpOpen={false} />);
+    expect(screen.queryByRole("link", { name: "Create an account" })).not.toBeInTheDocument();
+    expect(screen.getByText(BY_INVITATION)).toBeInTheDocument();
   });
 });
 

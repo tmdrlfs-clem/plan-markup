@@ -35,7 +35,7 @@ export function flagLabel(f: Flag): string {
     case "AREA_LOCAL":
       return v !== undefined && l !== undefined ? `Cell ${m2(v)} > ${m2(l)}` : "Head's area";
     case "OUTSIDE":
-      return "Outside zone";
+      return "Outside room";
     case "IN_KEEPOUT":
       return "In keep-out";
     case "NO_HEADS":

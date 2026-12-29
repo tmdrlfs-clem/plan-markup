@@ -23,24 +23,26 @@ import { memo, useEffect, useMemo, useRef, useState } from "react";
 import { useStore } from "zustand";
 
 import { AlertDialog } from "@/components/ui/alert-dialog";
-import { Button } from "@/components/ui/button";
+import { Button, type ButtonProps } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { NumberField } from "@/components/ui/number-field";
 import { Select } from "@/components/ui/select";
+import { Tooltip } from "@/components/ui/tooltip";
 import { cx } from "@/components/ui/cx";
 import { pageIdOf, type Calibration } from "@/core/calibration/calibration";
 import { markupBounds } from "@/core/markup/geometry";
 import { HOLE_TAGS, type HoleTag, type ZoneMarkup } from "@/core/schema/markup";
 import type { OracleReport } from "@/core/sprinkler/oracle";
 import { ADVISORY_NOTICE, reportRows, ruleBreaks, zoneStatus, type ZoneStatus } from "@/core/sprinkler/report";
-import { HAZARDS, coverageRadius, rowSpacingLimit, rulesetLabel, type Hazard, type HazardRule, type RuleSet, type RuleSetRef, type UseHazardMap } from "@/core/sprinkler/rules/rules";
+import { HAZARDS, rowSpacingLimit, rulesetLabel, type Hazard, type HazardRule, type RuleSet, type RuleSetRef, type UseHazardMap } from "@/core/sprinkler/rules/rules";
 import { MAPPING_SOURCE_LABELS, figureRows, figuresOf, useOptions, type MappingSource } from "@/core/sprinkler/use-map";
 import { HOLE_TAG_LABELS, ZONE_COLOR, formatZoneArea, holeTagOf, isZone, mappingChange, withHoleTag, withUse, zoneAreaM2, zoneChecklist, zoneHazard } from "@/core/sprinkler/zone";
 import { openCalibrate } from "@/features/calibration";
-import { MAX_REACH_MM, MAX_SPACING_MM, MIN_REACH_MM, MIN_SPACING_MM, armPipeDraw, choosePipeHeads, measureToWalls, pipeDrawStore, pipeSettingsStore, setPipeSettings, chooseHeadHazard, headHazardStore, revealFlag, armGuideDraw, guideDrawStore, DIMENSION_KINDS, armDimensionPick, dimensionPickStore, headDimensionsStore, setDimensionKind, setHeadDimensionsOn, switchDimensions, armHeadPlace, coverageStore, editorStore, executeOp, headPlaceStore, markupsOf, armZoneDraw, setCoverageOn, setCoverageShape, setSelection, zoneDrawStore, type PipeHeads } from "@/features/editor";
+import { MAX_REACH_MM, MAX_SPACING_MM, MIN_REACH_MM, MIN_SPACING_MM, armPipeDraw, choosePipeHeads, measureToWalls, pipeDrawStore, pipeSettingsStore, setPipeSettings, chooseHeadHazard, setNewHeadHazard, headHazardStore, revealFlag, armGuideDraw, guideDrawStore, DIMENSION_KINDS, armDimensionPick, dimensionPickStore, headDimensionsStore, setDimensionKind, setHeadDimensionsOn, switchDimensions, armHeadPlace, coverageStore, editorStore, executeOp, headPlaceStore, markupsOf, armZoneDraw, setCoverageOn, setCoverageShape, setSelection, zoneDrawStore, type PipeHeads } from "@/features/editor";
 import { FirstUseTip } from "@/features/tips";
 import { hasDocument, setTool, viewerCommands, viewerStore } from "@/features/viewer";
 
+import { circleRadiusMm } from "@/core/sprinkler/coverage";
 import { freeHeads, headsOfZone, isHead, placedWith } from "@/core/sprinkler/heads";
 import { isPipe } from "@/core/sprinkler/pipes";
 import type { DimensionKind } from "@/core/sprinkler/dimensions";
@@ -57,29 +59,35 @@ import { loadUseMap, useMapStore } from "./use-map-store";
 
 export const CALIBRATE_FIRST = "Calibrate this page first";
 export const CALIBRATE_FIRST_HINT = "Head coverage and spacing are in real units, so the sprinkler tools need this page's scale.";
-export const ZONES_TIP = "Click a room's corners to make a zone; click the first corner again, or hold the last click, to close it. Each zone takes a use; the use sets its hazard class.";
+export const ZONES_TIP = "Click a room's corners to outline it; click the first corner again, or hold the last click, to close it. Each room takes a use; the use sets its hazard class.";
 export const NO_ZONES = "No rooms outlined on this page.";
-export const ROOM_CHECK_HINT = "Optional: outline a room to check its heads for spacing, walls, area per head and gaps.";
+export const ROOM_CHECK_HINT = "Outline one on the inside faces of its walls: its heads are measured to them and checked for spacing, walls, area per head and gaps.";
+export const RECTANGLE_ZONE_HINT = "Click one corner of the room, then the opposite one, on the inside faces of its walls. Esc to stop.";
+export const POLYGON_ZONE_HINT = "For a room that is not a rectangle: click its corners, and close on the first one or hold the last click. Esc to stop.";
 export const CHANGE_HOLE_TAG = "Change hole tag";
 export const CHANGE_USE = "Change use";
 export const UNMAPPED_USE = "This use is not in the mapping. Choose a use to set the hazard class.";
 export const DRAFT_MAPPING = "draft, not yet verified";
-export const COVERAGE_HINT = "Show how far each head covers; in an outlined room, areas no head covers are hatched";
-export const PLACE_HEADS_HINT = "Auto place heads: lays heads out by the rules in the selected zones, or in every zone on this page when none is selected";
+export const COVERAGE_HINT = "Show each head's circle, half the maximum spacing: circles that touch are at the maximum spacing. In an outlined room, areas no head covers are hatched.";
+export const PLACE_HEADS_HINT = "Lays heads out by the rules in the selected rooms, or in every room on this page when none is selected.";
 /** Story 9.11: status changes are announced once they have held this long (ms). */
 export const ANNOUNCE_DELAY_MS = 600;
-export const DIMENSIONS_HINT = "Show the distances between heads and pipes (red: outside the spacing rules), and to the walls, sized to read on an A3 print; what is shown is exported and printed";
+export const DIMENSIONS_HINT = "Show the distances between heads and pipes (red: outside the spacing rules) and to the walls, sized to read on an A3 print. What is shown is exported and printed.";
 /** Founder 2026-12-23: which site dimensions are shown. */
 export const DIMENSION_KIND_LABELS: Readonly<Record<DimensionKind, string>> = { heads: "Between heads", walls: "To walls", pipes: "Pipes" };
-export const CHOOSE_DIMENSIONS_HINT = "Choose: click a dimension to switch it off; those switched off are faint, click one to switch it on again (Esc to stop)";
+export const CHOOSE_DIMENSIONS_HINT = "Click a dimension to switch it off; those switched off are faint, click one to switch it on again. Esc to stop.";
 export const ADD_HEAD_LINE_HINT =
-  "Add head line: draw a line in a zone where a row of heads should run (along the lights, say). A line across it marks where heads go along the row. Auto place heads then follows the lines. Esc to stop.";
-export const ADD_HEAD_HINT = "Head: click to add a head; the circle shows how far it covers (Esc to stop). Drag a head to move it; Delete removes it.";
+  "Draw a line in a room where a row of heads should run (along the lights, say). A line across it marks where heads go along the row. Auto place heads then follows the lines. Esc to stop.";
+export const ADD_HEAD_HINT = "Click to add a head; its circle is half the maximum spacing. Drag a head to move it; Delete removes the one under the pointer, or the last one added. Esc to stop.";
 
-export const ADD_PIPE_HINT = "Pipe: click its start, stretch it and click its end; heads come up along it at the head spacing, or the heads beside it are connected (Esc to stop). Drag an end later to make it longer or shorter.";
+export const ADD_PIPE_HINT = "Click its start, stretch it and click its end; heads come up along it at the head spacing, or the heads beside it are connected. Drag an end later to make it longer or shorter. Esc to stop.";
 
 export const TO_WALLS_HINT =
-  "To walls: adds the distances from the selected heads (or all of the page's) to the nearest walls, red when over the maximum. The walls are found from the drawing's lines: drag an end that is wrong onto the right line.";
+  "Guesses the walls from the drawing's lines and adds the distances from the selected heads (or all of the page's) to them, red when over the maximum. Check each one: drag an end that is wrong onto the right line, or outline the room instead.";
+/** Why To walls is off. */
+export const TO_WALLS_NEEDS_HEADS = "Add a head first: To walls measures from the heads on this page";
+/** Founder 2026-12-30: measured on the firm's own sheets, the walls found are often not the right ones, so the figures say they are a guess for as long as they are there. */
+export const WALLS_GUESS_NOTE = "To walls distances are a guess from the drawing's lines. Check each one before you print: drag an end that is wrong onto the right line, or outline the room to measure to its walls.";
 /** What a drawn pipe does about heads (founder 2026-12-23). */
 export const PIPE_HEADS_OPTIONS: readonly { value: PipeHeads; label: string }[] = [
   { value: "along", label: "New heads" },
@@ -90,15 +98,15 @@ export const CONNECT_NOTE = "Place the heads first, then draw the pipe: heads th
 
 /** Story 9.10 (UX-DR24): the re-run confirmation's title, e.g. "Re-place 2 zones, keep 3 edited heads". */
 export function replaceTitle(s: PlaceScope): string {
-  return `Re-place ${plural(s.replaced, "zone")}${s.kept > 0 ? `, keep ${plural(s.kept, "edited head")}` : ""}`;
+  return `Re-place ${plural(s.replaced, "room")}${s.kept > 0 ? `, keep ${plural(s.kept, "edited head")}` : ""}`;
 }
 
 export function replaceDescription(s: PlaceScope): string {
   const fresh = s.zones - s.replaced;
   return [
-    `Heads the engine placed in ${s.replaced === 1 ? "this zone are" : "these zones are"} removed and placed again.`,
+    `Heads the engine placed in ${s.replaced === 1 ? "this room are" : "these rooms are"} removed and placed again.`,
     s.kept > 0 ? `Heads you moved or added stay where they are, and the engine places around them.` : "",
-    fresh > 0 ? `${plural(fresh, "zone")} without heads ${fresh === 1 ? "is" : "are"} placed too.` : "",
+    fresh > 0 ? `${plural(fresh, "room")} without heads ${fresh === 1 ? "is" : "are"} placed too.` : "",
   ]
     .filter(Boolean)
     .join(" ");
@@ -108,9 +116,17 @@ const INFEASIBLE_CODES: ReadonlySet<ZoneErrorCard["code"]> = new Set(["NO_ADMISS
 
 const metres = (m: number) => `${Number(m.toFixed(2))} m`;
 
-/** The figures a head is laid out by, under the hazard class: "Covers 2.5 m radius · max spacing 4 m · max 12 m² per head". */
+/** The figures a head is laid out by, under the hazard class: "Circle 2 m radius · max spacing 4 m · max 2 m to walls · max 12 m² per head". */
 export function headFiguresText(rule: HazardRule): string {
-  return `Covers ${metres(coverageRadius(rule))} radius · max spacing ${metres(rule.Smax)} · max ${Number(rule.Amax.toFixed(2))} m² per head`;
+  return `Circle ${metres(circleRadiusMm(rule) / 1000)} radius · max spacing ${metres(rule.Smax)} · max ${metres(rule.Wmax)} to walls · max ${Number(rule.Amax.toFixed(2))} m² per head`;
+}
+
+/**
+ * Why the check reaches farther than the circle on the drawing (design review 2026-12-30: 2.3 m drawn,
+ * 3.24 m in the report): the point between four heads at the maximum spacing lies outside every circle.
+ */
+export function reachText(rcMm: number): string {
+  return `Covered here means within ${metres(rcMm / 1000)} of a head: the middle of four heads laid out at the maximum, which is outside the circles drawn.`;
 }
 
 /** What the head spacing (mm) along a pipe means for the class: a rule it breaks, else how far away the next pipe may be. */
@@ -154,6 +170,15 @@ function setHoleTag(documentId: string, z: ZoneMarkup, index: number, tag: HoleT
   executeOp({ kind: "markups.update", documentId, before: [z], after: [after] }, CHANGE_HOLE_TAG);
 }
 
+/** A button of the panel with what it does in a tooltip. While it is off it stays focusable, so the tooltip can say why. */
+function PanelButton({ tip, off, onClick, ...props }: Omit<ButtonProps, "size" | "disabled" | "title"> & { tip: string; off?: boolean }) {
+  return (
+    <Tooltip content={tip}>
+      <Button size="sm" aria-disabled={off || undefined} onClick={off ? undefined : onClick} {...props} />
+    </Tooltip>
+  );
+}
+
 /** Founder 2026-12-23: the site dimensions, all of them, by kind, one by one, or those of the selected heads and pipes. */
 function DimensionControls({ documentId, pageIndex, selected }: { documentId: string; pageIndex: number; selected: boolean }) {
   const { on, kinds } = useStore(headDimensionsStore, (s) => s);
@@ -162,15 +187,15 @@ function DimensionControls({ documentId, pageIndex, selected }: { documentId: st
   return (
     <div className="flex flex-col gap-2" role="group" aria-label="Site dimensions" data-testid="dimension-controls">
       <div className="flex flex-wrap items-center gap-2">
-        <Button size="sm" variant={on ? "primary" : "secondary"} aria-pressed={on} onClick={() => setHeadDimensionsOn(!on)} title={DIMENSIONS_HINT} data-testid="head-dimensions">
+        <PanelButton aria-pressed={on} onClick={() => setHeadDimensionsOn(!on)} tip={DIMENSIONS_HINT} data-testid="head-dimensions">
           <Ruler size={14} aria-hidden="true" />
           Dimensions
-        </Button>
+        </PanelButton>
         {on ? (
-          <Button size="sm" variant={choosing ? "primary" : "secondary"} aria-pressed={choosing} onClick={() => (choosing ? setTool("select") : armDimensionPick())} title={CHOOSE_DIMENSIONS_HINT} data-testid="choose-dimensions">
+          <PanelButton variant={choosing ? "primary" : "secondary"} aria-pressed={choosing} onClick={() => (choosing ? setTool("select") : armDimensionPick())} tip={CHOOSE_DIMENSIONS_HINT} data-testid="choose-dimensions">
             <MousePointerClick size={14} aria-hidden="true" />
             Choose
-          </Button>
+          </PanelButton>
         ) : null}
       </div>
       {on ? (
@@ -262,11 +287,21 @@ export function SprinklerPanel({ emptyText }: { emptyText: string }) {
   const zoneIds = new Set(zones.map((z) => z.id));
   const checklist = zoneChecklist(zones, map, markups.some((m) => isHead(m) && m.head.zoneId !== undefined && zoneIds.has(m.head.zoneId)));
   const selectedZones = zones.filter((z) => selected.includes(z.id)).length;
-  // The class of the selected heads that are in no zone ("": mixed), else the one new heads get.
-  const chosen = new Set(freeHeads(markups).filter((h) => selected.includes(h.id)).map((h) => h.head.hazard));
+  // The class of the selected rooms and the selected heads that are in none ("": mixed), else the one new heads get.
+  const chosen = new Set([
+    ...freeHeads(markups)
+      .filter((h) => selected.includes(h.id))
+      .map((h) => h.head.hazard),
+    ...zones.filter((z) => selected.includes(z.id)).flatMap((z) => zoneHazard(z, map) ?? []),
+  ]);
   const shownHazard: Hazard | "" = chosen.size === 0 ? newHazard : chosen.size === 1 ? [...chosen][0] : "";
   // The spacing heads come up at along a pipe drawn now (the class's maximum unless one was set).
-  const pipeRule = rules.hazards[newHazard];
+  const pipeRule = rules.hazards[shownHazard || newHazard];
+  // Founder's review 2026-12-30: with a head of another class selected, what is added next takes the class shown here.
+  const withShownClass = (start: () => void) => () => {
+    if (shownHazard) setNewHeadHazard(shownHazard);
+    start();
+  };
   const spacing = pipeSettings.spacing ?? pipeRule.Smax * 1000;
   const spacingNote = pipeSpacingText(pipeRule, spacing);
   // What pipes do about heads: the selected pipes' ("": mixed), else what one drawn now does.
@@ -276,9 +311,11 @@ export function SprinklerPanel({ emptyText }: { emptyText: string }) {
   const reach = pipesChosen.find((p) => p.pipe.connect)?.pipe.connect?.reach ?? pipeSettings.reach;
   const headsHere = markups.some((m) => isHead(m) && m.pageId === pageId);
   const pipesHere = markups.some((m) => isPipe(m) && m.pageId === pageId);
+  const guessedWalls = markups.some((m) => isWallDimension(m) && m.pageId === pageId);
   const dimensionedSelected = markups.some((m) => m.pageId === pageId && selected.includes(m.id) && (isHead(m) || isPipe(m) || isWallDimension(m)));
   const running = run.status === "running";
   const polygonOn = armed === "area" && tool === "area";
+  const rectangleOn = armed === "rectangle" && tool === "rectangle";
   const current = zones.find((z) => selected.includes(z.id)) ?? null;
   // Story 9.11: a zone the engine could not place is infeasible (until a check of its heads says otherwise).
   const infeasible = new Set(run.errors.filter((e) => INFEASIBLE_CODES.has(e.code)).map((e) => e.zoneId));
@@ -290,33 +327,145 @@ export function SprinklerPanel({ emptyText }: { emptyText: string }) {
       <div className="min-h-0 flex-1 overflow-y-auto">
         <section className="flex flex-col gap-2 border-b border-border p-3" aria-label="Sprinkler tools">
           <div className="flex flex-wrap items-center gap-2">
-            <Button
-              size="sm"
-              variant={addingHeads ? "primary" : "secondary"}
-              aria-pressed={addingHeads}
-              onClick={armHeadPlace}
-              title={ADD_HEAD_HINT}
-              data-testid="add-head"
-            >
+            <PanelButton variant={addingHeads ? "primary" : "secondary"} aria-pressed={addingHeads} onClick={withShownClass(armHeadPlace)} tip={ADD_HEAD_HINT} data-testid="add-head">
               <CirclePlus size={14} aria-hidden="true" />
               Head
-            </Button>
-            <Button
-              size="sm"
-              variant={addingPipes ? "primary" : "secondary"}
-              aria-pressed={addingPipes}
-              onClick={armPipeDraw}
-              title={ADD_PIPE_HINT}
-              data-testid="add-pipe"
-            >
+            </PanelButton>
+            <PanelButton variant={addingPipes ? "primary" : "secondary"} aria-pressed={addingPipes} onClick={withShownClass(armPipeDraw)} tip={ADD_PIPE_HINT} data-testid="add-pipe">
               <Waypoints size={14} aria-hidden="true" />
               Pipe
-            </Button>
-            <Button size="sm" variant="secondary" disabled={!headsHere} onClick={() => measureToWalls(documentId, pageIndex)} title={TO_WALLS_HINT} data-testid="to-walls">
+            </PanelButton>
+          </div>
+          {/* Founder 2026-12-30: a room's outline is where the distances to its walls come from, so it is up here with the heads. */}
+          <div className="flex items-center gap-2" role="group" aria-label="Outline a room">
+            <span className="text-ws-sm text-muted">Room</span>
+            <PanelButton className="px-2!" variant={rectangleOn ? "primary" : "secondary"} aria-pressed={rectangleOn} aria-label="Rectangle room" onClick={() => armZoneDraw("rectangle")} tip={RECTANGLE_ZONE_HINT}>
+              <Square size={14} aria-hidden="true" />
+              Rectangle
+            </PanelButton>
+            <PanelButton className="px-2!" variant={polygonOn ? "primary" : "secondary"} aria-pressed={polygonOn} aria-label="Polygon room" onClick={() => armZoneDraw("area")} tip={POLYGON_ZONE_HINT}>
+              <Pentagon size={14} aria-hidden="true" />
+              Polygon
+            </PanelButton>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <PanelButton off={!headsHere} onClick={() => measureToWalls(documentId, pageIndex)} tip={headsHere ? TO_WALLS_HINT : TO_WALLS_NEEDS_HEADS} data-testid="to-walls">
               <MoveHorizontal size={14} aria-hidden="true" />
               To walls
-            </Button>
+            </PanelButton>
+            <span className="text-ws-sm text-muted">a guess: check it</span>
           </div>
+          {guessedWalls ? (
+            <p className="flex items-start gap-1.5 text-ws-sm text-warning-text" data-testid="walls-guess">
+              <TriangleAlert size={14} className="mt-0.5 shrink-0" aria-hidden="true" />
+              {WALLS_GUESS_NOTE}
+            </p>
+          ) : null}
+        </section>
+        <section className={cx("flex flex-col gap-2 px-3 pt-3", zones.length === 0 ? "pb-3" : "pb-1")} aria-label="Rooms">
+          <p className="text-ws-sm font-semibold">Rooms</p>
+          {zones.length === 0 ? (
+            <p className="text-ws-sm text-muted" data-testid="zones-empty">
+              {NO_ZONES} {ROOM_CHECK_HINT}
+            </p>
+          ) : null}
+          {autoPlace ? (
+            <>
+              <FirstUseTip id="sprinkler-zones">{ZONES_TIP}</FirstUseTip>
+              <ul className="flex gap-3 text-ws-sm" aria-label="4541 checklist" data-testid="sprinkler-checklist">
+                <ChecklistItem label="Rooms" done={checklist.zones} />
+                <ChecklistItem label="Uses" done={checklist.uses} />
+                <ChecklistItem label="Heads" done={checklist.heads} />
+              </ul>
+            </>
+          ) : null}
+          {autoPlace || running ? (
+            <div className="flex flex-wrap items-center gap-2">
+              {autoPlace ? (
+                <>
+                  <PanelButton
+                    variant="primary"
+                    off={zones.length === 0 || running}
+                    onClick={() => {
+                      // Story 9.10: a re-run on zones that hold heads says what it replaces and keeps first.
+                      const scope = placeScope();
+                      if (scope && scope.replaced > 0) return setConfirm(scope);
+                      wireSinks();
+                      void placeHeads({ map });
+                    }}
+                    tip={PLACE_HEADS_HINT}
+                    data-testid="place-heads"
+                  >
+                    <CircleDot size={14} aria-hidden="true" />
+                    {selectedZones > 0 ? `Auto place heads (${selectedZones} selected)` : "Auto place heads"}
+                  </PanelButton>
+                  <PanelButton
+                    variant={addingGuides ? "primary" : "secondary"}
+                    aria-pressed={addingGuides}
+                    off={zones.length === 0}
+                    onClick={armGuideDraw}
+                    tip={ADD_HEAD_LINE_HINT}
+                    data-testid="add-head-line"
+                  >
+                    <Minus size={14} aria-hidden="true" />
+                    Add head line
+                  </PanelButton>
+                </>
+              ) : null}
+              {running ? (
+                <Button size="sm" variant="secondary" onClick={cancelPlaceHeads}>
+                  <X size={14} aria-hidden="true" />
+                  Cancel
+                </Button>
+              ) : null}
+            </div>
+          ) : null}
+          <RunStatus />
+          {confirm ? (
+            <AlertDialog
+              open
+              onOpenChange={(open) => {
+                if (!open) setConfirm(null);
+              }}
+              title={replaceTitle(confirm)}
+              description={replaceDescription(confirm)}
+              actionLabel={replaceTitle(confirm).split(",")[0]}
+              onAction={() => {
+                setConfirm(null);
+                wireSinks();
+                void placeHeads({ map });
+              }}
+            />
+          ) : null}
+        </section>
+        {run.errors.length > 0 ? (
+          <ul className="flex flex-col gap-2 border-t border-border p-3" aria-label="Rooms not placed" data-testid="place-errors">
+            {run.errors.map((e) => (
+              <ErrorCard key={`${e.zoneId}:${e.code}`} card={e} onShow={() => showError(e, zones, pageIndex)} />
+            ))}
+          </ul>
+        ) : null}
+        {zones.length === 0 ? null : (
+          <ul className="max-h-60 overflow-y-auto pb-2" aria-label="Rooms" data-testid="zone-list">
+            {zones.map((z) => (
+              <ZoneRow
+                key={z.id}
+                zone={z}
+                selected={selected.includes(z.id)}
+                areaText={formatZoneArea(zoneAreaM2(z, calibration, userUnit))}
+                map={map}
+                status={statusOf(z.id)}
+                detail={(checks[z.id]?.flags ?? []).slice(0, 4).map((f) => f.message).join(" · ")}
+                documentId={documentId}
+                pageIndex={pageIndex}
+              />
+            ))}
+          </ul>
+        )}
+        <StatusAnnouncer statuses={zones.map((z) => ({ id: z.id, name: z.zone.name, status: statusOf(z.id) }))} />
+        {current && checks[current.id] ? <ZoneReport zone={current} report={checks[current.id]} hazard={zoneHazard(current, map) ?? "?"} focus={focus} /> : null}
+        <section className="flex flex-col gap-2 border-t border-border p-3" aria-label="Sprinkler settings">
+          <p className="text-ws-sm font-semibold">Settings</p>
           <Select
             label="Hazard class"
             value={shownHazard}
@@ -360,14 +509,14 @@ export function SprinklerPanel({ emptyText }: { emptyText: string }) {
             </div>
           )}
           <div className="flex flex-wrap items-center gap-1" role="group" aria-label="Coverage overlay" data-testid="coverage-controls">
-            <Button size="sm" variant={coverageOn ? "primary" : "secondary"} aria-pressed={coverageOn} onClick={() => setCoverageOn(!coverageOn)} title={COVERAGE_HINT}>
+            <PanelButton aria-pressed={coverageOn} onClick={() => setCoverageOn(!coverageOn)} tip={COVERAGE_HINT}>
               {coverageOn ? <Eye size={14} aria-hidden="true" /> : <EyeOff size={14} aria-hidden="true" />}
               Coverage
-            </Button>
+            </PanelButton>
             <Button
               size="sm"
               className="px-2!"
-              variant={coverageShape === "circle" ? "secondary" : "ghost"}
+              variant="ghost"
               aria-pressed={coverageShape === "circle"}
               disabled={!coverageOn}
               onClick={() => setCoverageShape("circle")}
@@ -377,7 +526,7 @@ export function SprinklerPanel({ emptyText }: { emptyText: string }) {
             <Button
               size="sm"
               className="px-2!"
-              variant={coverageShape === "square" ? "secondary" : "ghost"}
+              variant="ghost"
               aria-pressed={coverageShape === "square"}
               disabled={!coverageOn}
               onClick={() => setCoverageShape("square")}
@@ -387,118 +536,6 @@ export function SprinklerPanel({ emptyText }: { emptyText: string }) {
           </div>
           {headsHere || pipesHere ? <DimensionControls documentId={documentId} pageIndex={pageIndex} selected={dimensionedSelected} /> : null}
         </section>
-        <section className="flex flex-col gap-2 border-b border-border p-3" aria-label="Room check">
-          <p className="text-ws-sm font-semibold">Room check</p>
-          <p className="text-ws-sm text-muted">{ROOM_CHECK_HINT}</p>
-          {autoPlace ? (
-            <>
-              <FirstUseTip id="sprinkler-zones">{ZONES_TIP}</FirstUseTip>
-              <ul className="flex gap-3 text-ws-sm" aria-label="4541 checklist" data-testid="sprinkler-checklist">
-                <ChecklistItem label="Zones" done={checklist.zones} />
-                <ChecklistItem label="Uses" done={checklist.uses} />
-                <ChecklistItem label="Heads" done={checklist.heads} />
-              </ul>
-            </>
-          ) : null}
-          <div className="flex flex-wrap items-center gap-2">
-            <Button
-              size="sm"
-              variant={polygonOn ? "primary" : "secondary"}
-              aria-pressed={polygonOn}
-              onClick={() => armZoneDraw("area")}
-              title="Polygon zone: click its corners; close on the first point, or hold the last click"
-            >
-              <Pentagon size={14} aria-hidden="true" />
-              Polygon zone
-            </Button>
-            {autoPlace ? (
-              <>
-                <Button
-                  size="sm"
-                  variant="primary"
-                  disabled={zones.length === 0 || running}
-                  onClick={() => {
-                    // Story 9.10: a re-run on zones that hold heads says what it replaces and keeps first.
-                    const scope = placeScope();
-                    if (scope && scope.replaced > 0) return setConfirm(scope);
-                    wireSinks();
-                    void placeHeads({ map });
-                  }}
-                  title={PLACE_HEADS_HINT}
-                  data-testid="place-heads"
-                >
-                  <CircleDot size={14} aria-hidden="true" />
-                  {selectedZones > 0 ? `Auto place heads (${selectedZones} selected)` : "Auto place heads"}
-                </Button>
-                <Button
-                  size="sm"
-                  variant={addingGuides ? "primary" : "secondary"}
-                  aria-pressed={addingGuides}
-                  disabled={zones.length === 0}
-                  onClick={armGuideDraw}
-                  title={ADD_HEAD_LINE_HINT}
-                  data-testid="add-head-line"
-                >
-                  <Minus size={14} aria-hidden="true" />
-                  Add head line
-                </Button>
-              </>
-            ) : null}
-            {running ? (
-              <Button size="sm" variant="secondary" onClick={cancelPlaceHeads}>
-                <X size={14} aria-hidden="true" />
-                Cancel
-              </Button>
-            ) : null}
-          </div>
-          <RunStatus />
-          {confirm ? (
-            <AlertDialog
-              open
-              onOpenChange={(open) => {
-                if (!open) setConfirm(null);
-              }}
-              title={replaceTitle(confirm)}
-              description={replaceDescription(confirm)}
-              actionLabel={replaceTitle(confirm).split(",")[0]}
-              onAction={() => {
-                setConfirm(null);
-                wireSinks();
-                void placeHeads({ map });
-              }}
-            />
-          ) : null}
-        </section>
-        {run.errors.length > 0 ? (
-          <ul className="flex flex-col gap-2 border-b border-border p-3" aria-label="Zones not placed" data-testid="place-errors">
-            {run.errors.map((e) => (
-              <ErrorCard key={`${e.zoneId}:${e.code}`} card={e} onShow={() => showError(e, zones, pageIndex)} />
-            ))}
-          </ul>
-        ) : null}
-        {zones.length === 0 ? (
-          <p className="p-3 text-ws-sm text-muted" data-testid="zones-empty">
-            {NO_ZONES}
-          </p>
-        ) : (
-          <ul className="max-h-60 overflow-y-auto py-1" aria-label="Zones" data-testid="zone-list">
-            {zones.map((z) => (
-              <ZoneRow
-                key={z.id}
-                zone={z}
-                selected={selected.includes(z.id)}
-                areaText={formatZoneArea(zoneAreaM2(z, calibration, userUnit))}
-                map={map}
-                status={statusOf(z.id)}
-                detail={(checks[z.id]?.flags ?? []).slice(0, 4).map((f) => f.message).join(" · ")}
-                documentId={documentId}
-                pageIndex={pageIndex}
-              />
-            ))}
-          </ul>
-        )}
-        <StatusAnnouncer statuses={zones.map((z) => ({ id: z.id, name: z.zone.name, status: statusOf(z.id) }))} />
-        {current && checks[current.id] ? <ZoneReport zone={current} report={checks[current.id]} hazard={zoneHazard(current, map) ?? "?"} focus={focus} /> : null}
         {current ? (
           <ZoneFiguresPanel zone={current} map={map} source={mapSource} documentId={documentId} rules={rules} placed={placedWith(headsOfZone(markups, current.id))} />
         ) : null}
@@ -550,9 +587,9 @@ const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
 function RunStatus() {
   const run = useStore(placeRunStore, (s) => s);
   let text = "";
-  if (run.status === "running") text = run.total > 0 ? `Placing zone ${Math.min(run.done + 1, run.total)} of ${run.total}…` : "Placing…";
-  else if (run.status === "done") text = `${plural(run.heads, "head")} placed in ${plural(run.total, "zone")}.`;
-  else if (run.status === "cancelled") text = `Stopped: ${plural(run.heads, "head")} placed in ${run.done} of ${plural(run.total, "zone")}.`;
+  if (run.status === "running") text = run.total > 0 ? `Placing room ${Math.min(run.done + 1, run.total)} of ${run.total}…` : "Placing…";
+  else if (run.status === "done") text = `${plural(run.heads, "head")} placed in ${plural(run.total, "room")}.`;
+  else if (run.status === "cancelled") text = `Stopped: ${plural(run.heads, "head")} placed in ${run.done} of ${plural(run.total, "room")}.`;
   else if (run.status === "failed") text = "Placement stopped: the engine failed.";
   return (
     <div className="flex flex-col gap-1">
@@ -665,13 +702,11 @@ const ZoneRow = memo(function ZoneRow({
             options={useOptions(map, zone.zone.use, zone.zone.hazard ?? null).map((o) => ({ value: o.use, label: o.hazard ? `${o.use} (${o.hazard})` : `${o.use} (not mapped)` }))}
           />
         </div>
-        <span
-          className={cx("shrink-0 rounded-sm border px-1 text-ws-sm font-semibold", hazard ? "border-border" : "border-warning text-warning")}
-          data-testid="hazard-chip"
-          title={hazard ? `Hazard class ${hazard}` : "Use not in the mapping"}
-        >
-          {hazard ?? "?"}
-        </span>
+        <Tooltip content={hazard ? `Hazard class ${hazard}` : "Use not in the mapping"}>
+          <span className={cx("shrink-0 rounded-sm border px-1 text-ws-sm font-semibold", hazard ? "border-border" : "border-warning text-warning-text")} data-testid="hazard-chip">
+            {hazard ?? "?"}
+          </span>
+        </Tooltip>
       </div>
     </li>
   );
@@ -699,18 +734,15 @@ function sameRow(a: ZoneRowProps, b: ZoneRowProps): boolean {
  */
 function StatusBadge({ status, detail }: { status: ZoneStatus; detail: string }) {
   const Icon = status.kind === "error" ? X : status.kind === "warning" ? TriangleAlert : status.kind === "infeasible" ? Ban : Check;
-  const tone = status.kind === "error" || status.kind === "infeasible" ? "text-danger" : status.kind === "warning" ? "text-warning" : "text-success";
+  const tone = status.kind === "error" || status.kind === "infeasible" ? "text-danger" : status.kind === "warning" ? "text-warning-text" : "text-success";
   return (
-    <span
-      className={cx("flex shrink-0 items-center gap-0.5 text-ws-sm font-semibold tabular-nums", tone)}
-      title={detail ? `${status.text}: ${detail}` : status.text}
-      data-testid="zone-check"
-      data-tone={status.kind}
-    >
-      <Icon size={12} aria-hidden="true" />
-      {status.kind === "infeasible" ? status.text : status.count > 0 ? status.count : null}
-      {status.kind === "infeasible" ? null : <span className="sr-only">{status.text}</span>}
-    </span>
+    <Tooltip content={detail ? `${status.text}: ${detail}` : status.text}>
+      <span className={cx("flex shrink-0 items-center gap-0.5 text-ws-sm font-semibold tabular-nums", tone)} data-testid="zone-check" data-tone={status.kind}>
+        <Icon size={12} aria-hidden="true" />
+        {status.kind === "infeasible" ? status.text : status.count > 0 ? status.count : null}
+        {status.kind === "infeasible" ? null : <span className="sr-only">{status.text}</span>}
+      </span>
+    </Tooltip>
   );
 }
 
@@ -718,6 +750,8 @@ function StatusBadge({ status, detail }: { status: ZoneStatus; detail: string })
 function ZoneReport({ zone, report, hazard, focus }: { zone: ZoneMarkup; report: OracleReport; hazard: string; focus: FlagRef | null }) {
   const rows = reportRows(report, hazard);
   const breaks = ruleBreaks(report);
+  // What the check calls covered, said where something is not.
+  const reach = breaks.some((b) => b.flag.code === "UNCOVERED" || (b.flag.code === "WALL_DIST" && !Number.isFinite(b.flag.value))) ? report.figures.Rc : null;
   const focusedRef = useRef<HTMLButtonElement | null>(null);
   const focusedIndex = focus?.zoneId === zone.id ? focus.index : null;
   useEffect(() => {
@@ -764,7 +798,7 @@ function ZoneReport({ zone, report, hazard, focus }: { zone: ZoneMarkup; report:
                   )}
                   data-testid="rule-break"
                 >
-                  <span className={cx("flex items-center gap-1 font-semibold", b.flag.severity === "error" ? "text-danger" : "text-warning")}>
+                  <span className={cx("flex items-center gap-1 font-semibold", b.flag.severity === "error" ? "text-danger" : "text-warning-text")}>
                     <Icon size={12} aria-hidden="true" />
                     <span className="sr-only">{b.flag.severity === "error" ? "Rule break:" : "Warning:"}</span>
                     {b.label}
@@ -776,6 +810,11 @@ function ZoneReport({ zone, report, hazard, focus }: { zone: ZoneMarkup; report:
           })}
         </ul>
       )}
+      {reach ? (
+        <p className="text-muted" data-testid="report-reach">
+          {reachText(reach)}
+        </p>
+      ) : null}
     </section>
   );
 }
@@ -824,7 +863,7 @@ export function placedWithText(placed: readonly RuleSetRef[], rules: RuleSetRef)
   const current = placed.every((p) => p.id === rules.id && p.version === rules.version);
   return current
     ? `Heads placed with ${list}.`
-    : `Heads placed with ${list}. The figures in use are now ${rulesetLabel(rules)}: the check uses them. Auto place heads again to lay the zone out with them.`;
+    : `Heads placed with ${list}. The figures in use are now ${rulesetLabel(rules)}: the check uses them. Auto place heads again to lay the room out with them.`;
 }
 
 function ZoneFiguresPanel({
@@ -865,14 +904,14 @@ function ZoneFiguresPanel({
           </dl>
         </>
       ) : (
-        <p className="text-warning">{UNMAPPED_USE}</p>
+        <p className="text-warning-text">{UNMAPPED_USE}</p>
       )}
       {change ? (
         <div className="flex flex-col items-start gap-1" data-testid="zone-kept-class">
           <p>
             {change.now
-              ? `This zone keeps ${change.kept}, the class ${zone.zone.use} had when it was chosen. The mapping now gives ${zone.zone.use} ${change.now}.`
-              : `This zone keeps ${change.kept}, the class ${zone.zone.use} had when it was chosen. ${zone.zone.use} is no longer in the mapping.`}
+              ? `This room keeps ${change.kept}, the class ${zone.zone.use} had when it was chosen. The mapping now gives ${zone.zone.use} ${change.now}.`
+              : `This room keeps ${change.kept}, the class ${zone.zone.use} had when it was chosen. ${zone.zone.use} is no longer in the mapping.`}
           </p>
           {change.now ? (
             <Button variant="secondary" size="sm" onClick={() => setUse(documentId, zone, zone.zone.use, map)}>
@@ -882,7 +921,7 @@ function ZoneFiguresPanel({
         </div>
       ) : null}
       {placedText ? (
-        <p className={outdated ? "text-warning" : "text-muted"} data-testid="zone-placed-with">
+        <p className={outdated ? "text-warning-text" : "text-muted"} data-testid="zone-placed-with">
           {placedText}
         </p>
       ) : null}

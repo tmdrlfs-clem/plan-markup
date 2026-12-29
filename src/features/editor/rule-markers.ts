@@ -3,7 +3,8 @@
 // danger ✕ for an error, a warning ⚠ for a warning, with its short label
 // ("Spacing 4.8 m > 4.6 m"). Clicking a marker (Select) zooms to it, selects
 // its zone and highlights its row in the ZoneReport; clicking the row does the
-// same for the marker (revealFlag).
+// same for the marker (revealFlag). Zoomed out, where labels would run over each
+// other, only the symbols that keep their label clear show it (2026-12-30).
 
 import { pageIdOf, type Calibration } from "@/core/calibration/calibration";
 import type { Point } from "@/core/markup/geometry";
@@ -39,6 +40,24 @@ export function markersOf(calibration: Pick<Calibration, "xFactor" | "yFactor">,
   return out.sort((a, b) => (a.severity === b.severity ? 0 : a.severity === "warning" ? -1 : 1));
 }
 
+type Box = { x0: number; y0: number; x1: number; y1: number };
+const meets = (a: Box, b: Box) => a.x0 < b.x1 && b.x0 < a.x1 && a.y0 < b.y1 && b.y0 < a.y1;
+
+/**
+ * Which markers show their label: the ones on top first (`first`, the one looked at, before all), each
+ * only where it is clear of the labels already kept and of the other symbols.
+ */
+function clearLabels(marks: readonly { x: number; y: number; label: Box }[], r: number, first: number): Set<number> {
+  const kept = new Set<number>();
+  const order = marks.map((_, i) => i).sort((a, b) => Number(b === first) - Number(a === first) || b - a);
+  for (const i of order) {
+    const box = marks[i].label;
+    const clear = marks.every((o, j) => j === i || (!meets(box, { x0: o.x - r, y0: o.y - r, x1: o.x + r, y1: o.y + r }) && !(kept.has(j) && meets(box, o.label))));
+    if (i === first || clear) kept.add(i);
+  }
+  return kept;
+}
+
 /** Paints the markers over the markups (device px, so they keep their size at any zoom). */
 export function paintRuleMarkers(c: CanvasRenderingContext2D, view: LayerView, calibration: Pick<Calibration, "xFactor" | "yFactor"> | null): void {
   painted = null;
@@ -53,11 +72,20 @@ export function paintRuleMarkers(c: CanvasRenderingContext2D, view: LayerView, c
   c.font = `600 ${Math.round(LABEL_PX * k)}px ${view.colors.fontFamily}`;
   c.textBaseline = "middle";
   c.lineJoin = "round";
-  for (const m of markers) {
+  const isFocused = (ref: FlagRef) => state.focus?.zoneId === ref.zoneId && state.focus.index === ref.index;
+  const shown = markers.flatMap((m) => {
     const p = view.toDevice(m.at);
-    if (p.x < -200 * k || p.y < -50 * k || p.x > view.width + 50 * k || p.y > view.height + 50 * k) continue;
+    if (p.x < -200 * k || p.y < -50 * k || p.x > view.width + 50 * k || p.y > view.height + 50 * k) return [];
+    // The label, to the right of the symbol.
+    const x0 = p.x + r + 4 * k;
+    const w = c.measureText(m.label).width || m.label.length * LABEL_PX * 0.55 * k;
+    const h = LABEL_PX * k * 0.7;
+    return [{ m, x: p.x, y: p.y, label: { x0, y0: p.y - h, x1: x0 + w, y1: p.y + h } }];
+  });
+  const labelled = clearLabels(shown, r, shown.findIndex((s) => isFocused(s.m.ref)));
+  for (const [i, { m, label, ...p }] of shown.entries()) {
     const color = m.severity === "error" ? MARKER_ERROR_COLOR : MARKER_WARNING_COLOR;
-    const focused = state.focus?.zoneId === m.ref.zoneId && state.focus.index === m.ref.index;
+    const focused = isFocused(m.ref);
     if (focused) {
       c.beginPath();
       c.arc(p.x, p.y, r + 4 * k, 0, Math.PI * 2);
@@ -95,16 +123,14 @@ export function paintRuleMarkers(c: CanvasRenderingContext2D, view: LayerView, c
       c.lineTo(p.x, p.y + r * 0.42);
     }
     c.stroke();
-    // The label, haloed, to the right.
-    const tx = p.x + r + 4 * k;
-    const w = c.measureText(m.label).width || m.label.length * LABEL_PX * 0.55 * k;
-    c.lineWidth = 3 * k;
-    c.strokeStyle = view.colors.halo;
-    c.strokeText(m.label, tx, p.y);
-    c.fillStyle = color;
-    c.fillText(m.label, tx, p.y);
-    const h = LABEL_PX * k * 0.7;
-    out.push({ ref: m.ref, x: p.x, y: p.y, r, label: { x0: tx, y0: p.y - h, x1: tx + w, y1: p.y + h } });
+    if (labelled.has(i)) {
+      c.lineWidth = 3 * k;
+      c.strokeStyle = view.colors.halo;
+      c.strokeText(m.label, label.x0, p.y);
+      c.fillStyle = color;
+      c.fillText(m.label, label.x0, p.y);
+    }
+    out.push({ ref: m.ref, x: p.x, y: p.y, r, label: labelled.has(i) ? label : null });
   }
   c.restore();
   painted = { documentId: view.documentId, pageIndex: view.pageIndex, markers: out };

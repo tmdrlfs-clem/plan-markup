@@ -5,7 +5,7 @@ import { hitMarkup } from "@/core/markup/geometry";
 import { MarkupIndex } from "@/core/markup/markup-index";
 
 import { HAZARDS, USE_HAZARD_V1, type UseHazardMap } from "./rules/rules";
-import { defaultHoleTag, formatZoneArea, holeTagOf, mappingChange, newZone, nextZoneName, withHoleTag, withUse, zoneAreaM2, zoneChecklist, zoneHazard } from "./zone";
+import { NO_USE, defaultHoleTag, formatZoneArea, holeTagOf, mappingChange, newZone, nextZoneName, withHazard, withHoleTag, withUse, zoneAreaM2, zoneChecklist, zoneHazard } from "./zone";
 
 // 1 user unit = 10 mm: a 1000 × 800 ring is 10 m × 8 m.
 const CAL = { xFactor: 10, yFactor: 10 };
@@ -59,7 +59,7 @@ describe("zones (Story 9.2)", () => {
     );
     expect(markupSchema.safeParse(z).success).toBe(true);
     expect(z.zone).toEqual({
-      name: "Zone 5",
+      name: "Room 5",
       use: "Office",
       hazard: "ELH",
       holeTags: ["column", "shaft"],
@@ -71,8 +71,10 @@ describe("zones (Story 9.2)", () => {
   });
 
   it("names, defaults and validation", () => {
-    expect(nextZoneName([])).toBe("Zone 1");
-    expect(nextZoneName([zone("Kitchen"), zone("Zone 2")])).toBe("Zone 3");
+    expect(nextZoneName([])).toBe("Room 1");
+    expect(nextZoneName([zone("Kitchen"), zone("Room 2")])).toBe("Room 3");
+    // Rooms drawn before 2026-12-30 were named "Zone n".
+    expect(nextZoneName([zone("Room 1"), zone("Zone 4")])).toBe("Room 5");
     expect(defaultHoleTag(0.5)).toBe("column");
     expect(defaultHoleTag(1)).toBe("shaft");
     expect(defaultHoleTag(null)).toBe("shaft");
@@ -163,6 +165,11 @@ describe("a zone keeps the class its use gave it (Story 10.12, FR72)", () => {
     const office = zone();
     const store = withUse(zone(), "Storage");
     expect(mappingChange(office)).toBeNull();
+    // Founder 2026-12-30: a class chosen without a use is not the mapping's, so nothing is said against it.
+    const chosen = withHazard(office, "OH3");
+    expect(chosen.zone).toMatchObject({ use: NO_USE, hazard: "OH3" });
+    expect(mappingChange(chosen)).toBeNull();
+    expect(withHazard(office, "ELH")).toBe(office);
     expect(mappingChange(office, changed)).toEqual({ kept: "ELH", now: "OH1" });
     expect(mappingChange(store, changed)).toEqual({ kept: "OH2", now: null });
     expect(mappingChange({ ...office, zone: { name: "A", use: "Office" } }, changed)).toBeNull();

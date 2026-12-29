@@ -23,7 +23,17 @@ export const HEAD_DEVICE: MarkupDevice = { group: "Sprinkler", label: "Sprinkler
 export const HEAD_SUBJECT = "Sprinkler head";
 /** The head symbol's real diameter (D: a fixed real size, so it scales with the drawing). */
 export const HEAD_DIAMETER_MM = 300;
-export const HEAD_STYLE: MarkupStyle = { color: "#c62828", width: 1, fontSize: 10, fill: "#ef9a9a" };
+/** Founder 2026-12-30 (their sample): a red ring with a red dot in it, on white. */
+export const HEAD_STYLE: MarkupStyle = { color: "#ff0000", width: 1, fontSize: 10, fill: "#ffffff" };
+/** The symbol's proportions, as shares of its radius: the ring's thickness and the dot's radius. */
+export const HEAD_SYMBOL = { ring: 0.13, dot: 0.53 } as const;
+/** How heads were drawn before: those stored so show as the new ones do. */
+const FORMER_HEAD_COLOURS = { color: "#c62828", fill: "#ef9a9a" } as const;
+
+/** The style a head is drawn in: its own, a head from before 2026-12-30 in the present colours. */
+export function headLook(style: MarkupStyle): MarkupStyle {
+  return style.color === FORMER_HEAD_COLOURS.color && style.fill === FORMER_HEAD_COLOURS.fill ? { ...style, color: HEAD_STYLE.color, fill: HEAD_STYLE.fill } : style;
+}
 
 /** A page's scale: mm per user space point along x and y (UserUnit applied). */
 export type PageScale = { x: number; y: number };

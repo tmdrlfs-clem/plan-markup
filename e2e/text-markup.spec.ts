@@ -70,7 +70,7 @@ test("text markup: underline and strike through PDF words, one undo step each; o
 
   // Underline: from inside "ROOM" to inside "101", 4 pt above the baseline.
   await rail(page).getByRole("radio", { name: "Underline" }).click();
-  await expect(page.getByText(/^Underline: Drag across the words/)).toBeVisible();
+  await expect(page.getByText(/^Underline: drag across the words/)).toBeVisible();
   await stable(page);
   await expect(canvas(page)).toHaveCSS("cursor", "text");
   // The page's text was asked for when the tool was armed (a drag in progress picks it up when it arrives).
@@ -81,7 +81,7 @@ test("text markup: underline and strike through PDF words, one undo step each; o
   // Strikethrough from the slot's menu, across "CH +2700".
   await rail(page).getByRole("button", { name: "More text markup tools" }).click();
   await page.getByRole("menuitemradio", { name: "Strikethrough" }).click();
-  await expect(page.getByText(/^Strikethrough: Drag across the words/)).toBeVisible();
+  await expect(page.getByText(/^Strikethrough: drag across the words/)).toBeVisible();
   await stable(page);
   await dragAcross(page, 302, 340, 444);
   await expect(markups(page)).toHaveAttribute("data-captions", "Underline: ROOM 101 | Strikethrough: CH +2700");

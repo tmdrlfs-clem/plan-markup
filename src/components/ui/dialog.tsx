@@ -82,7 +82,7 @@ export function Dialog({
           onKeyDown={(event) => handleEnterAsPrimary(event, primaryRef.current)}
           className={cx(
             "fixed left-1/2 top-1/2 z-dialog w-[calc(100vw-32px)] -translate-x-1/2 -translate-y-1/2",
-            "flex max-h-[calc(100vh-32px)] flex-col rounded-lg border border-strong bg-surface-1 text-text shadow-3",
+            "flex max-h-[calc(100dvh-32px)] flex-col rounded-lg border border-strong bg-surface-1 text-text shadow-3",
             MAX_WIDTH[size],
           )}
         >

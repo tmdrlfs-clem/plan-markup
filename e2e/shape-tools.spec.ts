@@ -94,7 +94,7 @@ test("shape tools: R drags a rectangle, E an ellipse by two clicks, C a cloud cl
   await open(page);
 
   // R: press on one corner, drag to the opposite one, release.
-  await arm(page, "r", /^Rectangle: drag from one corner/);
+  await arm(page, "r", /^Rectangle: drag from corner to corner/);
   await snapTo(page, 100, 100);
   await page.mouse.down();
   await snapTo(page, 300, 250);
@@ -113,7 +113,7 @@ test("shape tools: R drags a rectangle, E an ellipse by two clicks, C a cloud cl
   await expect(markups(page)).toHaveAttribute("data-captions", "Rectangle");
 
   // E: two clicks on opposite corners.
-  await arm(page, "e", /^Ellipse: drag across its box/);
+  await arm(page, "e", /^Ellipse: drag from corner to corner/);
   await clickCorner(page, 100, 250);
   await clickCorner(page, 300, 100);
   await expect(markups(page)).toHaveAttribute("data-captions", "Rectangle | Ellipse");
@@ -129,7 +129,7 @@ test("shape tools: R drags a rectangle, E an ellipse by two clicks, C a cloud cl
   await expectUndo(page, "Undo Add cloud");
 
   // Esc cancels a box after its first corner; Esc again: Select.
-  await arm(page, "r", /^Rectangle: drag from one corner/);
+  await arm(page, "r", /^Rectangle: drag from corner to corner/);
   await clickCorner(page, 100, 100);
   await press(page, "Escape");
   await expect(markups(page)).toHaveAttribute("data-captions", "Rectangle | Ellipse | Cloud");

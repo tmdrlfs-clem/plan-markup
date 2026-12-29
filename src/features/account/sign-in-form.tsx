@@ -25,7 +25,11 @@ function validatePassword(value: string): string | undefined {
 export const LINK_INVALID_NOTICE =
   "That confirmation link has expired or was already used. Sign in if you have confirmed your email, or sign up again for a new link.";
 
-export function SignInForm({ next, linkInvalid = false }: { next: string; linkInvalid?: boolean }) {
+/** Said where people cannot sign up by themselves. */
+export const BY_INVITATION = "New to Plan Markup? Your company admin invites you by email.";
+
+/** `signUpOpen`: sign-up works on this deployment; without it the page does not send people to a form that refuses them. */
+export function SignInForm({ next, linkInvalid = false, signUpOpen = true }: { next: string; linkInvalid?: boolean; signUpOpen?: boolean }) {
   const [state, formAction, pending] = useActionState(signIn, initialState);
   const [clientErrors, setClientErrors] = useState<SignInFieldErrors>({});
   // Controlled, so React's post-action form reset keeps the email (the password is cleared).
@@ -130,10 +134,16 @@ export function SignInForm({ next, linkInvalid = false }: { next: string; linkIn
         </Link>
       </p>
       <p className="text-ad-sm text-muted">
-        New to Plan Markup?{" "}
-        <Link href="/sign-up" className="font-medium text-text underline underline-offset-2 focus-ring">
-          Create an account
-        </Link>
+        {signUpOpen ? (
+          <>
+            New to Plan Markup?{" "}
+            <Link href="/sign-up" className="font-medium text-text underline underline-offset-2 focus-ring">
+              Create an account
+            </Link>
+          </>
+        ) : (
+          BY_INVITATION
+        )}
       </p>
     </div>
   );

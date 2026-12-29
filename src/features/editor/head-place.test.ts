@@ -65,6 +65,35 @@ describe("Add head (Story 9.10)", () => {
     expect(heads()).toHaveLength(1);
   });
 
+  it("founder 2026-12-30: Delete with the tool on removes the head under the pointer, else the last one added", () => {
+    armHeadPlace();
+    for (const x of [20, 40, 60]) measurePainter.place({ x, y: 20 }, AT);
+    const xs = () => heads().map((h) => Math.round(headCentre(h).x));
+    const del = (pointer: { x: number; y: number } | null) => measurePainter.selectionKey!({ kind: "delete" }, { documentId: SHA, pageIndex: 0, pointer });
+    expect(del({ x: 20, y: 20 })).toBe(true);
+    expect(xs()).toEqual([40, 60]);
+    expect(del({ x: 300, y: 20 })).toBe(true);
+    expect(xs()).toEqual([40]);
+    expect(undoActive()).toBe(true);
+    expect(xs()).toEqual([40, 60]);
+    // Heads from before the tool was armed are only removed when pointed at.
+    armHeadPlace();
+    expect(del(null)).toBe(false);
+    expect(xs()).toEqual([40, 60]);
+    expect(viewerStore.getState().tool).toBe("stamp");
+  });
+
+  it("founder 2026-12-30: a click on a head that is there selects it, no second head on top of it", () => {
+    armHeadPlace();
+    measurePainter.place({ x: 20, y: 20 }, AT);
+    expect(editorStore.getState().selection.ids).toEqual([]);
+    expect(measurePainter.place({ x: 21, y: 20 }, AT)).toBe("done");
+    expect(heads()).toHaveLength(1);
+    expect(editorStore.getState().selection.ids).toEqual([heads()[0].id]);
+    measurePainter.selectionKey!({ kind: "delete" }, { documentId: SHA, pageIndex: 0, pointer: null });
+    expect(heads()).toEqual([]);
+  });
+
   it("needs no zone: a click outside every zone adds a head for the chosen hazard class", () => {
     chooseHeadHazard("OH3", SHA);
     armHeadPlace();

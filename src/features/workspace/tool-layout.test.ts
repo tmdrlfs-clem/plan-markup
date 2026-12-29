@@ -31,6 +31,22 @@ describe("normalizeLayout", () => {
     expect(normalizeLayout(JSON.parse(JSON.stringify(stored)))).toEqual(stored);
   });
 
+  it("founder 2026-12-30: the default rail fills both its columns, and a stored rail nobody rearranged follows it", () => {
+    let run = 0;
+    for (const id of [...DEFAULT_LAYOUT.rail, "sep:end"]) {
+      if (!id.startsWith("sep:")) run += 1;
+      else {
+        expect(run % 2, id).toBe(0);
+        run = 0;
+      }
+    }
+    const former = "select pan zoom snapshot capture selectarea sep:r1 slot:lines sep:r2 rectangle ellipse slot:clouds slot:text slot:textmark pen highlight image attachment stamp revision legend sep:r3 slot:measure sep:r4 slot:cover sep:r5 sprinkler-zone".split(" ");
+    const stored = { ...defaultLayout(), rail: former, hidden: ["pen"] };
+    expect(normalizeLayout(stored)).toEqual({ ...defaultLayout(), hidden: ["pen"] });
+    const own = [...former.slice(1), "select"];
+    expect(normalizeLayout({ ...stored, rail: own }).rail).toEqual(own);
+  });
+
   it("drops unknown ids and repeats, and never hides Select", () => {
     const layout = normalizeLayout({ ...defaultLayout(), toolbar: ["open", "open", "nope", ...DEFAULT_LAYOUT.toolbar], hidden: ["select", "pen", "pen", "bogus"] });
     expect(layout.toolbar.filter((id) => id === "open")).toHaveLength(1);

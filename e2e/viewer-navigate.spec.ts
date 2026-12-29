@@ -187,8 +187,8 @@ test("Zoom tool: click zooms in, a drag zooms to the rectangle; Pan tool drags",
   await canvas(page).focus();
   await page.keyboard.press("z");
   await expect(canvas(page)).toHaveCSS("cursor", "zoom-in");
-  // Zoom's hint bar takes room from the canvas (the page refits): wait for it and the refit to settle.
-  await expect(page.getByTestId("hint-bar")).toContainText("Zoom:");
+  // Zoom's hint lies over the foot of the drawing (since 2026-12-30 it takes no room from the canvas).
+  await expect(page.getByTestId("tool-hint")).toContainText("Zoom:");
   // Settled: the view is the same 300 ms apart.
   let start = await view(page);
   await expect

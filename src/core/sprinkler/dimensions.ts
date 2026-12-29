@@ -111,6 +111,22 @@ export function headDimensionSegments(outer: readonly Point[], holes: readonly (
 /** `from`: the head (its place in `heads`) the segment is measured at; `to`: the other head, or the way to the wall (0 along the row, 1 up, 2 back, 3 down). */
 type ZoneSegment = { seg: Seg; from: number; to: { head: number } | { wall: number } };
 
+/** A head this much of the maximum spacing to one side, at most, is on the way from one place to the other (the next row, staggered or not). */
+const BETWEEN = 0.6;
+
+/** Whether a room's figure breaks the rule: over the maximum with no head on the way, or two heads under the minimum apart. */
+function zoneSegmentBad({ seg: [a, b], from, to }: ZoneSegment, heads: readonly Point[], rule: HazardRule): boolean {
+  const d = Math.hypot(b.x - a.x, b.y - a.y);
+  if ("head" in to && Math.hypot(heads[to.head].x - heads[from].x, heads[to.head].y - heads[from].y) < rule.Smin * 1000 - 1) return true;
+  if (d <= ("head" in to ? rule.Smax : rule.Wmax) * 1000 + 1) return false;
+  const dir = { x: (b.x - a.x) / d, y: (b.y - a.y) / d };
+  return !heads.some((c, i) => {
+    if (i === from || ("head" in to && i === to.head)) return false;
+    const u = (c.x - a.x) * dir.x + (c.y - a.y) * dir.y;
+    return u > MIN_DIM && u < d - MIN_DIM && Math.abs((c.y - a.y) * dir.x - (c.x - a.x) * dir.y) <= BETWEEN * rule.Smax * 1000;
+  });
+}
+
 function zoneSegments(outer: readonly Point[], holes: readonly (readonly Point[])[], heads: readonly Point[]): ZoneSegment[] {
   if (heads.length === 0 || outer.length < 3) return [];
   const theta = rowAngle(heads, outer);
@@ -175,7 +191,8 @@ const dimId = (n: number) => `00000000-0000-7000-8000-${n.toString(16).padStart(
 
 /**
  * The head dimensions of `zone` on its page (ids from `firstId` up; they are never stored). Empty on
- * an uncalibrated page. `style`: how they are drawn.
+ * an uncalibrated page. `style`: how they are drawn; `rule`: the figures of its hazard class, one that
+ * breaks them is drawn as such (founder 2026-12-30: as a distance found by To walls is).
  */
 export function zoneDimensions(
   zone: ZoneMarkup,
@@ -184,16 +201,20 @@ export function zoneDimensions(
   userUnit = 1,
   firstId = 0,
   style: MarkupStyle = HEAD_DIMENSION_STYLE,
+  rule: HazardRule | null = null,
 ): (DimensionId & { markup: DimensionMarkup })[] {
   if (!calibration || heads.length === 0) return [];
   const s = pageScaleOf(calibration, userUnit);
   const mm = (r: readonly Point[]) => r.map((p) => toMm(p, s));
-  const segs = zoneSegments(
-    mm(zone.points),
-    (zone.holes ?? []).map(mm),
-    heads.map((h) => toMm(headCentre(h), s)),
-  );
-  return segs.map(({ seg: [a, b], from, to }, i) => {
+  const centres = heads.map((h) => toMm(headCentre(h), s));
+  const segs = zoneSegments(mm(zone.points), (zone.holes ?? []).map(mm), centres);
+  return segs.map((segment, i) => {
+    const {
+      seg: [a, b],
+      from,
+      to,
+    } = segment;
+    const bad = rule !== null && zoneSegmentBad(segment, centres, rule);
     const pa = toPage(a, s);
     const pb = toPage(b, s);
     const at = heads[from].id;
@@ -203,7 +224,7 @@ export function zoneDimensions(
         id: dimId(firstId + i),
         pageId: zone.pageId,
         createdAt: "",
-        style,
+        style: bad ? { ...style, color: BAD_DIMENSION_STYLE.color, width: style.width * 2 } : style,
         type: "dimension" as const,
         site: true as const,
         // The dimension line runs through the measured points themselves (no offset).

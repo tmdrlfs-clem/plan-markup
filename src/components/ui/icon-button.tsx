@@ -22,7 +22,9 @@ const ICON_PX: Record<IconButtonSize, number> = { xs: 14, sm: 16, md: 18 };
 export function iconButtonClasses(size: IconButtonSize, extra?: string): string {
   return cx(
     "inline-flex shrink-0 items-center justify-center rounded border border-transparent bg-transparent text-text",
-    "select-none focus-ring transition-colors",
+    "select-none focus-ring transition-[color,background-color,border-color,box-shadow,scale] duration-[120ms] ease-out",
+    // Pressing gives a little (not a menu's button: its menu is measured from it), not under reduced motion.
+    "motion-safe:not-aria-disabled:[&:not([aria-haspopup])]:active:scale-[0.95]",
     "not-aria-disabled:hover:border-border not-aria-disabled:hover:bg-surface-3",
     "aria-disabled:cursor-not-allowed aria-disabled:opacity-50",
     SIZE_CLASS[size],

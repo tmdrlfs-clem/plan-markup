@@ -499,6 +499,24 @@ function shape(ap: ApBuilder, m: Markup, box: Box, circle: boolean): MarkupAppea
   return { form, rd: [box[0] - b[0], b[3] - box[3], b[2] - box[2], box[1] - b[1]] };
 }
 
+/** Founder 2026-12-30: a sprinkler head, as the screen draws it: a ring and a dot in it, on its fill. */
+function headSymbol(ap: ApBuilder, m: Markup, box: Box, look: { ring: number; dot: number }): MarkupAppearance {
+  opacity(ap, m);
+  const cx = (box[0] + box[2]) / 2;
+  const cy = (box[1] + box[3]) / 2;
+  const at = (share: number) => {
+    const rx = ((box[2] - box[0]) / 2) * share;
+    const ry = ((box[3] - box[1]) / 2) * share;
+    return ellipsePath(cx - rx, cy - ry, cx + rx, cy + ry);
+  };
+  if (m.fill) ap.push(colorOp(m.fill, false)!, at(1), "f");
+  ap.push(colorOp(m.color ?? [0, 0, 0], false)!, at(1), at(1 - look.ring), "f*", at(look.dot), "f");
+  ap.includeBox(box, 0);
+  const form = ap.finish();
+  const b = form.bbox;
+  return { form, rd: [box[0] - b[0], b[3] - box[3], b[2] - box[2], box[1] - b[1]] };
+}
+
 function openPath(ap: ApBuilder, m: Markup, pts: Pt[], ends: [LineEndingStyle, LineEndingStyle] = ["None", "None"]): void {
   const s = strokeOf(m);
   opacity(ap, m);
@@ -666,7 +684,7 @@ export function markupAppearance(m: Markup, cal: Calibration): MarkupAppearance 
     case "whiteout":
       return shape(ap, m, m.rect, false);
     case "ellipse":
-      return shape(ap, m, m.rect, true);
+      return m.head ? headSymbol(ap, m, m.rect, m.head) : shape(ap, m, m.rect, true);
     case "arc": {
       const s = strokeOf(m);
       opacity(ap, m);

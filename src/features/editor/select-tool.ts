@@ -43,7 +43,7 @@ import {
 } from "@/core/markup/transform";
 import { selfIntersects } from "@/core/measure/area";
 import type { Markup } from "@/core/schema/markup";
-import { headCentre, isHead } from "@/core/sprinkler/heads";
+import { headCentre, isHead, type HeadMarkup } from "@/core/sprinkler/heads";
 import { isPipe, ontoPipeDelta, pipeEffects, pipeHeadIds } from "@/core/sprinkler/pipes";
 import { attachedWalls, isWallDimension, withWallEnd, type WallDimension } from "@/core/sprinkler/wall-dimensions";
 import { LOCKED_CURSOR, notifyMarkups, type LayerView, type SelectContext, type SelectionKey } from "@/features/viewer";
@@ -75,7 +75,7 @@ export const MOVE_VERTEX = "Move vertex";
 export const ADD_VERTEX = "Add vertex";
 export const DELETE_VERTEX = "Delete vertex";
 export const CROSSING_AREA_DELETE = "Without that vertex the area would cross itself, so it stays.";
-export const CROSSING_ZONE_DELETE = "Without that vertex the zone would cross itself, so it stays.";
+export const CROSSING_ZONE_DELETE = "Without that vertex the room would cross itself, so it stays.";
 /** Founder 2026-12-23: a wall distance's end put onto another line. */
 export const MOVE_WALL_END = "Move wall end";
 /** The end stops at a line this near the pointer (CSS px). */
@@ -85,7 +85,7 @@ export const COPY_MARKUPS = "Copy markups";
 export const PASTE_MARKUP = "Paste markup";
 export const PASTE_MARKUPS = "Paste markups";
 export const CROSSING_AREA = "The area would cross itself, so the vertex went back.";
-export const CROSSING_ZONE = "The zone would cross itself, so the vertex went back.";
+export const CROSSING_ZONE = "The room would cross itself, so the vertex went back.";
 export const GROUP_MARKUPS = "Group markups";
 export const UNGROUP_MARKUPS = "Ungroup markups";
 export const ALIGN_MARKUPS = "Align markups";
@@ -152,16 +152,27 @@ function indexOf(documentId: string, pageIndex: number, userUnit: number): Marku
 
 type CaptionAt = (view: LayerView, device: Point) => string | null;
 
+/** What is drawn from point to point: on a head's symbol the head is what is picked, not the line that ends there. */
+const LINES: ReadonlySet<Markup["type"]> = new Set<Markup["type"]>(["line", "arrow", "polyline", "arc", "length", "polylength", "dimension", "angle", "radius", "diameter"]);
+
 const inside = (r: Rect, p: Point) => p.x >= r.x && p.x <= r.x + r.width && p.y >= r.y && p.y <= r.y + r.height;
 
 /** The markup at the pointer: a caption first (it sits over its markup), then the geometry. */
 function hitAt(point: Point, at: SelectContext, captionAt: CaptionAt): Markup | null {
   const index = indexOf(at.documentId, at.pageIndex, at.view.userUnit);
   const caption = captionAt(at.view, at.device);
-  const hit = (caption ? index.markups.find((m) => m.id === caption) : undefined) ?? index.hit(point, at.tolerance);
-  // A wall distance starts at its head's centre: on the head's symbol it is the head that is picked.
-  if (hit && isWallDimension(hit)) return index.markups.find((m) => isHead(m) && inside(markupBounds(m), point)) ?? hit;
+  const named = caption ? index.markups.find((m) => m.id === caption) : undefined;
+  const hit = named ?? index.hit(point, at.tolerance);
+  // A wall distance starts at its head's centre, and so does a length measured from a head (founder
+  // 2026-12-30): on the head's symbol it is the head that is picked.
+  if (hit && (isWallDimension(hit) || (!named && LINES.has(hit.type)))) return index.markups.findLast((m) => isHead(m) && inside(markupBounds(m), point)) ?? hit;
   return hit;
+}
+
+/** The head a press at `point` picks, or null (the Head tool: a press on a head selects or drags it). */
+export function headPickedAt(point: Point, at: SelectContext, captionAt: CaptionAt): HeadMarkup | null {
+  const hit = hitAt(point, at, captionAt);
+  return hit && isHead(hit) ? hit : null;
 }
 
 /** The selected markups on the context's page, as stored, in drawing order. */

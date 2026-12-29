@@ -23,7 +23,7 @@
   background: var(--lp-paper);
   color: var(--lp-ink);
   font-family: var(--lp-font);
-  font-size: 17px;
+  font-size: 16px;
   line-height: 1.55;
   color-scheme: light;
 }
@@ -92,7 +92,7 @@
   align-items: center;
   gap: 10px;
   font-weight: 700;
-  font-size: 19px;
+  font-size: 18px;
   font-variation-settings: "wdth" 112;
   letter-spacing: -0.01em;
   text-decoration: none;
@@ -188,7 +188,7 @@
 .lp-hero h1 {
   font-size: clamp(38px, 4.6vw, 64px);
   line-height: 1.03;
-  font-weight: 640;
+  font-weight: 600;
   font-variation-settings: "wdth" 108;
   letter-spacing: -0.028em;
   max-width: 20ch;
@@ -277,12 +277,13 @@
   }
 }
 
-.lp-tab:focus-visible {
+.lp-tab:focus-visible,
+.lp-canvas:focus-visible {
   outline-offset: -4px;
 }
 
 .lp-tab-name {
-  font-weight: 650;
+  font-weight: 600;
   font-size: 18px;
   font-variation-settings: "wdth" 106;
 }
@@ -341,13 +342,13 @@
 .lp-list {
   width: 100%;
   border-collapse: collapse;
-  font-size: 15px;
+  font-size: 14px;
   animation: lp-fade 180ms var(--lp-ease-out) both;
 }
 
 .lp-list caption {
   text-align: left;
-  font-weight: 650;
+  font-weight: 600;
   font-size: 14px;
   color: var(--lp-muted);
   padding-bottom: 6px;
@@ -409,7 +410,7 @@
 }
 
 .lp-bubbles text {
-  font-size: 15px;
+  font-size: 14px;
   font-weight: 600;
 }
 
@@ -465,7 +466,7 @@
 
 .lp-rooms text {
   font-size: 18px;
-  font-weight: 500;
+  font-weight: 400;
 }
 
 .lp-tb-frame {
@@ -480,12 +481,12 @@
 }
 
 .lp .lp-tb-project {
-  font-size: 21px;
-  font-weight: 650;
+  font-size: 20px;
+  font-weight: 600;
 }
 
 .lp .lp-tb-small {
-  font-size: 15px;
+  font-size: 14px;
 }
 
 .lp .lp-tb-number {
@@ -494,8 +495,8 @@
 }
 
 .lp .lp-tb-rev {
-  font-size: 22px;
-  font-weight: 650;
+  font-size: 20px;
+  font-weight: 600;
 }
 
 /* Markup layers */
@@ -567,7 +568,7 @@
 
 .lp-callout text {
   fill: var(--lp-review);
-  font-size: 15px;
+  font-size: 14px;
   font-weight: 600;
 }
 
@@ -586,8 +587,8 @@
 }
 
 .lp .lp-stamp-word {
-  font-size: 22px;
-  font-weight: 800;
+  font-size: 20px;
+  font-weight: 700;
   letter-spacing: 0.08em;
   font-variation-settings: "wdth" 115;
 }
@@ -607,7 +608,7 @@
 
 .lp-mk-edit .lp-new-text:not(.lp-tb-small):not(.lp-tb-rev) {
   font-size: 18px;
-  font-weight: 500;
+  font-weight: 400;
   font-variation-settings: "wdth" 86;
 }
 
@@ -788,7 +789,7 @@
 .lp h2 {
   font-size: clamp(30px, 3.2vw, 42px);
   line-height: 1.08;
-  font-weight: 640;
+  font-weight: 600;
   font-variation-settings: "wdth" 106;
   letter-spacing: -0.022em;
   max-width: 14ch;
@@ -808,7 +809,7 @@
 
 .lp-group h3 {
   font-size: 20px;
-  font-weight: 650;
+  font-weight: 600;
   font-variation-settings: "wdth" 106;
   padding-bottom: 10px;
   border-bottom: 1.5px solid var(--lp-ink);
@@ -881,6 +882,12 @@
   fill: #e6eefb;
 }
 
+.lp-head-cover {
+  fill: rgb(37 99 201 / 0.1);
+  stroke: rgb(37 99 201 / 0.45);
+  stroke-width: 1;
+}
+
 .lp-ceiling line {
   stroke: #b9c8e2;
   stroke-width: 1;
@@ -916,7 +923,7 @@
 /* Shared bits for the sections under the hero */
 
 .lp-who {
-  font-size: 15px;
+  font-size: 14px;
   font-weight: 600;
   color: var(--lp-muted);
   margin-bottom: 10px;
@@ -996,15 +1003,15 @@
 }
 
 .lp-step-n {
-  font-size: 15px;
-  font-weight: 650;
+  font-size: 14px;
+  font-weight: 600;
   color: var(--lp-muted);
   font-variant-numeric: tabular-nums;
 }
 
 .lp-steps h3 {
   font-size: 20px;
-  font-weight: 650;
+  font-weight: 600;
   font-variation-settings: "wdth" 106;
   margin-bottom: 6px;
 }
@@ -1189,7 +1196,7 @@
   background: var(--lp-sheet);
   color: var(--lp-ink);
   font: inherit;
-  font-size: 15px;
+  font-size: 14px;
   cursor: pointer;
   transition:
     background-color 150ms ease,
@@ -1216,7 +1223,7 @@
 .lp-review-table {
   width: 100%;
   border-collapse: collapse;
-  font-size: 15px;
+  font-size: 14px;
   animation: lp-fade 180ms var(--lp-ease-out) both;
 }
 
@@ -1250,7 +1257,7 @@
 }
 
 .lp-status {
-  font-weight: 650;
+  font-weight: 600;
 }
 
 .lp-status-accepted {
@@ -1299,7 +1306,7 @@
   width: calc((100cqw - 4 * var(--lp-page-gap)) / 5);
   display: grid;
   gap: 6px;
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 600;
   text-align: center;
   transition:
@@ -1363,7 +1370,7 @@
   background: var(--lp-sheet);
   font: inherit;
   font-weight: 600;
-  font-size: 15px;
+  font-size: 14px;
   cursor: pointer;
   color: var(--lp-ink);
 }
@@ -1379,7 +1386,7 @@
 
 .lp-chest-head {
   padding: 12px 16px;
-  font-weight: 650;
+  font-weight: 600;
   border-bottom: 1px solid var(--lp-rule);
 }
 
@@ -1393,7 +1400,7 @@
 
 .lp-chest-name {
   font-weight: 600;
-  font-size: 15px;
+  font-size: 14px;
   margin-bottom: 12px;
 }
 
@@ -1419,7 +1426,7 @@
   padding: 10px 4px 8px;
   border: 1px solid var(--lp-rule);
   border-radius: 3px;
-  font-size: 13px;
+  font-size: 12px;
   text-align: center;
 }
 
@@ -1475,12 +1482,12 @@
 
 .lp-sym-text-ink {
   fill: var(--lp-ink);
-  font-size: 13px;
+  font-size: 12px;
 }
 
 .lp-sym-text-amber {
   fill: var(--lp-takeoff);
-  font-size: 13px;
+  font-size: 12px;
 }
 
 .lp-sym-text-blue {
@@ -1489,7 +1496,7 @@
 
 .lp-sym-text-green {
   fill: #23793f;
-  font-size: 9px;
+  font-size: 11px;
 }
 
 /* Keyboard */
@@ -1532,7 +1539,7 @@
 .lp-plus {
   margin: 0 4px;
   color: var(--lp-muted);
-  font-size: 13px;
+  font-size: 12px;
 }
 
 .lp kbd {
@@ -1564,7 +1571,7 @@
 
 .lp-trust h3 {
   font-size: 20px;
-  font-weight: 650;
+  font-weight: 600;
   font-variation-settings: "wdth" 106;
   padding-top: 14px;
   border-top: 1.5px solid var(--lp-ink);

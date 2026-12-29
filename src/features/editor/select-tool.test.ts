@@ -6,6 +6,7 @@ import { DEFAULT_MEASURE_STYLE, type Markup, type MeasureMarkup } from "@/core/s
 import { setTool, viewerStore, type LayerView, type SelectContext } from "@/features/viewer";
 
 import { editorStore, markupsOf, resetEditor, setDocMarkups, setSelection } from "./editor-store";
+import { manualHead } from "@/core/sprinkler/heads";
 import { installMeasureTools, measurePainter } from "./measure-tool";
 import {
   ALIGN_MARKUPS,
@@ -461,5 +462,18 @@ describe("Group, align, reorder and lock (Story 5.3)", () => {
     // Another tool closes it.
     setTool("pan");
     expect(editorStore.getState().tools.menu).toBeNull();
+  });
+});
+
+describe("a head with a line to it (founder 2026-12-30)", () => {
+  it("a click on the head picks the head, not the length measured from it; the length is picked beside it", () => {
+    const head = manualHead({ x: 100, y: 100 }, PAGE, null, "ELH", { x: 25, y: 25 }, "00000000-0000-7000-9000-000000000001", "2026-12-30T00:00:00.000Z");
+    const c = { x: (head.points[0].x + head.points[2].x) / 2, y: (head.points[0].y + head.points[2].y) / 2 };
+    const measured = length(c.x, c.y, c.x + 100, c.y);
+    setDocMarkups(SHA, [head, measured]);
+    click(c.x, c.y);
+    expect(ids()).toEqual([head.id]);
+    click(c.x + 60, c.y);
+    expect(ids()).toEqual([measured.id]);
   });
 });

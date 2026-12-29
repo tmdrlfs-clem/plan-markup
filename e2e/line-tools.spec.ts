@@ -112,7 +112,7 @@ test("line tools: L, A, Shift+N, Shift+P draw snapped markups; Enter, first-corn
   await expectUndo(page, "Undo Add arrow");
 
   // Shift+N: a polyline of three vertices, Enter finishes it.
-  await arm(page, "Shift+N", /^Polyline: click each vertex/);
+  await arm(page, "Shift+N", /^Polyline: click each point/);
   await clickCorner(page, 100, 100);
   await clickCorner(page, 300, 100);
   await clickCorner(page, 300, 250);

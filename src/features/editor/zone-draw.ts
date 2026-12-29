@@ -1,22 +1,26 @@
 /**
- * Story 9.2: the 4541 panel's Fill zone and Polygon zone. Either arms the
- * fill or area tool in zone mode: what it finishes becomes a zone (no
- * measurement), until another tool is chosen.
+ * Story 9.2: the 4541 panel's Fill zone and Polygon zone, and Rectangle zone (founder 2026-12-30:
+ * the distances to the walls come from the room's corners, so a room is two clicks). Each arms the
+ * fill, area or rectangle tool in zone mode: what it finishes becomes a zone (no measurement),
+ * until another tool is chosen.
  */
 import { createStore } from "zustand/vanilla";
 
 import type { Calibration } from "@/core/calibration/calibration";
 import type { Point } from "@/core/markup/geometry";
 import type { ZoneMarkup } from "@/core/schema/markup";
-import { isZone, newZone } from "@/core/sprinkler/zone";
+import { freeHeads, headCentre, type FreeHead } from "@/core/sprinkler/heads";
+import { pointInRegion } from "@/core/sprinkler/placer/geometry";
+import { isZone, newZone, withHazard } from "@/core/sprinkler/zone";
 import { useMapStore } from "@/features/sprinkler/use-map-store";
 import { setTool, viewerStore } from "@/features/viewer";
 
 import { editorStore, markupsOf } from "./editor-store";
+import { hazardForRoom } from "./head-place";
 
-export const ADD_ZONE = "Add zone";
+export const ADD_ZONE = "Add room";
 
-export type ZoneDrawTool = "fill" | "area";
+export type ZoneDrawTool = "fill" | "area" | "rectangle";
 
 export const zoneDrawStore = createStore<{ tool: ZoneDrawTool | null }>(() => ({
   tool: null,
@@ -50,6 +54,11 @@ export function zonesOf(documentId: string): ZoneMarkup[] {
   return markupsOf(editorStore.getState(), documentId).filter(isZone);
 }
 
+/** The heads in no zone that a room with this outline takes in. */
+export function headsWithin(documentId: string, ring: { pageId: string; outer: readonly Point[]; holes: readonly (readonly Point[])[] }): FreeHead[] {
+  return freeHeads(markupsOf(editorStore.getState(), documentId)).filter((h) => h.pageId === ring.pageId && pointInRegion(headCentre(h), ring.outer, ring.holes));
+}
+
 /** The zone a finished ring makes on `documentId`. */
 export function zoneOf(
   documentId: string,
@@ -63,6 +72,9 @@ export function zoneOf(
   calibration: Calibration | null,
   userUnit: number,
 ): ZoneMarkup {
-  // Story 9.3: the use is the mapping's default (the company's, else the platform's).
-  return newZone(ring, zonesOf(documentId), calibration, userUnit, useMapStore.getState().map);
+  // Story 9.3: the use is the mapping's default (the company's, else the platform's), unless the designer chose a class.
+  const map = useMapStore.getState().map;
+  const zone = newZone(ring, zonesOf(documentId), calibration, userUnit, map);
+  const hazard = hazardForRoom(headsWithin(documentId, ring));
+  return hazard ? withHazard(zone, hazard, map) : zone;
 }

@@ -13,7 +13,7 @@ import { ToggleGroup as ToggleGroupPrimitive } from "radix-ui";
 import { cx } from "./cx";
 import { iconSize, type IconButtonSize } from "./icon-button";
 import { toAriaKeyShortcuts } from "./shortcut";
-import { toggleClasses } from "./toggle-button";
+import { toggleClasses, type ToggleLook } from "./toggle-button";
 import { Tooltip } from "./tooltip";
 
 export type ToggleGroupProps = ComponentPropsWithoutRef<typeof ToggleGroupPrimitive.Root> & {
@@ -42,6 +42,8 @@ export interface ToggleItemProps
   shortcut?: string;
   disabledReason?: string;
   size?: IconButtonSize;
+  /** `fill` for the tool in use; a choice is `soft` (the default). */
+  look?: ToggleLook;
 }
 
 /** Item body shared by ToggleGroupItem and the toolbar's toggle items. */
@@ -53,6 +55,7 @@ export function renderToggleItem(
     shortcut,
     disabledReason,
     size = "sm",
+    look,
     disabled,
     className,
     onClick,
@@ -74,7 +77,7 @@ export function renderToggleItem(
         aria-label={label}
         aria-keyshortcuts={shortcut ? toAriaKeyShortcuts(shortcut) : undefined}
         aria-disabled={disabled ? true : undefined}
-        className={toggleClasses(size, className)}
+        className={toggleClasses(size, className, look)}
         onClick={handleClick}
         {...props}
       >

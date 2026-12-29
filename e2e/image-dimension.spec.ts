@@ -97,7 +97,7 @@ test("image and dimension: pick, place, resize an image; a dimension reads Scale
   const chooser = page.waitForEvent("filechooser");
   await rail(page).getByRole("radio", { name: "Image" }).click();
   await (await chooser).setFiles({ name: "photo.png", mimeType: "image/png", buffer: Buffer.from(png, "base64") });
-  await expect(page.getByText(/^Image: click where the image goes/)).toBeVisible();
+  await expect(page.getByText(/^Image: click where its centre goes/)).toBeVisible();
   await stable(page);
   const centre = await screenOf(page, 500, 300);
   await page.mouse.click(centre.x, centre.y);

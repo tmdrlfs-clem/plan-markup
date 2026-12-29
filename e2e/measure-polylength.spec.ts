@@ -117,7 +117,7 @@ test("polylength: live total, Enter / double-click, Backspace, Ctrl+Z, Esc, undo
   await canvas(page).focus();
   await page.keyboard.press("Shift+Alt+Q");
   await expect(tool(page, "Polylength")).toBeChecked();
-  await expect(page.getByText(/Polylength: click each vertex/)).toBeVisible();
+  await expect(page.getByText(/Polylength: click each point/)).toBeVisible();
   await stable(page);
 
   // At 1:100 a point is 35.28 mm: the bottom edge 200 pt = 7056 mm, the right edge 150 pt = 5292 mm.

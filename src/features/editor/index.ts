@@ -43,7 +43,7 @@ export { connectionMarkupsOf } from "./connections";
 export { ADD_WALL_DISTANCES, measureToWalls, wallLook } from "./wall-dimensions";
 export { scaleOfPage } from "./page-scale";
 export { ADD_HEAD_LINE, armGuideDraw, endGuideDraw, guideDrawStore } from "./guide-draw";
-export { ADD_HEAD, CALIBRATE_FOR_HEADS, CHANGE_HEAD_HAZARD, armHeadPlace, chooseHeadHazard, endHeadPlace, headHazardStore, headPlaceStore, placeHeadAt } from "./head-place";
+export { ADD_HEAD, CALIBRATE_FOR_HEADS, CHANGE_HEAD_HAZARD, CHANGE_ROOM_HAZARD, armHeadPlace, chooseHeadHazard, endHeadPlace, headHazardStore, headPlaceStore, placeHeadAt, setNewHeadHazard } from "./head-place";
 // Story 9.11: rule-break markers.
 export { revealFlag } from "./rule-markers";
 export { TextFormatBar } from "./text-format-bar";

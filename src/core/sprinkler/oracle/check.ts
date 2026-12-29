@@ -290,7 +290,7 @@ export function checkZone(zone: OracleZone, heads: readonly OracleHead[], figure
   let minWall = Infinity;
   for (const h of H) {
     if (!inRegion(Z, h.x, h.y)) {
-      flags.push({ code: "OUTSIDE", severity: "error", headIds: [h.id], where: { x: h.x, y: h.y }, message: "Head is outside the zone or inside a column or hole." });
+      flags.push({ code: "OUTSIDE", severity: "error", headIds: [h.id], where: { x: h.x, y: h.y }, message: "Head is outside the room or inside a column or hole." });
       continue;
     }
     let d = Infinity;
@@ -338,7 +338,7 @@ export function checkZone(zone: OracleZone, heads: readonly OracleHead[], figure
       headIds: [],
       where: c.at,
       value: c.areaM2,
-      message: `Uncovered area ≈ ${c.areaM2.toFixed(2)} m² (${c.n} sample point${c.n > 1 ? "s" : ""}): no visible head within ${fmtM(fig.Rc)}.`,
+      message: `About ${c.areaM2.toFixed(2)} m² is not covered: no head in sight within ${fmtM(fig.Rc)}.`,
     });
   }
 
@@ -374,7 +374,7 @@ export function checkZone(zone: OracleZone, heads: readonly OracleHead[], figure
       limit: fig.Wmax,
       message: Number.isFinite(worst)
         ? `Wall stretch ${stretch} m long: the nearest visible head is ${fmtM(worst)} from the wall line (max ${fmtM(fig.Wmax)}).`
-        : `Wall stretch ${stretch} m long has no visible head within ${fmtM(fig.Rc)}.`,
+        : `Wall stretch ${stretch} m long: no head in sight within ${fmtM(fig.Rc)}.`,
     });
   }
 
@@ -401,7 +401,7 @@ export function checkZone(zone: OracleZone, heads: readonly OracleHead[], figure
           where: { x: (h.x + g.x) / 2, y: (h.y + g.y) / 2 },
           value: d,
           limit: fig.Smin,
-          message: `Heads ${fmtM(d)} apart${g.own ? "" : " (across the open edge to the next zone)"}; the minimum is ${fmtM(fig.Smin)}.`,
+          message: `Heads ${fmtM(d)} apart${g.own ? "" : " (across the open edge to the next room)"}; the minimum is ${fmtM(fig.Smin)}.`,
         });
       }
     }
@@ -434,7 +434,7 @@ export function checkZone(zone: OracleZone, heads: readonly OracleHead[], figure
       where: centroidOf(Z.outer),
       value: perHead,
       limit: amaxM2,
-      message: `Zone area per head ${perHead.toFixed(2)} m² is over ${amaxM2} m².`,
+      message: `Room area per head ${perHead.toFixed(2)} m² is over ${amaxM2} m².`,
     });
   }
   const cellCount = new Array<number>(H.length).fill(0);
@@ -470,7 +470,7 @@ export function checkZone(zone: OracleZone, heads: readonly OracleHead[], figure
     }
   });
 
-  if (!H.length) flags.push({ code: "NO_HEADS", severity: "error", headIds: [], where: centroidOf(Z.outer), message: "No heads in this zone." });
+  if (!H.length) flags.push({ code: "NO_HEADS", severity: "error", headIds: [], where: centroidOf(Z.outer), message: "No heads in this room." });
   if (opts.ruleSet && !opts.ruleSet.verified) flags.push({ code: "RULES_UNVERIFIED", severity: "warning", headIds: [], message: "The rule figures are not verified." });
 
   const errors = flags.filter((f) => f.severity === "error").length;

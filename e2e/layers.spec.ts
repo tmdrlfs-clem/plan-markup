@@ -74,7 +74,7 @@ test("layers: Alt+Y, a new active layer takes a rectangle; hide and show it; del
 
   // A rectangle goes to the active layer.
   await press(page, "r");
-  await expect(page.getByText(/^Rectangle: drag from one corner/)).toBeVisible();
+  await expect(page.getByText(/^Rectangle: drag from corner to corner/)).toBeVisible();
   await stable(page);
   const a = await screenOf(page, 450, 100);
   const b = await screenOf(page, 600, 250);

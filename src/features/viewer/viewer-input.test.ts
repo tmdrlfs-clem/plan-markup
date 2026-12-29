@@ -820,6 +820,48 @@ describe("ViewerInput", () => {
     field.remove();
   });
 
+  it("founder 2026-12-30: a press that starts a selection takes the keys from the panel; Delete works from a panel's button, not from a field, a list or a dialog", () => {
+    const selectionKey = vi.fn((key: unknown) => key !== "nudge-end");
+    Object.assign(t, { selectGesture: vi.fn(() => true), selectionKey });
+    const region = document.createElement("div");
+    region.dataset.region = "left-panel";
+    const button = region.appendChild(document.createElement("button"));
+    const field = region.appendChild(document.createElement("input"));
+    const list = region.appendChild(document.createElement("div"));
+    list.setAttribute("role", "listbox");
+    const option = list.appendChild(document.createElement("button"));
+    const elsewhere = document.body.appendChild(document.createElement("button"));
+    document.body.appendChild(region);
+    const del = (init: KeyboardEventInit = {}) => {
+      selectionKey.mockClear();
+      const e = new KeyboardEvent("keydown", { key: "Delete", cancelable: true, ...init });
+      window.dispatchEvent(e);
+      return e.defaultPrevented;
+    };
+    button.focus();
+    expect(del()).toBe(true);
+    expect(del({ key: "Backspace" })).toBe(true);
+    expect(del({ key: "Delete", ctrlKey: true })).toBe(false);
+    // Only Delete: the panel's own keys (the arrows of a list) stay the panel's.
+    window.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowLeft", cancelable: true }));
+    expect(selectionKey).not.toHaveBeenCalled();
+    for (const el of [field, option, elsewhere]) {
+      el.focus();
+      expect(del()).toBe(false);
+    }
+    button.focus();
+    canvas.dispatchEvent(pointer("pointerdown", { x: 5, y: 6 }));
+    expect(document.activeElement).toBe(canvas);
+    canvas.dispatchEvent(pointer("pointerup", { x: 5, y: 6 }));
+    // The Head tool (the Stamp tool): Delete reaches the editor; with the other tools it does not.
+    setTool("stamp");
+    expect(del()).toBe(true);
+    setTool("line");
+    expect(del()).toBe(false);
+    region.remove();
+    elsewhere.remove();
+  });
+
   it("Story 5.3: Ctrl+G / Ctrl+Shift+G and the bracket keys (by position); the lock tooltip; the context menu", () => {
     const selectionKey = vi.fn(() => false);
     const selectCursor = vi.fn(() => "not-allowed");

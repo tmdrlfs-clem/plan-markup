@@ -60,7 +60,7 @@ test("signature: draw, save, read back, place as a stamp in one undo step, delet
   // Place on drawing: Image is armed with the stamp; a click places it.
   await dialog.getByRole("button", { name: "Place on drawing" }).click();
   await expect(dialog).toBeHidden();
-  await expect(page.getByText(/^Image: click where the image goes/)).toBeVisible();
+  await expect(page.getByText(/^Image: click where its centre goes/)).toBeVisible();
   const box = (await canvas(page).boundingBox())!;
   await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
   await expect(markups(page)).toHaveAttribute("data-captions", /^Signature: .+/);

@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import { SignInForm } from "@/features/account/sign-in-form";
 import { getAuthState } from "@/lib/auth";
 import { isInvitePath, sanitizeNextPath } from "@/lib/auth/redirect";
+import { signUpOpen } from "@/lib/auth/turnstile";
 
 export const metadata: Metadata = { title: "Sign in" };
 
@@ -14,5 +15,5 @@ export default async function SignInPage({ searchParams }: PageProps<"/sign-in">
   if (state.kind === "active") redirect(safeNext);
   if (state.kind === "inactive") redirect(isInvitePath(safeNext) ? safeNext : "/pending-activation");
 
-  return <SignInForm next={safeNext} linkInvalid={link === "invalid"} />;
+  return <SignInForm next={safeNext} linkInvalid={link === "invalid"} signUpOpen={signUpOpen()} />;
 }

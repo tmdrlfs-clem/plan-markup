@@ -30,7 +30,7 @@ async function screenOf(page: Page, x: number, y: number) {
 
 /** Draws a rectangular polygon zone (points; Alt held, so nothing snaps). */
 async function drawZone(page: Page, x0: number, y0: number, x1: number, y1: number) {
-  const polygon = panel(page).getByRole("button", { name: "Polygon zone" });
+  const polygon = panel(page).getByRole("button", { name: "Polygon room" });
   if ((await polygon.getAttribute("aria-pressed")) !== "true") await polygon.click();
   await page.keyboard.down("Alt");
   for (const [x, y] of [

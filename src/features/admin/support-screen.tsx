@@ -1,3 +1,4 @@
+import { TableScroll } from "@/components/ui/table-scroll";
 import type { SupportSet } from "@/lib/db/support-lookup";
 
 // Story 10.10 (FR15): an account's markup sets, for support. Names and counts
@@ -42,7 +43,7 @@ export function SupportScreen({ account, sets }: { account: SupportAccount; sets
         the audit log.
       </p>
 
-      <div className="overflow-x-auto rounded border border-border bg-surface-2 shadow-1">
+      <TableScroll label="Markup sets">
         <table className="w-full min-w-[640px] table-fixed border-collapse">
           <caption className="sr-only">Markup sets of {name === "" ? account.email : name}</caption>
           <colgroup>
@@ -86,7 +87,7 @@ export function SupportScreen({ account, sets }: { account: SupportAccount; sets
           </tbody>
         </table>
         {sets.length === 0 ? <p className="border-t border-border px-4 py-10 text-center text-ad-sm text-muted">This account has no markup sets.</p> : null}
-      </div>
+      </TableScroll>
 
       <p role="status" className="text-ad-sm text-muted">
         {sets.length === 1 ? "1 markup set" : `${sets.length} markup sets`}

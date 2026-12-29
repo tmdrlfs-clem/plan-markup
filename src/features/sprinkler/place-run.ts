@@ -60,10 +60,10 @@ const IDLE: PlaceRunState = { status: "idle", done: 0, total: 0, heads: 0, align
 export const placeRunStore = createStore<PlaceRunState>(() => IDLE);
 
 export const SUGGESTIONS: Record<ZoneErrorCard["code"], string> = {
-  NO_ADMISSIBLE_REGION: "Redraw the zone or merge it with the room next to it: it is narrower than twice the minimum wall distance.",
-  UNCOVERABLE_PIECE: "Check the hole tags (a shaft blocks spray, a column does not need wall distance) or split the zone at the marked area.",
-  INVALID_ZONE: "Redraw the zone outline so it does not cross itself and its holes lie inside it.",
-  UNMAPPED_USE: "Choose a use for this zone; the use sets its hazard class.",
+  NO_ADMISSIBLE_REGION: "Redraw the room or merge it with the room next to it: it is narrower than twice the minimum wall distance.",
+  UNCOVERABLE_PIECE: "Check the hole tags (a shaft blocks spray, a column does not need wall distance) or split the room at the marked area.",
+  INVALID_ZONE: "Redraw the room outline so it does not cross itself and its holes lie inside it.",
+  UNMAPPED_USE: "Choose a use for this room; the use sets its hazard class.",
   ENGINE: "Try again. If it keeps failing, reload the page.",
 };
 
@@ -126,7 +126,7 @@ export function placeHeads(ctx: PlaceHeadsContext): Promise<void> {
   for (const z of scope) {
     const hazard = zoneHazard(z, ctx.map);
     if (!hazard) {
-      errors.push(card(z, "UNMAPPED_USE", `The use "${z.zone.use}" is not in the mapping, so the zone has no hazard class.`, []));
+      errors.push(card(z, "UNMAPPED_USE", `The use "${z.zone.use}" is not in the mapping, so the room has no hazard class.`, []));
       continue;
     }
     const fixed = headsOfZone(markups, z.id).filter((h) => h.head.kind === "manual" || h.head.kind === "locked");

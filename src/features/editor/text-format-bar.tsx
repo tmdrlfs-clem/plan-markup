@@ -9,6 +9,7 @@
 import { AlignCenter, AlignLeft, AlignRight, Bold, Italic, Strikethrough, Underline } from "lucide-react";
 import { useStore } from "zustand";
 
+import { Select } from "@/components/ui/select";
 import { Toolbar, ToolbarSeparator, ToolbarToggleGroup, ToolbarToggleItem } from "@/components/ui/toolbar";
 import { hasTextFormat, sharedValue, type PropertyChange } from "@/core/markup/properties";
 import { EMBEDDED_FONT_IDS, EMBEDDED_FONTS } from "@/core/pdf/font-families";
@@ -28,9 +29,8 @@ export const FONT_OPTIONS: readonly { value: "" | NonNullable<MarkupStyle["font"
 ];
 const SIZES = [6, 8, 9, 10, 11, 12, 14, 16, 18, 20, 24, 28, 32, 36, 48, 72];
 const MIXED = "mixed";
-
-const controlClasses =
-  "h-7 rounded-sm border border-border bg-surface-1 px-1 text-ws-sm text-fg outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:opacity-50";
+/** The list's value for the default face (a list entry cannot be ""). */
+const DEFAULT_FONT_VALUE = "sans";
 
 /** Applies `change` to the selected text, or to the next text's format when none is selected. */
 function useApply(documentId: string | null, targets: readonly Markup[]) {
@@ -71,40 +71,31 @@ export function TextFormatBar() {
   const scope = targets.length > 0 ? `${targets.length} selected text markup${targets.length === 1 ? "" : "s"}` : "the next text";
 
   return (
-    // The native fields are their own tab stops, outside the Radix toolbar: inside it, Shift+Tab onto
+    // The fields are their own tab stops, outside the Radix toolbar: inside it, Shift+Tab onto
     // the toolbar would send focus back to its current button (a loop keyboard users cannot leave).
     <div role="group" aria-label="Text format" className="flex h-9 items-center gap-1 border-b border-border bg-surface-2 px-2" data-testid="text-format-bar">
-      <select
-        aria-label="Font"
-        title={`Font of ${scope}`}
-        className={`${controlClasses} w-40`}
-        disabled={disabled}
-        value={font === MIXED ? MIXED : font}
-        onChange={(e) => e.target.value !== MIXED && apply({ font: (e.target.value || null) as PropertyChange["font"] })}
-      >
-        {font === MIXED ? <option value={MIXED}>Mixed</option> : null}
-        {FONT_OPTIONS.map((o) => (
-          <option key={o.value} value={o.value}>
-            {o.label}
-          </option>
-        ))}
-      </select>
-      <select
-        aria-label="Font size"
-        title={`Font size of ${scope} (pt)`}
-        className={`${controlClasses} w-16`}
-        disabled={disabled}
-        value={size === MIXED ? MIXED : String(size)}
-        onChange={(e) => e.target.value !== MIXED && apply({ fontSize: Number(e.target.value) })}
-      >
-        {size === MIXED ? <option value={MIXED}>–</option> : null}
-        {size !== MIXED && !SIZES.includes(size) ? <option value={String(size)}>{size}</option> : null}
-        {SIZES.map((n) => (
-          <option key={n} value={String(n)}>
-            {n}
-          </option>
-        ))}
-      </select>
+      <div className="w-44 shrink-0">
+        <Select
+          label="Font"
+          labelHidden
+          disabled={disabled}
+          placeholder="Mixed"
+          value={font === MIXED ? "" : font || DEFAULT_FONT_VALUE}
+          options={FONT_OPTIONS.map((o) => ({ value: o.value || DEFAULT_FONT_VALUE, label: o.label }))}
+          onValueChange={(v) => apply({ font: v === DEFAULT_FONT_VALUE ? null : (v as PropertyChange["font"]) })}
+        />
+      </div>
+      <div className="w-18 shrink-0">
+        <Select
+          label="Font size"
+          labelHidden
+          disabled={disabled}
+          placeholder="–"
+          value={size === MIXED ? "" : String(size)}
+          options={(size !== MIXED && !SIZES.includes(size) ? [...SIZES, size].sort((a, b) => a - b) : SIZES).map((n) => ({ value: String(n), label: String(n) }))}
+          onValueChange={(v) => apply({ fontSize: Number(v) })}
+        />
+      </div>
       <input
         type="color"
         aria-label="Text colour"

@@ -30,7 +30,7 @@ import { saveDrawing } from "@/features/export/file-save";
 import { THEMES, THEME_LABELS, isTheme, type Theme } from "@/lib/theme";
 
 import { useLayout } from "./layout-context";
-import { LEFT_PANELS, MARKUPS_LIST } from "./panel-registry";
+import { LEFT_PANELS, MARKUPS_LIST, type LeftPanelId } from "./panel-registry";
 
 export interface WorkspaceMenuBarProps {
   onOpen: () => void;
@@ -40,15 +40,6 @@ export interface WorkspaceMenuBarProps {
   onThemeChange?: (theme: Theme) => void;
   /** Story 5.13: Settings > Account & signature. */
   onAccount?: () => void;
-}
-
-/** Commands that exist in the menus but need a drawing (or a later story) first. */
-function Disabled({ label, shortcut }: { label: string; shortcut?: string }) {
-  return (
-    <MenuBarItem disabled shortcut={shortcut}>
-      {label}
-    </MenuBarItem>
-  );
 }
 
 /** A view command: enabled while a drawing is shown. */
@@ -145,6 +136,17 @@ function PageEditItems() {
         Combine drawings…
       </MenuBarItem>
     </>
+  );
+}
+
+/** Opens a left panel whose tools a menu names (it stays open when it already is). */
+function OpenPanelItem({ id }: { id: LeftPanelId }) {
+  const openLeftPanel = useLayout((s) => s.openLeftPanel);
+  const panel = LEFT_PANELS.find((p) => p.id === id)!;
+  return (
+    <MenuBarItem shortcut={panel.shortcut} onSelect={() => openLeftPanel(id)}>
+      {panel.title}
+    </MenuBarItem>
   );
 }
 
@@ -318,9 +320,6 @@ export function WorkspaceMenuBar({ onOpen, onSignOut, theme, onThemeChange, onAc
           <VerifyItem />
           <MenuBarSeparator />
           <PageEditItems />
-          <MenuBarSeparator />
-          <Disabled label="Rotate pages…" />
-          <Disabled label="Page labels…" />
         </MenuBarContent>
       </MenuBarMenu>
 
@@ -329,8 +328,9 @@ export function WorkspaceMenuBar({ onOpen, onSignOut, theme, onThemeChange, onAc
         <MenuBarContent>
           <CalibrateItem />
           <VerifyItem />
-          <Disabled label="Tool Chest" />
-          <Disabled label="4541 zones" />
+          <MenuBarSeparator />
+          <OpenPanelItem id="tool-chest" />
+          <OpenPanelItem id="sprinkler" />
         </MenuBarContent>
       </MenuBarMenu>
 
@@ -375,7 +375,6 @@ export function WorkspaceMenuBar({ onOpen, onSignOut, theme, onThemeChange, onAc
         <MenuBarTrigger>Help</MenuBarTrigger>
         <MenuBarContent>
           <MenuBarItem onSelect={openShortcuts}>Keyboard shortcuts</MenuBarItem>
-          <Disabled label="About Plan Markup" />
         </MenuBarContent>
       </MenuBarMenu>
     </MenuBar>

@@ -5,18 +5,31 @@ import { cx } from "./cx";
 export type ButtonVariant = "primary" | "secondary" | "ghost" | "destructive" | "danger";
 export type ButtonSize = "sm" | "md";
 
+// Pressing gives a little under the pointer (not a menu's button: its menu is measured from it), and
+// not under reduced motion. `aria-disabled` keeps a button that says why it is off focusable.
 const BASE =
   "inline-flex items-center justify-center gap-2 rounded border font-medium " +
-  "select-none whitespace-nowrap transition-colors focus-ring " +
-  "disabled:cursor-not-allowed disabled:opacity-50";
+  "select-none whitespace-nowrap focus-ring " +
+  "transition-[color,background-color,border-color,box-shadow,filter,scale] duration-[120ms] ease-out " +
+  "motion-safe:enabled:not-aria-disabled:[&:not([aria-haspopup])]:active:scale-[0.97] " +
+  "disabled:cursor-not-allowed disabled:opacity-50 aria-disabled:cursor-not-allowed aria-disabled:opacity-50";
+
+/**
+ * A switch that is on (aria-pressed): a soft accent fill, an accent edge and a bar at its foot, so it
+ * is not colour alone. The solid accent stays for the tool in use and the one primary action
+ * (design review 2026-12-30: every switch filled left no way to see which tool was armed).
+ */
+const PRESSED =
+  "aria-pressed:border-accent aria-pressed:bg-accent-soft aria-pressed:shadow-[inset_0_-2px_0_0_var(--accent)] " +
+  "aria-pressed:enabled:not-aria-disabled:hover:bg-accent-soft";
 
 const VARIANTS: Record<ButtonVariant, string> = {
   primary:
-    "border-accent bg-accent text-accent-fg enabled:hover:brightness-110",
+    "border-accent bg-accent text-accent-fg enabled:not-aria-disabled:hover:brightness-110",
   secondary:
-    "border-strong bg-transparent text-text enabled:hover:bg-surface-3",
+    `border-strong bg-transparent text-text enabled:not-aria-disabled:hover:bg-surface-3 ${PRESSED}`,
   ghost:
-    "border-transparent bg-transparent text-text enabled:hover:border-border enabled:hover:bg-surface-3",
+    `border-transparent bg-transparent text-text enabled:not-aria-disabled:hover:border-border enabled:not-aria-disabled:hover:bg-surface-3 ${PRESSED} aria-pressed:enabled:not-aria-disabled:hover:border-accent`,
   destructive:
     "border-danger bg-transparent text-danger enabled:hover:bg-surface-3",
   // Danger-filled primary for confirmations of destructive actions (UX-DR32).

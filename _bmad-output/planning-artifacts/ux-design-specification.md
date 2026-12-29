@@ -303,7 +303,7 @@ Because orange sits next to the usual warning/error colours, semantics are separ
 | `--color-accent` | Active tool, selection, primary button, focus ring | `#FF7A1A` | `#E8620C` | Brand orange |
 | `--color-accent-fg` | Text/icon on accent | `#1A0E05` | `#FFFFFF` | |
 | `--color-warning` | Attention (scale not set, offline, pending sync) | `#F2D24B` (yellow) | `#A57F00` | Always with ⚠ icon |
-| `--color-danger` | Rule break, error, destructive | `#F04D5E` (crimson, pink-leaning) | `#C8243A` | Always with ✕/! icon; pushed away from orange |
+| `--color-danger` | Rule break, error, destructive | `#F25F6E` (crimson, pink-leaning; `#F04D5E` until 2026-12-30, too dark for error text on `--surface-2`) | `#C8243A` | Always with ✕/! icon; pushed away from orange |
 | `--color-success` | Verified, synced, compliant | `#3FBF7F` | `#1F8A55` | With ✓ icon |
 | `--color-info` | Neutral notices, links | `#6CA8FF` | `#2563C9` | |
 | `--surface-0..3` | Canvas surround → panels → popovers | `#141518` / `#1B1D21` / `#23262B` / `#2C3036` | `#FFFFFF` / `#F7F7F8` / `#EFEFF1` / `#E4E5E8` | Neutral greys, no tint |
@@ -586,6 +586,8 @@ Grouped by surface. All use tokens only; all colours paired with icon + text; al
 **SaveIndicator** — the six F2 states (Saved, Saving…, Offline — n waiting, Not synced — Retry, Local only — Sign in, plus the conflict toast). Click → details popover (last saved time, queued count, Retry).
 
 **HintBar** — thin bar under the toolbar for file-level notices (FR81 other version, scanned page, partial import). Variants: info / warning / danger. Max one visible; actions inline; dismissible; never covers the canvas.
+
+**ToolHint** — how the tool in use works, in a strip over the foot of the drawing (2026-12-30; before, in the HintBar, where it was cut off and moved the drawing). Name, what to do, keys, in at most two lines; clicks go through it; Hide keeps that hint away until a reload.
 
 #### Canvas
 

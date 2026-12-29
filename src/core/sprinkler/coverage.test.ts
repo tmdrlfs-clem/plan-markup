@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { coverageOf, coverageRadiusMm, ringAreaOf, squareAngleOf, type CoverageBarrier } from "./coverage";
+import { circleRadiusMm, coverageOf, coverageRadiusMm, ringAreaOf, squareAngleOf, type CoverageBarrier } from "./coverage";
 import { placeSite } from "./engine/site";
 import { NZS4541_V1 } from "./rules/rules";
 import { officeFloor } from "./testing/zone-generators";
@@ -89,4 +89,12 @@ describe("coverage polygons (Story 9.9)", () => {
       }
     }
   }, 60_000);
+});
+
+describe("the circle a head is drawn with (founder 2026-12-30)", () => {
+  it("is half the maximum spacing, which is the maximum wall distance in every class", () => {
+    expect(circleRadiusMm(NZS4541_V1.hazards.ELH)).toBeCloseTo(2300, 6);
+    expect(circleRadiusMm(NZS4541_V1.hazards.OH1)).toBeCloseTo(2000, 6);
+    for (const rule of Object.values(NZS4541_V1.hazards)) expect(circleRadiusMm(rule)).toBeCloseTo(rule.Wmax * 1000, 6);
+  });
 });

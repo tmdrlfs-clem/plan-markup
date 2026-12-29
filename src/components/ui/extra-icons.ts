@@ -43,10 +43,8 @@ export const TextCloudIcon = createLucideIcon("text-cloud", [
   ["path", { d: "M8 8h8M8 12h5", key: "lines" }],
 ]);
 
-/** A pendent sprinkler head from the side: fitting, frame arms, bulb and deflector (founder 2026-12-23, for the water drops). */
+/** A sprinkler head as the drawing shows it: a ring with a dot in it (founder 2026-12-30, from their own symbol). */
 export const SprinklerHeadIcon = createLucideIcon("sprinkler-head", [
-  ["path", { d: "M9 5V2h6v3", key: "fitting" }],
-  ["path", { d: "M12 17.5C7 15 4.5 10.5 7 5h10c2.5 5.5 0 10-5 12.5", key: "frame" }],
-  ["path", { d: "M12 9v4", key: "bulb" }],
-  ["path", { d: "M4 21v-2.5h16V21", key: "deflector" }],
+  ["circle", { cx: "12", cy: "12", r: "9.5", key: "ring" }],
+  ["circle", { cx: "12", cy: "12", r: "5", fill: "currentColor", stroke: "none", key: "dot" }],
 ]);

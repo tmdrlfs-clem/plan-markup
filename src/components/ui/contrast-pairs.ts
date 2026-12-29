@@ -39,6 +39,7 @@ export const CONTRAST_PAIRS: ContrastPair[] = [
   { kind: "text", fg: "--info", bg: "--surface-1", label: "info text on surface-1" },
   { kind: "text", fg: "--warning-text", bg: "--surface-1", label: "warning-text on surface-1" },
   { kind: "text", fg: "--accent-fg", bg: "--danger", label: "accent-fg on danger fill" },
+  { kind: "text", fg: "--danger", bg: "--surface-2", label: "danger text on surface-2" },
   { kind: "text", fg: "--success", bg: "--surface-2", label: "success text on surface-2" },
   { kind: "text", fg: "--info", bg: "--surface-2", label: "info text on surface-2" },
   { kind: "text", fg: "--warning-text", bg: "--surface-2", label: "warning-text on surface-2" },

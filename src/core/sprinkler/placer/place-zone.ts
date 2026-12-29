@@ -269,7 +269,7 @@ function place(input: PlaceInput, hz: PlacerFigures, opts: PlaceOptions, noDelta
     return fail(
       "NO_ADMISSIBLE_REGION",
       prep.outerWorld,
-      `No point in this zone is ${R.Wmin} mm or more from every wall (zone narrower than 2 × Wmin = ${2 * R.Wmin} mm). No heads placed.`,
+      `No point in this room is ${R.Wmin} mm or more from every wall (room narrower than 2 × Wmin = ${2 * R.Wmin} mm). No heads placed.`,
       centroidOf(prep.outerWorld),
     );
   }
@@ -451,9 +451,9 @@ function onTileStop(h: Pt, grid: CeilingGrid): boolean {
 function prepare(input: PlaceInput): Prep | { error: PlaceError } {
   const walls = input.barriers.filter((b) => b.kind === "wall");
   const raw = (walls[0]?.ring ?? []).map((p) => ({ x: +p.x, y: +p.y }));
-  if (walls.length !== 1) return { error: { code: "INVALID_ZONE", where: raw, message: "A zone has exactly one outline (wall barrier)." } };
+  if (walls.length !== 1) return { error: { code: "INVALID_ZONE", where: raw, message: "A room has exactly one outline (wall barrier)." } };
   if (raw.length < 3 || raw.some((p) => !Number.isFinite(p.x) || !Number.isFinite(p.y))) {
-    return { error: { code: "INVALID_ZONE", where: raw, message: "Zone outline needs at least 3 valid points." } };
+    return { error: { code: "INVALID_ZONE", where: raw, message: "Room outline needs at least 3 valid points." } };
   }
   const bb = bbox(raw);
   const ox = bb.x0;
@@ -477,14 +477,14 @@ function prepare(input: PlaceInput): Prep | { error: PlaceError } {
   }
   const si = outer.length >= 3 ? findSelfIntersection([outer, ...holes]) : null;
   if (si) {
-    return { error: { code: "INVALID_ZONE", where: [world(si)], outline: raw, message: "Zone outline crosses itself (or a hole crosses the outline) at the marked point." } };
+    return { error: { code: "INVALID_ZONE", where: [world(si)], outline: raw, message: "Room outline crosses itself (or a hole crosses the outline) at the marked point." } };
   }
   if (outer.length < 3 || Math.abs(ringArea(outer)) < 1e4) {
-    return { error: { code: "INVALID_ZONE", where: raw, message: "Zone area is zero or too small." } };
+    return { error: { code: "INVALID_ZONE", where: raw, message: "Room area is zero or too small." } };
   }
   for (const h of holes) {
     if (!h.every((p) => pointInRing(p, outer))) {
-      return { error: { code: "INVALID_ZONE", where: h.map(world), message: "A hole (column or shaft) lies outside the zone outline." } };
+      return { error: { code: "INVALID_ZONE", where: h.map(world), message: "A hole (column or shaft) lies outside the room outline." } };
     }
   }
   const open = (input.openEdges ?? []).map((e) => ({ a: loc(e.a), b: loc(e.b) }));

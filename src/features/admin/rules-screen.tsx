@@ -1,3 +1,4 @@
+import { TableScroll } from "@/components/ui/table-scroll";
 import { FIGURE_KEYS, HAZARDS, NZS4541_V1, RULESET_ID, ruleSetOfRow, rulesetLabel, type RuleFiguresRow, type RuleSet } from "@/core/sprinkler/rules/rules";
 import type { ResolvedUseMap } from "@/core/sprinkler/use-map";
 import { UseMapForm } from "@/features/company/use-map-form";
@@ -62,7 +63,7 @@ const TH = "px-4 py-2.5 font-medium";
 
 const DEFAULT_MAP_SAVED = {
   title: "Default mapping saved (v{version}).",
-  description: "It is a draft until you confirm it. New zones use it where a company has no mapping of its own.",
+  description: "It is a draft until you confirm it. New rooms use it where a company has no mapping of its own.",
 };
 
 export type RulesScreenProps = { figures: RuleFiguresRow[]; mapping: ResolvedUseMap };
@@ -116,7 +117,7 @@ export function RulesScreen({ figures, mapping }: RulesScreenProps) {
         <h2 id="rule-versions-heading" className="text-ad-md font-semibold">
           Versions
         </h2>
-        <div className="overflow-x-auto rounded border border-border bg-surface-2 shadow-1">
+        <TableScroll label="Versions">
           <table className="w-full min-w-[640px] table-fixed border-collapse">
             <caption className="sr-only">Versions of the placement figures, newest first</caption>
             <colgroup>
@@ -165,7 +166,7 @@ export function RulesScreen({ figures, mapping }: RulesScreenProps) {
               })}
             </tbody>
           </table>
-        </div>
+        </TableScroll>
       </section>
 
       <section aria-labelledby="use-map-heading" className="flex flex-col gap-3">
@@ -173,7 +174,7 @@ export function RulesScreen({ figures, mapping }: RulesScreenProps) {
           Default use → hazard class
         </h2>
         <p className="text-ad-sm text-muted">
-          What a new zone starts as for everyone whose company has no mapping of its own. Zones already drawn keep their use and hazard
+          What a new room starts as for everyone whose company has no mapping of its own. Rooms already drawn keep their use and hazard
           class, and a company&apos;s own mapping is not touched.
         </p>
         {source === "platform" ? (

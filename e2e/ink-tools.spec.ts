@@ -91,7 +91,7 @@ test("ink tools: P draws a freehand stroke, H with Shift a straight highlight mu
   await open(page);
 
   // P: a freehand stroke; the tool stays armed.
-  await arm(page, "p", /^Pen: drag to draw freehand/);
+  await arm(page, "p", /^Pen: drag to draw/);
   await stroke(page, [
     [400, 400],
     [450, 430],
@@ -108,7 +108,7 @@ test("ink tools: P draws a freehand stroke, H with Shift a straight highlight mu
   await expect(markups(page)).toHaveAttribute("data-captions", "Pen");
 
   // H with Shift: held horizontal from its start.
-  await arm(page, "h", /^Highlight: drag over the sheet/);
+  await arm(page, "h", /^Highlight: drag over the drawing/);
   await page.keyboard.down("Shift");
   await stroke(page, [
     [400, 300],

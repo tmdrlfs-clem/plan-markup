@@ -4,6 +4,7 @@ import { forwardRef, type HTMLAttributes, type ReactElement, type Ref } from "re
 import { CircleCheck, CircleX, Info, TriangleAlert, type LucideIcon } from "lucide-react";
 
 import { cx } from "./cx";
+import { MiddleTruncate } from "./middle-truncate";
 import { Tooltip } from "./tooltip";
 
 export type StatusTone = "default" | "success" | "warning" | "danger" | "info";
@@ -38,11 +39,13 @@ export interface StatusBarItemProps extends Omit<HTMLAttributes<HTMLElement>, "c
   /** The label is for assistive technology only; the icon shows (narrow status bars). */
   iconOnly?: boolean;
   tooltip?: string;
+  /** The label is a file name: too long, it gives way in the middle, not at its end. */
+  fileName?: boolean;
 }
 
 /** 24 px status bar cell with tabular numerals. */
 export const StatusBarItem = forwardRef<HTMLElement, StatusBarItemProps>(function StatusBarItem(
-  { label, icon, tone = "default", onClick, asButton = false, iconOnly = false, tooltip, className, ...rest },
+  { label, icon, tone = "default", onClick, asButton = false, iconOnly = false, fileName = false, tooltip, className, ...rest },
   ref,
 ) {
   const Icon = tone === "default" ? icon : TONE_ICON[tone];
@@ -56,7 +59,7 @@ export const StatusBarItem = forwardRef<HTMLElement, StatusBarItemProps>(functio
   const content = (
     <>
       {Icon ? <Icon size={14} aria-hidden="true" className="shrink-0" /> : null}
-      <span className={iconOnly ? "sr-only" : "min-w-0 truncate"}>{label}</span>
+      {fileName && !iconOnly ? <MiddleTruncate text={label} /> : <span className={iconOnly ? "sr-only" : "min-w-0 truncate"}>{label}</span>}
     </>
   );
 

@@ -18,7 +18,7 @@ import {
   type DragEndEvent,
   type DragOverEvent,
 } from "@dnd-kit/core";
-import { SortableContext, arrayMove, horizontalListSortingStrategy, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable";
+import { SortableContext, arrayMove, horizontalListSortingStrategy, rectSortingStrategy, sortableKeyboardCoordinates, useSortable } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import { X } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
@@ -114,13 +114,14 @@ export function SortableSurface({ surface, ids, children }: { surface: Surface; 
   const { setNodeRef, isOver } = useDroppable({ id: surfaceDropId(surface) });
   const vertical = surface === "rail";
   return (
-    <SortableContext items={ids} strategy={vertical ? verticalListSortingStrategy : horizontalListSortingStrategy}>
+    <SortableContext items={ids} strategy={vertical ? rectSortingStrategy : horizontalListSortingStrategy}>
       <div
         ref={setNodeRef}
         data-testid={`rearrange-${surface}`}
         className={cx(
-          "flex flex-1 items-center gap-1 rounded-sm",
-          vertical ? "min-h-24 w-full flex-col py-1" : "h-full min-w-24 flex-row px-1",
+          "flex-1 items-center gap-1 rounded-sm",
+          // The rail's two columns, as it shows them (founder 2026-12-30).
+          vertical ? "grid min-h-24 w-full grid-cols-1 content-start justify-items-center py-1 md:col-span-2 md:grid-cols-2 md:gap-x-0" : "flex h-full min-w-24 flex-row px-1",
           isOver && "bg-surface-3",
         )}
       >
@@ -153,7 +154,7 @@ export function SortableTool({ id, label, orientation, children }: { id: string;
       ref={setNodeRef}
       data-layout-id={id}
       style={{ transform: CSS.Translate.toString(transform), transition }}
-      className={cx("group/arrange relative shrink-0", isDragging && "z-10 opacity-70")}
+      className={cx("group/arrange relative shrink-0", vertical && separator && "md:col-span-2", isDragging && "z-10 opacity-70")}
     >
       <div
         {...attributes}
