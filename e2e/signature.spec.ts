@@ -13,7 +13,6 @@ const PDF = path.join(__dirname, "..", "fixtures", "pdf", "snap.pdf");
 
 const canvas = (page: Page) => page.getByTestId("drawing-canvas");
 const markups = (page: Page) => page.getByTestId("markups-canvas");
-const rail = (page: Page) => page.getByRole("toolbar", { name: "Drawing tools" });
 
 async function open(page: Page) {
   const chooser = page.waitForEvent("filechooser");
@@ -64,7 +63,7 @@ test("signature: draw, save, read back, place as a stamp in one undo step, delet
   const box = (await canvas(page).boundingBox())!;
   await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
   await expect(markups(page)).toHaveAttribute("data-captions", /^Signature: .+/);
-  await expect(rail(page).getByRole("radio", { name: "Select", exact: true })).toBeChecked();
+  await expect(page.getByRole("toolbar", { name: "Document" }).getByRole("radio", { name: "Select", exact: true })).toBeChecked();
   await page.getByRole("menubar").getByRole("menuitem", { name: "Edit" }).click();
   await expect(page.getByRole("menuitem", { name: "Undo Add signature" })).toBeEnabled();
   await page.keyboard.press("Escape");

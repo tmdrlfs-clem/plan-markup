@@ -163,6 +163,7 @@ import { connectionMarkups, connectionsOf } from "@/core/sprinkler/connections";
 import { isPipe } from "@/core/sprinkler/pipes";
 import { crossOutline, type HeadSymbol } from "@/core/sprinkler/head-symbol";
 import { headLook, headSymbolOf, isHead, type HeadMarkup } from "@/core/sprinkler/heads";
+import { siteArrow } from "@/core/sprinkler/dimension-layout";
 import { headAt, headOn, headToDelete, joinedByHand, placeHeadAt, placingHeads, zoneUnder } from "./head-place";
 import { paintRuleMarkers } from "./rule-markers";
 import { ADD_REVISION, placeRevision, revisionAt } from "./revision-tool";
@@ -309,6 +310,7 @@ const ARROW_HEAD_WIDTHS = 6;
 const ARROW_HEAD_MIN_PT = 6;
 /** Review R1: zoomed out, the head stays at least this long on screen (CSS px), as the ticks do. */
 const ARROW_HEAD_MIN_PX = 8;
+const SITE_ARROW_MIN_PX = 4;
 /** The head's half-angle. */
 const ARROW_HEAD_ANGLE = Math.PI / 7;
 /** Story 5.4: what a shape adds to layer 2's list (it has no caption). */
@@ -470,12 +472,12 @@ function strokeRings(c: CanvasRenderingContext2D, rings: readonly (readonly Poin
 /**
  * Founder 2026-12-09 (Revu's Start / End): a line end's shape at `tip`, the line coming from `from`
  * (device px): where the line now stops (an arrow's base) and the shape's paint. Its size follows
- * the line width as an arrow head's did (Review R1: never too small to see).
+ * the line width as an arrow head's did (Review R1: never too small to see), or is `size` (device px).
  */
-function lineEndShape(kind: LineEnding, tip: Point, from: Point, style: MarkupStyle, view: LayerView): { stop: Point; paint: (c: CanvasRenderingContext2D) => void } | null {
+function lineEndShape(kind: LineEnding, tip: Point, from: Point, style: MarkupStyle, view: LayerView, size?: number): { stop: Point; paint: (c: CanvasRenderingContext2D) => void } | null {
   const d = Math.hypot(tip.x - from.x, tip.y - from.y);
   if (kind === "None" || d <= 1e-6) return null;
-  const length = Math.min(d, Math.max(ARROW_HEAD_MIN_PX * view.dpr, Math.max(ARROW_HEAD_MIN_PT, ARROW_HEAD_WIDTHS * style.width) * view.devicePerPt));
+  const length = Math.min(d, size ?? Math.max(ARROW_HEAD_MIN_PX * view.dpr, Math.max(ARROW_HEAD_MIN_PT, ARROW_HEAD_WIDTHS * style.width) * view.devicePerPt));
   const ux = (tip.x - from.x) / d;
   const uy = (tip.y - from.y) / d;
   // Along the line (back from the tip) and across it.
@@ -560,15 +562,15 @@ function paintHead(c: CanvasRenderingContext2D, pts: readonly Point[], symbol: H
   c.restore();
 }
 
-function strokeShape(c: CanvasRenderingContext2D, type: ShapeMarkup["type"], pts: readonly Point[], style: MarkupStyle, view: LayerView): void {
+function strokeShape(c: CanvasRenderingContext2D, type: ShapeMarkup["type"], pts: readonly Point[], style: MarkupStyle, view: LayerView, endSize?: number): void {
   if (pts.length < 2) return;
   const n = pts.length;
   let start = pts[0];
   let end = pts[n - 1];
   const heads: Array<(c: CanvasRenderingContext2D) => void> = [];
   if (type === "line" || type === "arrow" || type === "polyline") {
-    const first = lineEndShape(style.lineStart ?? "None", pts[0], pts[1], style, view);
-    const last = lineEndShape(style.lineEnd ?? (type === "arrow" ? "ClosedArrow" : "None"), pts[n - 1], pts[n - 2], style, view);
+    const first = lineEndShape(style.lineStart ?? "None", pts[0], pts[1], style, view, endSize);
+    const last = lineEndShape(style.lineEnd ?? (type === "arrow" ? "ClosedArrow" : "None"), pts[n - 1], pts[n - 2], style, view, endSize);
     // A two-point line ends where both shapes leave it.
     if (first) {
       start = first.stop;
@@ -632,7 +634,7 @@ function strokeInk(c: CanvasRenderingContext2D, pts: readonly Point[], style: Ma
  * its caption above the line's middle, readable.
  */
 /** `offset`: how far its caption stands off its usual place (user space). */
-function paintDimension(c: CanvasRenderingContext2D, points: readonly Point[], style: MarkupStyle, view: LayerView, caption: { text: string; scaled: boolean }, offset?: Point): void {
+function paintDimension(c: CanvasRenderingContext2D, points: readonly Point[], style: MarkupStyle, view: LayerView, caption: { text: string; scaled: boolean }, offset?: Point, site = false): void {
   const [a, b, at] = points;
   const line = dimensionLine(a, b, at);
   if (!line) return;
@@ -652,7 +654,9 @@ function paintDimension(c: CanvasRenderingContext2D, points: readonly Point[], s
   stroke(c, style, view);
   const [from, to] = devicePoints([line.from, line.to], view);
   // Founder 2026-12-09: its two ends' shapes (absent: an arrow at each).
-  strokeShape(c, "line", [from, to], { ...style, lineStart: style.lineStart ?? "ClosedArrow", lineEnd: style.lineEnd ?? "ClosedArrow" }, view);
+  // Founder 2026-12-30: a site dimension's arrows are as small as its figure is, clear of the heads they point at.
+  const arrow = site ? Math.max(SITE_ARROW_MIN_PX * view.dpr, siteArrow(style.fontSize) * view.devicePerPt) : undefined;
+  strokeShape(c, "line", [from, to], { ...style, lineStart: style.lineStart ?? "ClosedArrow", lineEnd: style.lineEnd ?? "ClosedArrow" }, view, arrow);
   if (style.hideCaption) return;
   const size = style.fontSize * view.devicePerPt;
   const frame = captionPlacement(from, to, Math.max(1, style.width * view.devicePerPt) / 2 + size * 0.2);
@@ -1124,6 +1128,12 @@ function shown(m: Markup): Markup {
   return out;
 }
 
+/** Founder 2026-12-30: a site dimension whose figure is being dragged, from where it is drawn. */
+function figureDragged(m: Markup): Markup {
+  const drag = editorStore.getState().tools.captionDrag;
+  return drag && drag.id === m.id && m.type === "dimension" ? { ...m, captionOffset: addOffset(m.captionOffset, drag.delta) } : m;
+}
+
 const isMeasure = isMeasureMarkup;
 
 /** A measurement's caption: its lines on the canvas, its one-line text (layer 2's list) and whether it is scaled. */
@@ -1177,8 +1187,9 @@ function paintList(c: CanvasRenderingContext2D, markups: readonly Markup[], view
   const { selected, captions, boxes, selectedShown } = sink;
   c.save();
   for (const one of markups) {
-    const any = sink.look ? sink.look(shown(one)) : shown(one);
-    if (!any) continue;
+    const looked = sink.look ? sink.look(shown(one)) : shown(one);
+    if (!looked) continue;
+    const any = figureDragged(looked);
     if (selected.has(any.id)) selectedShown.push(any);
     // Founder 2026-12-09 (Revu's Highlight): the markup tints what is under it.
     c.globalCompositeOperation = any.style.highlight ? "multiply" : "source-over";
@@ -1270,7 +1281,7 @@ function paintList(c: CanvasRenderingContext2D, markups: readonly Markup[], view
       const pts = devicePoints(dimensionOutline(any.points), view);
       if (!onCanvas(pts, any.style, view)) continue;
       if (selected.has(any.id)) strokeSelection(c, pts, view);
-      withOpacity(c, any.style, () => paintDimension(c, any.points, any.style, view, caption, any.captionOffset));
+      withOpacity(c, any.style, () => paintDimension(c, any.points, any.style, view, caption, any.captionOffset, any.site || any.wall));
       continue;
     }
     if (any.type === "whiteout") {
@@ -2276,7 +2287,7 @@ export function installMeasureTools(): () => void {
       // Story 4.11: a selected measurement that goes away (undo) leaves the selection.
       if (s.doc !== prev.doc && s.selection.ids.length > 0) {
         const ids = new Set(markupsOf(s, s.view.documentId).map((m) => m.id));
-        if (s.selection.ids.some((id) => !ids.has(id))) return void setSelection(s.selection.ids.filter((id) => ids.has(id)));
+        if (s.selection.ids.some((id) => !ids.has(id))) return void setSelection(s.selection.ids.filter((id) => ids.has(id)), s.selection.picked);
       }
       // Story 5.7: only the drawing changed (a stroke's every move): layer 2 is not painted again.
       const activeOnly = s.doc === prev.doc && s.selection === prev.selection && onlyDrawingChanged(s.tools, prev.tools);

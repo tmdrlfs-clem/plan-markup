@@ -131,7 +131,7 @@ test("a company admin edits the use → hazard mapping: new zones of the company
     await page.getByRole("button", { name: "Save mapping" }).click();
     await expect(page.getByText("“office” is listed twice.", { exact: true })).toBeVisible();
     await name.fill("Cool store");
-    await page.getByRole("combobox", { name: "Hazard class of Cool store" }).selectOption("OH3");
+    await page.getByRole("combobox", { name: "Hazard class of Cool store" }).selectOption("OH");
     await page.getByRole("radio", { name: "Cool store is the default use" }).check();
     await page.getByRole("button", { name: "Save mapping" }).click();
     await expect(page.getByText("Mapping saved (v1).", { exact: true })).toBeVisible();
@@ -161,7 +161,7 @@ test("a company admin edits the use → hazard mapping: new zones of the company
     const rows = panel(memberPage).getByTestId("zone-row");
     await expect(rows).toHaveCount(1);
     await expect(rows.first()).toContainText("Cool store");
-    await expect(rows.first().getByTestId("hazard-chip")).toHaveText("OH3");
+    await expect(rows.first().getByTestId("hazard-chip")).toHaveText("OH");
     await expect(panel(memberPage).getByTestId("zone-figures").getByTestId("mapping-source")).toHaveText("Company mapping v1");
     await expect(saveItem(memberPage)).toHaveText("Saved");
 
@@ -179,7 +179,7 @@ test("a company admin edits the use → hazard mapping: new zones of the company
     await openWay(memberPage, 1);
     await expect(rows).toHaveCount(1, { timeout: 15_000 });
     await expect(rows.first()).toContainText("Cool store");
-    await expect(rows.first().getByTestId("hazard-chip")).toHaveText("OH3");
+    await expect(rows.first().getByTestId("hazard-chip")).toHaveText("OH");
     await drawZone(memberPage, [
       [400, 300],
       [600, 300],
@@ -189,14 +189,14 @@ test("a company admin edits the use → hazard mapping: new zones of the company
     await expect(rows).toHaveCount(2);
     await expect(rows.nth(1)).toContainText("Office");
     await expect(rows.nth(1).getByTestId("hazard-chip")).toHaveText("ELH");
-    await expect(rows.first().getByTestId("hazard-chip")).toHaveText("OH3");
+    await expect(rows.first().getByTestId("hazard-chip")).toHaveText("OH");
 
     const log = await audit(company);
     expect(log.map((r) => [r.action, r.actor])).toEqual([
       ["company.use_hazard_map_changed", boss],
       ["company.use_hazard_map_reset", boss],
     ]);
-    expect(log[0].detail).toMatchObject({ version: "1", from: null, to: { default: "Cool store", uses: { "Cool store": "OH3", Office: "ELH" } } });
+    expect(log[0].detail).toMatchObject({ version: "1", from: null, to: { default: "Cool store", uses: { "Cool store": "OH1", Office: "ELH" } } });
     expect(log[1].detail).toMatchObject({ from: { default: "Cool store" } });
   } finally {
     await bossCtx.close();

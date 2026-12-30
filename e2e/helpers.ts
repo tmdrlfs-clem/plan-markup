@@ -113,8 +113,7 @@ export async function openWay(page: Page, n: 1 | 2 | 3 | 4) {
   await expect(back).toBeVisible();
 }
 
-/** Arms a measuring tool from the ToolRail's measure menu (the rail shows one measuring tool at a time). */
+/** Arms a measuring tool with its button on the tool rail. */
 export async function armMeasureTool(page: Page, name: string) {
-  await page.getByRole("toolbar", { name: "Drawing tools" }).getByRole("button", { name: "More measure tools" }).click();
-  await page.getByRole("menuitemradio", { name, exact: true }).click();
+  await page.getByRole("toolbar", { name: "Drawing tools" }).getByRole("radio", { name, exact: true }).click();
 }

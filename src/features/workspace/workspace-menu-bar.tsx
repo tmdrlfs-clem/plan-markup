@@ -23,9 +23,9 @@ import { calibrationOf, openCalibrate, openVerify } from "@/features/calibration
 import { activeUndoLabels, hasClipboard, redoActive, undoActive, editorStore, useSelectionState } from "@/features/editor";
 import { hasDocument, tabsStore, viewerCommands, viewerStore, viewerTabs, type SelectionCommand, type ViewerCommand } from "@/features/viewer";
 import { openMarkupSetList } from "@/features/markup-set/markup-sets-ui";
-import { openExport, openFlatten, openPageEdit, openPrint, unflatten } from "@/features/export";
+import { changeDrawingColour, openExport, openFlatten, openPageEdit, openPrint, unflatten } from "@/features/export";
 import { openShortcuts } from "./shortcuts-dialog";
-import { openCustomizeTools, startRearranging } from "./tool-layout-store";
+import { openManageTools, startRearranging } from "./tool-layout-store";
 import { saveDrawing } from "@/features/export/file-save";
 import { THEMES, THEME_LABELS, isTheme, type Theme } from "@/lib/theme";
 
@@ -100,8 +100,11 @@ function PrintItem() {
   );
 }
 
-/** Flatten… (Ctrl+Shift+M): the markups drawn into the open drawing; Unflatten takes them out again (2026-11-21). */
-function FlattenItem() {
+/**
+ * Flatten… (Ctrl+Shift+M): the markups drawn into the open drawing; Unflatten takes them out again (2026-11-21).
+ * Remove colour: the drawing in black and grey, what was flattened into it too; Bring colour back undoes it (2026-12-30).
+ */
+function FlattenItems() {
   const open = useStore(viewerStore, (s) => hasDocument(s) && !s.standIn);
   return (
     <>
@@ -110,6 +113,12 @@ function FlattenItem() {
       </MenuBarItem>
       <MenuBarItem disabled={!open} onSelect={() => void unflatten()}>
         Unflatten
+      </MenuBarItem>
+      <MenuBarItem disabled={!open} onSelect={() => void changeDrawingColour("remove")}>
+        Remove colour
+      </MenuBarItem>
+      <MenuBarItem disabled={!open} onSelect={() => void changeDrawingColour("restore")}>
+        Bring colour back
       </MenuBarItem>
     </>
   );
@@ -273,7 +282,6 @@ export function WorkspaceMenuBar({ onOpen, onSignOut, theme, onThemeChange, onAc
           <SaveAsItem />
           <PrintItem />
           <MenuBarSeparator />
-          <FlattenItem />
           <ExportMenu />
           <MenuBarSeparator />
           {/* Stories 6.5 / 6.6. */}
@@ -309,7 +317,7 @@ export function WorkspaceMenuBar({ onOpen, onSignOut, theme, onThemeChange, onAc
           <MenuBarSeparator />
           {/* Customizable tools (founder 2026-11-24). */}
           <MenuBarItem onSelect={startRearranging}>Rearrange tools</MenuBarItem>
-          <MenuBarItem onSelect={openCustomizeTools}>Customize tools…</MenuBarItem>
+          <MenuBarItem onSelect={openManageTools}>Manage tools…</MenuBarItem>
         </MenuBarContent>
       </MenuBarMenu>
 
@@ -328,6 +336,9 @@ export function WorkspaceMenuBar({ onOpen, onSignOut, theme, onThemeChange, onAc
         <MenuBarContent>
           <CalibrateItem />
           <VerifyItem />
+          <MenuBarSeparator />
+          {/* Founder 2026-12-30: here, not in File. */}
+          <FlattenItems />
           <MenuBarSeparator />
           <OpenPanelItem id="tool-chest" />
           <OpenPanelItem id="sprinkler" />
@@ -367,7 +378,7 @@ export function WorkspaceMenuBar({ onOpen, onSignOut, theme, onThemeChange, onAc
               </MenuBarRadioGroup>
             </MenuBarSubContent>
           </MenuBarSub>
-          <MenuBarItem onSelect={openCustomizeTools}>Customize tools…</MenuBarItem>
+          <MenuBarItem onSelect={openManageTools}>Manage tools…</MenuBarItem>
         </MenuBarContent>
       </MenuBarMenu>
 

@@ -15,7 +15,7 @@ vi.mock("@/lib/supabase/server", () => ({
   }),
 }));
 
-import { NZS4541_V1, USE_HAZARD_V1 } from "@/core/sprinkler/rules/rules";
+import { NZS4541_V1, storedHazards, USE_HAZARD_V1 } from "@/core/sprinkler/rules/rules";
 
 import { getRuleSetInUse, getUseHazardMap } from "./actions";
 
@@ -38,7 +38,7 @@ describe("getUseHazardMap (Story 9.3)", () => {
       error: null,
     });
     const r = await getUseHazardMap();
-    expect(r).toMatchObject({ ok: true, data: { source: "platform", map: { defaultUse: "Office", uses: [{ use: "Office", hazard: "ELH" }, { use: "Plant", hazard: "OH1" }] } } });
+    expect(r).toMatchObject({ ok: true, data: { source: "platform", map: { defaultUse: "Office", uses: [{ use: "Office", hazard: "ELH" }, { use: "Plant", hazard: "OH" }] } } });
   });
 
   it("returns their company's own mapping when it has one (Story 10.12), else the platform's", async () => {
@@ -50,7 +50,7 @@ describe("getUseHazardMap (Story 9.3)", () => {
       error: null,
     });
     m.getOwnMembership.mockResolvedValue({ companyId: "c0000000-0000-4000-8000-000000000001", companyName: "Acme", companyPlan: "free", role: "viewer" });
-    expect(await getUseHazardMap()).toMatchObject({ ok: true, data: { source: "company", map: { version: "2", defaultUse: "Office", uses: [{ use: "Office", hazard: "OH3" }] } } });
+    expect(await getUseHazardMap()).toMatchObject({ ok: true, data: { source: "company", map: { version: "2", defaultUse: "Office", uses: [{ use: "Office", hazard: "OH" }] } } });
     expect(m.getOwnMembership).toHaveBeenCalledWith(expect.anything(), USER.id);
     m.getOwnMembership.mockResolvedValue({ companyId: "c0000000-0000-4000-8000-000000000002", companyName: "Other", companyPlan: "free", role: "member" });
     expect(await getUseHazardMap()).toMatchObject({ ok: true, data: { source: "platform" } });
@@ -75,7 +75,7 @@ describe("getRuleSetInUse (Story 10.13)", () => {
     version,
     verified,
     source: `v${version}`,
-    hazards: { ...NZS4541_V1.hazards, ELH: { ...NZS4541_V1.hazards.ELH, Amax } },
+    hazards: storedHazards({ ...NZS4541_V1.hazards, ELH: { ...NZS4541_V1.hazards.ELH, Amax } }),
     tables: {},
     created_at: "2026-11-17T00:00:00Z",
     verified_at: null,

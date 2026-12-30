@@ -44,8 +44,8 @@ type Seg = [Point, Point];
 export type DimensionKind = "heads" | "walls" | "pipes";
 /** What a dimension is measured between: `key` names it, `touches` are the heads and pipes it is of (its owner first). */
 export type DimensionId = { key: string; kind: DimensionKind; touches: readonly string[] };
-/** A dimension on the page and whether it is switched off by itself. */
-export type SiteDimension = DimensionId & { markup: DimensionMarkup; off: boolean };
+/** A dimension on the page, whether it is switched off by itself, and where the designer moved its figure (kept with its line; absent: not moved). */
+export type SiteDimension = DimensionId & { markup: DimensionMarkup; off: boolean; moved?: Point };
 
 /** The dimension between two heads, whichever way round. */
 const betweenHeads = (a: string, b: string): DimensionId => {
@@ -55,6 +55,9 @@ const betweenHeads = (a: string, b: string): DimensionId => {
 
 /** Whether `id` is switched off by itself: its owner says so. */
 export const isOff = (id: DimensionId, owners: ReadonlyMap<string, Pick<Markup, "dimensionsOff">>): boolean => owners.get(id.touches[0])?.dimensionsOff?.includes(id.key) ?? false;
+
+/** Where the designer moved the figure of `id` to, kept with its line: its owner says so. */
+export const movedTo = (id: DimensionId, owners: ReadonlyMap<string, Pick<Markup, "dimensionsMoved">>): Point | undefined => owners.get(id.touches[0])?.dimensionsMoved?.[id.key];
 
 const rot = (p: Point, a: number): Point => ({ x: p.x * Math.cos(a) - p.y * Math.sin(a), y: p.x * Math.sin(a) + p.y * Math.cos(a) });
 

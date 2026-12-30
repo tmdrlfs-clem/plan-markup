@@ -9,23 +9,15 @@
 
 import { z } from "zod";
 
+import { FIGURES, customRule, hazardRuleSchema, hazardSchema, type FigureKey, type Hazard, type HazardClass, type HazardRule } from "./hazard";
 import nzs4541v1 from "./nzs4541.v1.json";
 import useHazardV1 from "./use-hazard.v1.json";
 
-export const HAZARDS = ["ELH", "OH1", "OH2", "OH3"] as const;
-export type Hazard = (typeof HAZARDS)[number];
-
-const metres = z.number().finite().positive();
-
-export const hazardRuleSchema = z
-  .strictObject({ Amax: metres, Smax: metres, Smin: metres, Wmax: metres, Wmin: metres })
-  .refine((r) => r.Smin < r.Smax, { message: "Smin must be below Smax", path: ["Smin"] })
-  .refine((r) => r.Wmin < r.Wmax, { message: "Wmin must be below Wmax", path: ["Wmin"] });
-export type HazardRule = z.infer<typeof hazardRuleSchema>;
+export { FIGURES, FIGURE_KEYS, HAZARDS, hazardRuleSchema, type FigureKey, type Hazard, type HazardClass, type HazardRule } from "./hazard";
 
 const TABLE_NAME = /^[a-z][A-Za-z0-9]{0,39}$/;
 
-/** An extra named table (e.g. wallReduced): its own `verified` flag, one value per hazard. */
+/** An extra named table (e.g. wallReduced): its own `verified` flag, one value per hazard as stored. Nothing reads them yet. */
 export const ruleTableSchema = z.strictObject({
   verified: z.boolean(),
   source: z.string().min(1).max(500),
@@ -39,10 +31,38 @@ export const ruleSetSchema = z.strictObject({
   verified: z.boolean(),
   source: z.string().min(1).max(500),
   units: z.literal("m"),
-  hazards: z.strictObject({ ELH: hazardRuleSchema, OH1: hazardRuleSchema, OH2: hazardRuleSchema, OH3: hazardRuleSchema }),
+  hazards: z.strictObject({ ELH: hazardRuleSchema, OH: hazardRuleSchema }),
   tables: z.record(z.string().regex(TABLE_NAME), ruleTableSchema).default({}),
 });
 export type RuleSet = z.infer<typeof ruleSetSchema>;
+
+/**
+ * Founder 2026-12-30: OH is one class. The database, its earlier versions and the seed hold OH1,
+ * OH2 and OH3, so figures are read from and written to those three. Should they differ, OH is the
+ * strictest of them.
+ */
+const storedHazardsSchema = z
+  .strictObject({ ELH: hazardRuleSchema, OH1: hazardRuleSchema, OH2: hazardRuleSchema, OH3: hazardRuleSchema })
+  .transform(({ ELH, OH1, OH2, OH3 }) => {
+    const least = (k: FigureKey) => Math.min(OH1[k], OH2[k], OH3[k]);
+    const most = (k: FigureKey) => Math.max(OH1[k], OH2[k], OH3[k]);
+    return { ELH, OH: { Amax: least("Amax"), Smax: least("Smax"), Smin: most("Smin"), Wmax: least("Wmax"), Wmin: most("Wmin") } };
+  });
+
+/** The figures as the database keeps them. */
+export function storedHazards({ ELH, OH }: Record<Hazard, HazardRule>): Record<"ELH" | "OH1" | "OH2" | "OH3", HazardRule> {
+  return { ELH, OH1: OH, OH2: OH, OH3: OH };
+}
+
+/** A mapping's class as the database keeps it. */
+export function storedHazard(hazard: Hazard): "ELH" | "OH1" {
+  return hazard === "OH" ? "OH1" : hazard;
+}
+
+/** The figures of a class: the ruleset's, or a Custom class's own. */
+export function ruleFor(rules: Pick<RuleSet, "hazards">, hazard: HazardClass): HazardRule {
+  return customRule(hazard) ?? rules.hazards[hazard as Hazard];
+}
 
 /** A use's name: letters first, then letters, digits, spaces, "/", "&" or "-" (≤ 40). */
 export const USE_NAME = /^[A-Za-z][A-Za-z0-9 /&-]{0,39}$/;
@@ -55,7 +75,7 @@ export const useHazardMapSchema = z
     source: z.string().min(1).max(500),
     defaultUse: z.string().regex(USE_NAME),
     uses: z
-      .array(z.strictObject({ use: z.string().regex(USE_NAME), hazard: z.enum(HAZARDS) }))
+      .array(z.strictObject({ use: z.string().regex(USE_NAME), hazard: hazardSchema }))
       .min(1)
       .max(200),
   })
@@ -64,7 +84,7 @@ export const useHazardMapSchema = z
 export type UseHazardMap = z.infer<typeof useHazardMapSchema>;
 
 /** The built-in ruleset (NZS 4541, v1, founder-verified placement figures). */
-export const NZS4541_V1: RuleSet = ruleSetSchema.parse(nzs4541v1);
+export const NZS4541_V1: RuleSet = ruleSetSchema.parse({ ...nzs4541v1, hazards: storedHazardsSchema.parse(nzs4541v1.hazards) });
 
 /** The built-in default use → hazard mapping (draft, unverified). */
 export const USE_HAZARD_V1: UseHazardMap = useHazardMapSchema.parse(useHazardV1);
@@ -104,13 +124,15 @@ export type RuleFiguresRow = {
 
 /** The rule set a row holds, or null when the row does not read as one. */
 export function ruleSetOfRow(row: RuleFiguresRow): RuleSet | null {
+  const hazards = storedHazardsSchema.safeParse(row.hazards);
+  if (!hazards.success) return null;
   const parsed = ruleSetSchema.safeParse({
     id: row.ruleset_id,
     version: row.version,
     verified: row.verified,
     source: row.source,
     units: "m",
-    hazards: row.hazards,
+    hazards: hazards.data,
     tables: row.tables ?? {},
   });
   return parsed.success ? parsed.data : null;
@@ -134,18 +156,6 @@ export function ruleSetInUse(rows: readonly RuleFiguresRow[], id: string = RULES
   return ruleSetVersions(rows, id).find((r) => r.verified) ?? NZS4541_V1;
 }
 
-export const FIGURE_KEYS = ["Amax", "Smax", "Smin", "Wmax", "Wmin"] as const;
-export type FigureKey = (typeof FIGURE_KEYS)[number];
-
-/** What each figure is, its unit and the largest value the database takes. */
-export const FIGURES: Record<FigureKey, { label: string; unit: "m" | "m²"; max: number }> = {
-  Amax: { label: "Max area per head", unit: "m²", max: 100 },
-  Smax: { label: "Max spacing", unit: "m", max: 50 },
-  Smin: { label: "Min spacing", unit: "m", max: 50 },
-  Wmax: { label: "Max to wall", unit: "m", max: 50 },
-  Wmin: { label: "Min to wall", unit: "m", max: 50 },
-};
-
 const figure = (key: FigureKey) =>
   z
     .number({ error: "Enter a number." })
@@ -160,7 +170,7 @@ const hazardFiguresInput = z
 
 /** Story 10.13: the figures the platform admin saves as the next version, and where they come from. */
 export const ruleFiguresInputSchema = z.strictObject({
-  hazards: z.strictObject({ ELH: hazardFiguresInput, OH1: hazardFiguresInput, OH2: hazardFiguresInput, OH3: hazardFiguresInput }),
+  hazards: z.strictObject({ ELH: hazardFiguresInput, OH: hazardFiguresInput }),
   source: z.string().trim().min(1, "Say where the figures come from.").max(500, "At most 500 characters."),
 });
 export type RuleFiguresInput = z.infer<typeof ruleFiguresInputSchema>;

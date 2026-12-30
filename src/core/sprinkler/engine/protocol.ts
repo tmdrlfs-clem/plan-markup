@@ -13,7 +13,8 @@ import { z } from "zod";
 
 import type { OracleReport } from "../oracle";
 import type { PlaceResult } from "../placer";
-import { HAZARDS, ruleSetSchema } from "../rules/rules";
+import { hazardClassSchema } from "../rules/hazard";
+import { ruleSetSchema } from "../rules/rules";
 
 const coord = z.number().finite().min(-1e9).max(1e9);
 const pt = z.strictObject({ x: coord, y: coord });
@@ -36,7 +37,7 @@ const grid = z.strictObject({
 
 export const engineZoneSchema = z.strictObject({
   zoneId: z.string().min(1).max(100),
-  hazard: z.enum(HAZARDS),
+  hazard: hazardClassSchema,
   barriers: z.array(barrier).min(1).max(2_000),
   openEdges: z.array(z.strictObject({ a: pt, b: pt })).max(2_000).optional(),
   keepOuts: z.array(keepOut).max(2_000).optional(),

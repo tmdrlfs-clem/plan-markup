@@ -70,7 +70,7 @@ test("Capture: the drawing's own lines become a markup group; Ctrl+V pastes it; 
   await showChest(page);
   await open(page);
 
-  await page.getByRole("toolbar", { name: "Drawing tools" }).getByRole("radio", { name: "Capture" }).click();
+  await page.getByRole("toolbar", { name: "Document" }).getByRole("radio", { name: "Capture" }).click();
   await stable(page);
   await drag(page, [90, 90], [610, 310]);
   await expect(page.getByText(/^Captured \d+ items$/)).toBeVisible({ timeout: 15_000 });
@@ -78,7 +78,7 @@ test("Capture: the drawing's own lines become a markup group; Ctrl+V pastes it; 
   expect(captured).toBeGreaterThanOrEqual(3);
   // Nothing was added to the drawing yet; Select is armed.
   expect(await count(page)).toBe(0);
-  await expect(page.getByRole("toolbar", { name: "Drawing tools" }).getByRole("radio", { name: "Select", exact: true })).toHaveAttribute("aria-checked", "true");
+  await expect(page.getByRole("toolbar", { name: "Document" }).getByRole("radio", { name: "Select", exact: true })).toHaveAttribute("aria-checked", "true");
 
   // Ctrl+V at the pointer: one group, selected.
   const at = await screenOf(page, 420, 450);
@@ -99,7 +99,7 @@ test("Capture: the drawing's own lines become a markup group; Ctrl+V pastes it; 
 
   // An empty part of the sheet: captured as an image, pasted as one image markup.
   await page.keyboard.press("Escape");
-  await page.getByRole("toolbar", { name: "Drawing tools" }).getByRole("radio", { name: "Capture" }).click();
+  await page.getByRole("toolbar", { name: "Document" }).getByRole("radio", { name: "Capture" }).click();
   await stable(page);
   await drag(page, [20, 500], [80, 560]);
   await expect(page.getByText("Captured as an image", { exact: true })).toBeVisible({ timeout: 15_000 });

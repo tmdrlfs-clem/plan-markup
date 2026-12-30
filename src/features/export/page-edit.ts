@@ -12,7 +12,7 @@ import { MAX_TABS } from "@/core/documents/tabs";
 import type { PagePick } from "@/core/pdf/page-edit";
 import { formatPageRanges, splitEvery } from "@/core/pdf/page-edit";
 import type { Layer } from "@/core/schema/layer";
-import { editorStore, layersOf, markupsOf } from "@/features/editor";
+import { editorStore, fallbackStamp, layersOf, markupsOf } from "@/features/editor";
 import { tabsStore, viewerStore, viewerTabs } from "@/features/viewer";
 
 import { carried, openSeeded, swapIn, type PageSeed } from "./carry";
@@ -65,12 +65,15 @@ export function moveSeed(seed: PageSeed, to: (pageIndex: number) => number | nul
 // ---------------------------------------------------------------- undo
 
 /** Each edited tab's drawing before its last page edit (Ctrl+Z with no step left puts it back). */
-const before = new Map<string, { file: File; seed: PageSeed; label: string }>();
+const before = new Map<string, { file: File; seed: PageSeed; label: string; at: number }>();
 
 /** The page edit Undo would take back in `tabId` (null: none). */
 export function pageEditLabel(tabId: string): string | null {
   return before.get(tabId)?.label ?? null;
 }
+
+/** When that page edit was made (registerFallbackUndo's `at`). */
+export const pageEditAt = (tabId: string): number => before.get(tabId)?.at ?? 0;
 
 /** Puts tab `tabId`'s drawing back as it was before its last page edit. */
 export async function undoPageEdit(tabId: string): Promise<boolean> {
@@ -87,7 +90,7 @@ async function replaceShown(d: Shown, bytes: Uint8Array, to: (pageIndex: number)
   // Save writes over the file the drawing was opened from (founder 2026-12-05).
   const handle = handleOf(d.file);
   if (handle) rememberHandle(file, handle);
-  before.set(d.tabId, { file: d.file, seed: d.seed, label });
+  before.set(d.tabId, { file: d.file, seed: d.seed, label, at: fallbackStamp() });
   return swapIn(d.tabId, file, moveSeed(d.seed, to));
 }
 

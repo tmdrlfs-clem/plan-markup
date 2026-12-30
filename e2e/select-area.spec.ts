@@ -57,14 +57,14 @@ test("Select Area: a box of the sheet is copied as it is; Ctrl+V pastes it here 
   await expect(page).toHaveURL("/workspace");
   await open(page);
 
-  const rail = page.getByRole("toolbar", { name: "Drawing tools" });
-  await rail.getByRole("radio", { name: "Select Area" }).click();
+  const toolbar = page.getByRole("toolbar", { name: "Document" });
+  await toolbar.getByRole("radio", { name: "Select Area" }).click();
   await stable(page);
   await drag(page, [90, 90], [310, 260]);
   await expect(page.getByText("Copied", { exact: true })).toBeVisible({ timeout: 20_000 });
   // Nothing was added to the drawing yet; Select is armed.
   expect(await count(page)).toBe(0);
-  await expect(rail.getByRole("radio", { name: "Select", exact: true })).toHaveAttribute("aria-checked", "true");
+  await expect(toolbar.getByRole("radio", { name: "Select", exact: true })).toHaveAttribute("aria-checked", "true");
 
   // Ctrl+V at the pointer: one markup, the copied part.
   const at = await screenOf(page, 450, 450);

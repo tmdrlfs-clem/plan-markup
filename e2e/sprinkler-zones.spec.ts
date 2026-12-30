@@ -18,7 +18,8 @@ const canvas = (page: Page) => page.getByTestId("drawing-canvas");
 const markups = (page: Page) => page.getByTestId("markups-canvas");
 const calibrate = (page: Page) => page.getByRole("dialog", { name: "Calibrate" });
 const panel = (page: Page) => page.getByTestId("sprinkler-panel");
-const tool = (page: Page, name: string) => page.getByRole("toolbar", { name: "Drawing tools" }).getByRole("radio", { name, exact: true });
+/** A tool's button: Select and the other pointer tools are on the toolbar, the rest on the rail. */
+const tool = (page: Page, name: string) => page.getByRole("toolbar", { name: /^(Document|Drawing tools)$/ }).getByRole("radio", { name, exact: true });
 
 async function open(page: Page) {
   const chooser = page.waitForEvent("filechooser");
@@ -150,9 +151,9 @@ test("4541 panel: calibrate first, polygon zone listed with use, hazard and area
   await expect(figures.getByTestId("mapping-source")).toHaveText("Platform default mapping v1 (draft, not yet verified)");
   // A use change updates the hazard and the figures at once; undo restores them.
   await row.getByRole("combobox", { name: "Use of Room 1" }).click();
-  await page.getByRole("option", { name: "Storage (OH2)" }).click();
-  await expect(row.getByTestId("hazard-chip")).toHaveText("OH2");
-  await expect(figures).toContainText("OH2 · NZS 4541 v1");
+  await page.getByRole("option", { name: "Storage (OH)" }).click();
+  await expect(row.getByTestId("hazard-chip")).toHaveText("OH");
+  await expect(figures).toContainText("OH · NZS 4541 v1");
   await expect(figures.getByTestId("figure-Amax")).toContainText("12 m²");
   await expect(figures.getByTestId("figure-Smax")).toContainText("4 m");
   await canvas(page).focus();

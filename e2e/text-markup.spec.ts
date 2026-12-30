@@ -69,7 +69,7 @@ test("text markup: underline and strike through PDF words, one undo step each; o
   await open(page);
 
   // Underline: from inside "ROOM" to inside "101", 4 pt above the baseline.
-  await rail(page).getByRole("radio", { name: "Underline" }).click();
+  await rail(page).getByRole("radio", { name: "Underline", exact: true }).click();
   await expect(page.getByText(/^Underline: drag across the words/)).toBeVisible();
   await stable(page);
   await expect(canvas(page)).toHaveCSS("cursor", "text");
@@ -78,9 +78,8 @@ test("text markup: underline and strike through PDF words, one undo step each; o
   await expect(markups(page)).toHaveAttribute("data-captions", "Underline: ROOM 101");
   await expectUndo(page, "Undo Add underline");
 
-  // Strikethrough from the slot's menu, across "CH +2700".
-  await rail(page).getByRole("button", { name: "More text markup tools" }).click();
-  await page.getByRole("menuitemradio", { name: "Strikethrough" }).click();
+  // Strikethrough, across "CH +2700".
+  await rail(page).getByRole("radio", { name: "Strikethrough" }).click();
   await expect(page.getByText(/^Strikethrough: drag across the words/)).toBeVisible();
   await stable(page);
   await dragAcross(page, 302, 340, 444);
@@ -92,7 +91,7 @@ test("text markup: underline and strike through PDF words, one undo step each; o
   await page.keyboard.press("Control+z");
   await expect(markups(page)).toHaveAttribute("data-captions", "Underline: ROOM 101");
 
-  // Page 2 is a scan: the slot is off, and says why.
+  // Page 2 is a scan: the tool is off, and says why.
   await page.keyboard.press("PageDown");
   await expect(canvas(page)).toHaveAttribute("data-state", "image-only");
   const slot = rail(page).getByRole("radio", { name: "Strikethrough" });

@@ -50,3 +50,27 @@ export const SprinklerHeadIcon = createLucideIcon("sprinkler-head", [
   ["path", { d: "M12 9v4", key: "bulb" }],
   ["path", { d: "M4 21v-2.5h16V21", key: "deflector" }],
 ]);
+
+/** Flatten: an arrow pressing the markups down onto the sheet (founder 2026-12-30). */
+export const FlattenIcon = createLucideIcon("flatten", [
+  ["path", { d: "M12 2v9", key: "stem" }],
+  ["path", { d: "m8 7.5 4 4 4-4", key: "head" }],
+  ["path", { d: "M6.5 13 3 15.5l9 5.5 9-5.5-3.5-2.5", key: "sheet" }],
+]);
+
+/** Unflatten: an arrow lifting them off it. */
+export const UnflattenIcon = createLucideIcon("unflatten", [
+  ["path", { d: "M12 11.5v-9", key: "stem" }],
+  ["path", { d: "m8 6 4-4 4 4", key: "head" }],
+  ["path", { d: "M6.5 13 3 15.5l9 5.5 9-5.5-3.5-2.5", key: "sheet" }],
+]);
+
+/** Remove colour: a painter's palette struck through. */
+export const RemoveColourIcon = createLucideIcon("remove-colour", [
+  ["path", { d: "M7 4.3A9.5 9.5 0 0 1 21.5 12c0 2.4-1.7 3.5-3.6 3.5", key: "right" }],
+  ["path", { d: "M4.3 6.6A9.5 9.5 0 0 0 12 21.5c1.4 0 2-.9 2-1.8 0-1-.7-1.4-.7-2.4 0-.6.2-1 .5-1.3", key: "left" }],
+  ["circle", { cx: "12.5", cy: "6.8", r: "0.8", key: "a" }],
+  ["circle", { cx: "17", cy: "10", r: "0.8", key: "b" }],
+  ["circle", { cx: "7", cy: "12", r: "0.8", key: "c" }],
+  ["path", { d: "M2.5 2.5l19 19", key: "strike" }],
+]);

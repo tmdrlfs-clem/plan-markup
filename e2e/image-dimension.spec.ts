@@ -103,7 +103,7 @@ test("image and dimension: pick, place, resize an image; a dimension reads Scale
   await page.mouse.click(centre.x, centre.y);
   await expect(markups(page)).toHaveAttribute("data-captions", "Image");
   await expectUndo(page, "Undo Add image");
-  await expect(rail(page).getByRole("radio", { name: "Select", exact: true })).toBeChecked();
+  await expect(page.getByRole("toolbar", { name: "Document" }).getByRole("radio", { name: "Select", exact: true })).toBeChecked();
   // 150 × 75 pt: red inside, nothing past its right edge.
   await expect.poll(() => pixel(page, 560, 320)).toBe("255,0,0,255");
   expect(await pixel(page, 600, 320)).toBe("0,0,0,0");
@@ -123,9 +123,8 @@ test("image and dimension: pick, place, resize an image; a dimension reads Scale
   await expectUndo(page, "Undo Resize markup");
   await expect.poll(() => pixel(page, 700, 400)).toBe("255,0,0,255");
 
-  // Dimension from the line tools' menu: the rectangle's bottom edge, its line below it.
-  await rail(page).getByRole("button", { name: "More line tools" }).click();
-  await page.getByRole("menuitemradio", { name: "Dimension" }).click();
+  // Dimension: the rectangle's bottom edge, its line below it.
+  await rail(page).getByRole("radio", { name: "Dimension" }).click();
   await expect(page.getByText(/^Dimension: click the two points/)).toBeVisible();
   await stable(page);
   await clickCorner(page, 100, 100);

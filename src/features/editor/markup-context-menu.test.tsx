@@ -5,6 +5,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { DEFAULT_MEASURE_STYLE, type Markup } from "@/core/schema/markup";
+import { headCentre, isHead, manualHead } from "@/core/sprinkler/heads";
 import type { LayerView } from "@/features/viewer";
 import { registerViewerEngine } from "@/features/viewer/viewer-commands";
 import { viewerStore } from "@/features/viewer/viewer-store";
@@ -113,6 +114,34 @@ describe("MarkupContextMenu (Story 5.3)", () => {
     expect(ga.groupId).toBeDefined();
     expect(ga.groupId).toBe(gb.groupId);
     expect(activeUndoLabels(editorStore.getState(), "t1").undo).toBe("Group markups");
+  });
+
+  it("founder 2026-12-30: with only heads selected, lining them up comes first in the menu", async () => {
+    const user = userEvent.setup();
+    const head = (i: number, x: number, y: number) => manualHead({ x: x * 25, y: y * 25 }, "doc:0", null, "ELH", { x: 25, y: 25 }, `00000000-0000-7000-9000-00000000000${i}`, "2026-12-30T00:00:00.000Z");
+    const heads = [head(1, 100, 100), head(2, 200, 104), head(3, 300, 97)];
+    setDocMarkups("doc", [a, ...heads]);
+    render(<MarkupContextMenu />);
+    setSelection([a.id, ...heads.map((h) => h.id)]);
+    open();
+    await screen.findByRole("menu", { name: "Markup" });
+    expect(screen.queryByRole("menuitem", { name: /Line up/ })).toBeNull();
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
+
+    setSelection(heads.map((h) => h.id));
+    open();
+    await screen.findByRole("menu", { name: "Markup" });
+    expect(screen.getAllByRole("menuitem").slice(0, 3).map((i) => i.textContent)).toEqual(["Line up horizontally", "Line up vertically", expect.stringContaining("Cut")]);
+    await user.click(screen.getByRole("menuitem", { name: "Line up horizontally" }));
+    await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
+    const ys = markupsOf(editorStore.getState(), "doc").filter(isHead).map((h) => headCentre(h).y);
+    for (const y of ys) expect(y).toBeCloseTo(100, 9);
+
+    // In a row now: a column would put them all on one spot.
+    open();
+    await screen.findByRole("menu", { name: "Markup" });
+    expect(screen.getByRole("menuitem", { name: "Line up vertically" })).toHaveAttribute("data-disabled");
   });
 
   it("Add to Tool Chest… asks for a tool of the selection on that page, with its scale (Story 7.2)", async () => {

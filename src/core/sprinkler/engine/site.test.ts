@@ -60,7 +60,7 @@ function convexZone(seed: number): EngineZone {
     const y = ry * Math.sin(a);
     return { x: 50_000 + x * Math.cos(rot) - y * Math.sin(rot), y: 20_000 + x * Math.sin(rot) + y * Math.cos(rot) };
   });
-  return { zoneId: `C${seed}`, hazard: (seed % 2 ? "ELH" : "OH1") as Hazard, barriers: [{ kind: "wall", ring }] };
+  return { zoneId: `C${seed}`, hazard: (seed % 2 ? "ELH" : "OH") as Hazard, barriers: [{ kind: "wall", ring }] };
 }
 
 describe("engine: seeded convex zones (single bay)", () => {

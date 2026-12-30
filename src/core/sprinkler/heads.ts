@@ -16,7 +16,8 @@ import type { EngineZone } from "./engine/site";
 import { EXPOSED_HEAD_SYMBOL, HEAD_SYMBOL, type HeadSymbol } from "./head-symbol";
 import type { PlacedHead } from "./placer";
 import { pointInRegion } from "./placer/geometry";
-import type { Hazard, RuleSetRef } from "./rules/rules";
+import type { HazardClass } from "./rules/hazard";
+import type { RuleSetRef } from "./rules/rules";
 import { holeTagOf, isZone } from "./zone";
 
 /** What a placed head counts as in the legend and the Markups List. */
@@ -123,7 +124,7 @@ export function zoneOptions(z: ZoneMarkup): Pick<EngineZone, "pattern" | "prefs"
  */
 export function engineZoneOf(
   z: ZoneMarkup,
-  hazard: Hazard,
+  hazard: HazardClass,
   calibration: Pick<Calibration, "xFactor" | "yFactor">,
   userUnit = 1,
   locked: readonly HeadMarkup[] = [],
@@ -167,11 +168,11 @@ const headOf = ({ exposed, flexi }: HeadMeta): HeadOf => ({ ...(exposed ? { expo
  * A head the designer puts at `at` (mm) by hand (founder 2026-12-22: no zone needed). It carries the
  * hazard class it was placed for, so its coverage shows with or without a zone round it.
  */
-export function manualHead(at: Point, pageId: string, zoneId: string | null, hazard: Hazard, scale: PageScale, id: string, createdAt: string, of: HeadOf = {}): HeadMarkup {
+export function manualHead(at: Point, pageId: string, zoneId: string | null, hazard: HazardClass, scale: PageScale, id: string, createdAt: string, of: HeadOf = {}): HeadMarkup {
   return headSymbol(at, pageId, { ...(zoneId ? { zoneId } : {}), kind: "manual", hazard, ...of }, scale, id, createdAt);
 }
 
-export type FreeHead = HeadMarkup & { head: HeadMeta & { hazard: Hazard } };
+export type FreeHead = HeadMarkup & { head: HeadMeta & { hazard: HazardClass } };
 
 /** The heads of `markups` no zone there holds (never in one, or theirs was deleted) that know their hazard class. */
 export function freeHeads(markups: readonly Markup[]): FreeHead[] {

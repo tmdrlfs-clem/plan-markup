@@ -10,7 +10,7 @@ import { IconButton } from "./icon-button";
 
 export { DialogFooter, DialogPrimary } from "./dialog-shared";
 
-const MAX_WIDTH = { sm: "max-w-[400px]", md: "max-w-[560px]", lg: "max-w-[720px]" } as const;
+const MAX_WIDTH = { sm: "max-w-[400px]", md: "max-w-[560px]", lg: "max-w-[720px]", xl: "max-w-[880px]" } as const;
 
 // First field to focus. Skips disabled and hidden inputs (Radix renders aria-hidden native
 // inputs for Checkbox / Select inside forms) and includes button-based fields.

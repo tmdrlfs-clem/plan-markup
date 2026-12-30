@@ -78,6 +78,8 @@ export type SelectionKey =
   | { kind: "ungroup" }
   | { kind: "order"; step: "front" | "forward" | "backward" | "back" }
   | { kind: "align"; to: "left" | "centre" | "right" | "top" | "middle" | "bottom" }
+  // Founder 2026-12-30: sprinkler heads into a straight row or column with the first of them.
+  | { kind: "line-up"; line: "row" | "column" }
   | { kind: "lock"; locked: boolean };
 
 /** Story 5.3: the cursor over a locked markup with Select, and the canvas's tooltip with it. */

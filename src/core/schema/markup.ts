@@ -14,6 +14,7 @@ import { z } from "zod";
 
 import { UUID_PATTERN } from "@/core/ids/uuid";
 import { EMBEDDED_FONT_IDS } from "@/core/pdf/font-families";
+import { hazardClassSchema } from "@/core/sprinkler/rules/hazard";
 
 const coordinate = z.number().finite().min(-1e7).max(1e7);
 export const pointSchema = z.object({ x: coordinate, y: coordinate });
@@ -80,14 +81,12 @@ export type MarkupDevice = z.infer<typeof markupDeviceSchema>;
  * Story 10.13: an engine head carries the ruleset version it was placed with.
  */
 export const HEAD_KINDS = ["row", "gapFill", "locked", "manual"] as const;
-/** The hazard classes a zone or a head can hold (the same as the rules' HAZARDS). */
-export const ZONE_HAZARDS = ["ELH", "OH1", "OH2", "OH3"] as const;
 export const headMetaSchema = z.object({
   /** The zone the head belongs to; absent: a head the designer put where there is no zone (founder 2026-12-22). */
   zoneId: z.string().regex(UUID_PATTERN).optional(),
   kind: z.enum(HEAD_KINDS),
   /** A head outside every zone: the hazard class its coverage is drawn for (a zone's head follows its zone). */
-  hazard: z.enum(ZONE_HAZARDS).optional(),
+  hazard: hazardClassSchema.optional(),
   /** Story 10.13 (A7): the ruleset version the engine placed this head with (absent: a head placed before versions were recorded, or added by hand). */
   rules: z.object({ id: z.string().regex(/^[a-z0-9-]{1,40}$/), version: z.string().regex(/^[0-9]{1,6}$/) }).optional(),
   /** Founder 2026-12-30: a head on exposed pipe, drawn as a ring with a cross in it (absent: a ring with a dot). */
@@ -141,6 +140,8 @@ const base = {
   pipe: pipeMetaSchema.optional(),
   /** Founder 2026-12-23: the site dimensions starting at this head or pipe that are switched off, by their keys (core/sprinkler/dimensions). */
   dimensionsOff: z.array(z.string().max(120)).max(500).optional(),
+  /** Founder 2026-12-30: the figures of those dimensions the designer moved, by key: how far along their line (x) and up off it (y) from their usual place (page units). */
+  dimensionsMoved: z.record(z.string().max(120), pointSchema).optional(),
 };
 
 /**
@@ -282,7 +283,7 @@ export const dimensionMarkupSchema = z.object({
   off: z.literal(true).optional(),
   /** A dimension worked out from heads and pipes: made on the fly, never stored. */
   site: z.literal(true).optional(),
-  /** Its caption moved off its usual place, clear of others (page units); made on the fly too. */
+  /** Its caption moved off its usual place (page units): clear of others, made on the fly; or by the designer (a wall distance keeps it). */
   captionOffset: pointSchema.optional(),
 });
 
@@ -373,7 +374,7 @@ export const ZONE_USE_PATTERN = /^[A-Za-z][A-Za-z0-9 /&-]{0,39}$/;
 export const zoneMetaSchema = z.object({
   name: z.string().trim().min(1, "Enter a name.").max(MAX_ZONE_NAME, `At most ${MAX_ZONE_NAME} characters.`),
   use: z.string().regex(ZONE_USE_PATTERN),
-  hazard: z.enum(ZONE_HAZARDS).optional(),
+  hazard: hazardClassSchema.optional(),
   holeTags: z.array(z.enum(HOLE_TAGS)).max(MAX_AREA_HOLES).optional(),
   options: z.record(z.string().max(40), z.union([z.string().max(100), z.number().finite(), z.boolean()])).optional(),
 });

@@ -15,7 +15,7 @@ import { translateMarkup, type Point } from "@/core/markup/geometry";
 import type { Markup, MarkupStyle, PipeConnect, PipeMeta } from "@/core/schema/markup";
 
 import { HEAD_DIAMETER_MM, headCentre, isHead, manualHead, toMm, toPage, type HeadMarkup, type HeadOf, type PageScale } from "./heads";
-import type { Hazard } from "./rules/rules";
+import type { HazardClass } from "./rules/hazard";
 
 export type PipeMarkup = Extract<Markup, { type: "line" }> & { pipe: PipeMeta };
 
@@ -110,7 +110,7 @@ export function pipeWithHeads(
   to: Point,
   pageId: string,
   run: PipeRun,
-  hazard: Hazard,
+  hazard: HazardClass,
   s: PageScale,
   createdAt: string,
   there: readonly HeadMarkup[] = [],

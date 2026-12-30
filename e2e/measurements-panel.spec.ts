@@ -104,7 +104,7 @@ test("measurements panel: empty state, groups with totals, units, row selects, E
   // Esc on the canvas: the Area tool → Select.
   await canvas(page).focus();
   await page.keyboard.press("Escape");
-  await expect(page.getByRole("toolbar", { name: "Drawing tools" }).getByRole("radio", { name: "Select", exact: true })).toBeChecked();
+  await expect(page.getByRole("toolbar", { name: "Document" }).getByRole("radio", { name: "Select", exact: true })).toBeChecked();
   const area = group(page, "area").getByTestId("measurements-row");
   await area.click();
   await expect(area).toHaveAttribute("aria-selected", "true");

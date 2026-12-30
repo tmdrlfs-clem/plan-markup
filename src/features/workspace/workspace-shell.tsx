@@ -35,7 +35,7 @@ import {
 
 import { AccountMenu, displayName, type WorkspaceUser } from "./account-menu";
 import { AddToolDialog } from "@/features/tool-chest/add-tool-dialog";
-import { ExportDialog, FlattenDialog, PageEditDialog, PrintDialog, SavePrompt, installWhiteOut, setExportAuthor } from "@/features/export";
+import { ExportDialog, FlattenDialog, PageEditDialog, PrintDialog, SavePrompt, installRemoveColour, installWhiteOut, setExportAuthor } from "@/features/export";
 import { pickPdfFiles, rememberDropHandles, saveDrawing } from "@/features/export/file-save";
 import { setFileSave } from "@/features/markup-set/sync";
 import { ImportReportDialog } from "@/features/tool-chest/import-btx-ui";
@@ -49,7 +49,7 @@ import { openFiles } from "./open-files";
 import { PanelRail } from "./panel-rail";
 import { MARKUPS_LIST, leftPanel } from "./panel-registry";
 import { RearrangeSurfaces, ToolRail, layoutItemInfo } from "./tool-rail";
-import { CustomizeToolsDialog } from "./customize-tools-dialog";
+import { ManageToolsDialog } from "./manage-tools-dialog";
 import { ToolsContextMenu } from "./rearrange-tools";
 import { useToolLayoutPersistence } from "./tool-layout-store";
 import { ToolHint } from "./tool-hint";
@@ -110,6 +110,8 @@ export function WorkspaceShell({ user, theme = null, toolLayout = null }: { user
   useEffect(() => installSelectArea(), []);
   // Founder 2026-12-09: White-out goes straight into the drawing.
   useEffect(() => installWhiteOut(), []);
+  // Founder 2026-12-30: Ctrl+Z brings the colour back.
+  useEffect(() => installRemoveColour(), []);
   // Customizable tools: the profile's toolbar and rail layout (null: none stored).
   useToolLayoutPersistence(user.id, toolLayout);
   return (
@@ -279,17 +281,18 @@ function ShellBody({ user, initialTheme }: { user: WorkspaceUser; initialTheme: 
         <HintBar />
       </header>
 
-      <div className="flex min-h-0 flex-1">
+      {/* Founder 2026-12-30: the tool rail goes down to the window's foot, beside the Markups panel, so all of its tools show. */}
+      <div className="grid min-h-0 flex-1 grid-cols-[auto_auto_minmax(0,1fr)_auto] grid-rows-[minmax(0,1fr)_auto]">
         <nav
           ref={panelRail}
           aria-label="Panels"
           data-region="panel-rail"
-          className="w-11 shrink-0 border-r border-border bg-surface-2"
+          className="col-start-1 row-start-1 w-11 border-r border-border bg-surface-2"
         >
           <PanelRail />
         </nav>
         {left.collapsed ? null : (
-          <div ref={leftRegion} data-region="left-panel" className="flex min-h-0 shrink-0 border-r border-border">
+          <div ref={leftRegion} data-region="left-panel" className="col-start-2 row-start-1 flex min-h-0 border-r border-border">
             <Panel
               title={panel.title}
               side="left"
@@ -305,7 +308,7 @@ function ShellBody({ user, initialTheme }: { user: WorkspaceUser; initialTheme: 
             </Panel>
           </div>
         )}
-        <main data-region="canvas" tabIndex={-1} className="relative min-w-0 flex-1 bg-surface-0 focus-ring">
+        <main data-region="canvas" tabIndex={-1} className="relative col-start-3 row-start-1 min-w-0 bg-surface-0 focus-ring">
           {viewerStatus === "empty" ? (
             <EmptyWorkspace onOpen={open} onOpenFiles={openFiles} recent={recentSets} onOpenRecent={openRecentSet} />
           ) : (
@@ -333,21 +336,20 @@ function ShellBody({ user, initialTheme }: { user: WorkspaceUser; initialTheme: 
           <PageEditDialog />
           <PrintDialog />
           <ShortcutsDialog />
-          <CustomizeToolsDialog />
+          <ManageToolsDialog />
           <ImportReportDialog />
         </main>
-        <aside aria-label="Tools" data-region="tool-rail" className="box-content w-11 shrink-0 md:w-23 border-l border-border bg-surface-2">
+        <aside aria-label="Tools" data-region="tool-rail" className="col-start-4 row-span-2 row-start-1 box-content min-h-0 w-11 border-l border-border bg-surface-2 md:w-16 low:w-23">
           <ToolsContextMenu describe={describeLayoutItem} className="h-full">
             <ToolRail onOpen={open} author={displayName(user)} />
           </ToolsContextMenu>
         </aside>
-      </div>
 
       {/* Collapsed, only the header shows: Tab reaches its Expand button, F6 skips it (AC 5). */}
       <div
         ref={bottomRegion}
         data-region={bottom.collapsed ? undefined : "bottom-panel"}
-        className="shrink-0 border-t border-border"
+        className="col-span-3 col-start-1 row-start-2 border-t border-border"
       >
         <Panel
           title={MARKUPS_LIST.title}
@@ -378,6 +380,7 @@ function ShellBody({ user, initialTheme }: { user: WorkspaceUser; initialTheme: 
         >
           <MarkupsListPanel author={displayName(user)} />
         </Panel>
+      </div>
       </div>
 
       <CalibrateDialog />

@@ -17,11 +17,11 @@ export interface ToolLayoutState {
   layout: ToolLayout;
   /** Rearranging on the toolbar and rail themselves (drag to move). */
   editing: boolean;
-  /** The Customize tools dialog. */
-  customizing: boolean;
+  /** The Manage tools dialog. */
+  managing: boolean;
 }
 
-export const toolLayoutStore = createStore<ToolLayoutState>(() => ({ layout: defaultLayout(), editing: false, customizing: false }));
+export const toolLayoutStore = createStore<ToolLayoutState>(() => ({ layout: defaultLayout(), editing: false, managing: false }));
 
 export function updateToolLayout(change: (layout: ToolLayout) => ToolLayout): void {
   const current = toolLayoutStore.getState().layout;
@@ -39,11 +39,11 @@ export function startRearranging(): void {
 export function stopRearranging(): void {
   toolLayoutStore.setState({ editing: false });
 }
-export function openCustomizeTools(): void {
-  toolLayoutStore.setState({ customizing: true, editing: false });
+export function openManageTools(): void {
+  toolLayoutStore.setState({ managing: true, editing: false });
 }
-export function closeCustomizeTools(): void {
-  toolLayoutStore.setState({ customizing: false });
+export function closeManageTools(): void {
+  toolLayoutStore.setState({ managing: false });
 }
 
 export const toolLayoutKey = (userId: string) => `pm.toolLayout.v1:${userId}`;
@@ -82,7 +82,7 @@ const SAVE_DEBOUNCE_MS = 800;
 export function useToolLayoutPersistence(userId: string, initial: unknown, save: typeof setToolLayout = setToolLayout): void {
   useLayoutEffect(() => {
     const fromProfile = initial === null || initial === undefined ? null : normalizeLayout(initial);
-    toolLayoutStore.setState({ layout: fromProfile ?? readStoredToolLayout(userId) ?? defaultLayout(), editing: false, customizing: false });
+    toolLayoutStore.setState({ layout: fromProfile ?? readStoredToolLayout(userId) ?? defaultLayout(), editing: false, managing: false });
 
     let timer: ReturnType<typeof setTimeout> | undefined;
     let warned = false;
@@ -113,7 +113,7 @@ export function useToolLayoutPersistence(userId: string, initial: unknown, save:
       window.removeEventListener("pagehide", flush);
       flush();
       // The next user starts from their own layout.
-      toolLayoutStore.setState({ layout: defaultLayout(), editing: false, customizing: false });
+      toolLayoutStore.setState({ layout: defaultLayout(), editing: false, managing: false });
     };
   }, [userId, initial, save]);
 }

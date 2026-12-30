@@ -115,7 +115,7 @@ test("NFR6: one 196 m² zone and a 600 m² floor of 15 zones, timed, with no lon
 `);
 
   // Clear the page (the zone and its heads).
-  await page.getByRole("toolbar", { name: "Drawing tools" }).getByRole("radio", { name: "Select", exact: true }).click();
+  await page.getByRole("toolbar", { name: "Document" }).getByRole("radio", { name: "Select", exact: true }).click();
   await canvas(page).focus();
   await page.keyboard.press("Control+a");
   await page.keyboard.press("Delete");
@@ -124,7 +124,7 @@ test("NFR6: one 196 m² zone and a 600 m² floor of 15 zones, timed, with no lon
   // 2. Fifteen rooms, 5 × 3, each 165 × 195 pt = 5.82 × 6.88 m = 40 m²: a 600 m² floor.
   for (let r = 0; r < 3; r++) for (let c = 0; c < 5; c++) await drawZone(page, 8 + c * 165, 5 + r * 195, 8 + (c + 1) * 165, 5 + (r + 1) * 195);
   await expect(rows).toHaveCount(15);
-  await page.getByRole("toolbar", { name: "Drawing tools" }).getByRole("radio", { name: "Select", exact: true }).click();
+  await page.getByRole("toolbar", { name: "Document" }).getByRole("radio", { name: "Select", exact: true }).click();
   await canvas(page).focus();
   await page.keyboard.press("Escape");
   await expect(panel(page).getByTestId("place-heads")).toHaveText("Auto place heads");
@@ -142,7 +142,7 @@ test("NFR6: one 196 m² zone and a 600 m² floor of 15 zones, timed, with no lon
     await expect(panel(page).getByTestId("zones-empty")).toBeVisible();
     for (let r = 0; r < 5; r++) for (let c = 0; c < 9; c++) await drawZone(page, 10 + c * 91, 5 + r * 117, 10 + (c + 1) * 91, 5 + (r + 1) * 117);
     await expect(rows).toHaveCount(45);
-    await page.getByRole("toolbar", { name: "Drawing tools" }).getByRole("radio", { name: "Select", exact: true }).click();
+    await page.getByRole("toolbar", { name: "Document" }).getByRole("radio", { name: "Select", exact: true }).click();
     await canvas(page).focus();
     await page.keyboard.press("Escape");
     const big = await timedPlace(page, 45);

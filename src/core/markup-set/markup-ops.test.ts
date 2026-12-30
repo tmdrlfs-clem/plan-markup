@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { uuidv7 } from "@/core/ids/uuid";
 import type { Markup } from "@/core/schema/markup";
+import { manualHead } from "@/core/sprinkler/heads";
 
 import { diffMarkups, joinMarkup, markupOpSchema, orderKeys, savedMarkup, splitMarkup, stableJson, type SavedMarkup } from "./markup-ops";
 
@@ -22,6 +23,14 @@ describe("splitMarkup / joinMarkup", () => {
     expect(row.props).toEqual({ createdAt: "x", subject: "Room" });
     expect(row.style).toBe(style);
     expect(joinMarkup(row)).toEqual(area);
+  });
+
+  it("founder 2026-12-30: a head saved as OH1, OH2 or OH3 comes back as OH, a Custom one with its figures", () => {
+    const row = splitMarkup(manualHead({ x: 5000, y: 5000 }, "abc:0", null, "ELH", { x: 35, y: 35 }, ids[0], "2026-12-30T00:00:00.000Z"));
+    const head = (hazard: string) => joinMarkup({ ...row, props: { ...row.props, head: { kind: "manual", hazard } } });
+    for (const h of ["OH", "OH1", "OH2", "OH3"]) expect(head(h)).toMatchObject({ head: { hazard: "OH" } });
+    expect(head("Custom 3/1.5/9/1.8")).toMatchObject({ head: { hazard: "Custom 3/1.5/9/1.8" } });
+    expect(head("OH4")).toBeNull();
   });
 
   it("joins nothing from an invalid row", () => {

@@ -5,16 +5,17 @@ vi.mock("./tool-layout-actions", () => ({ setToolLayout: vi.fn() }));
 import { dragEndLayout, dragOverLayout, surfaceDropId } from "./rearrange-tools";
 import {
   DEFAULT_LAYOUT,
-  SLOT_MEMBERS,
+  LAYOUT_ITEMS,
+  TOOL_GROUPS,
   addSeparator,
   defaultLayout,
-  isShown,
+  groupsOf,
   moveItem,
   normalizeLayout,
   removeSeparator,
+  setAllHidden,
   setHidden,
   shownItems,
-  shownMembers,
   stepItem,
   switchSurface,
 } from "./tool-layout";
@@ -31,20 +32,35 @@ describe("normalizeLayout", () => {
     expect(normalizeLayout(JSON.parse(JSON.stringify(stored)))).toEqual(stored);
   });
 
-  it("founder 2026-12-30: the default rail fills both its columns, and a stored rail nobody rearranged follows it", () => {
-    let run = 0;
-    for (const id of [...DEFAULT_LAYOUT.rail, "sep:end"]) {
-      if (!id.startsWith("sep:")) run += 1;
-      else {
-        expect(run % 2, id).toBe(0);
-        run = 0;
-      }
-    }
-    const former = "select pan zoom snapshot capture selectarea sep:r1 slot:lines sep:r2 rectangle ellipse slot:clouds slot:text slot:textmark pen highlight image attachment stamp revision legend sep:r3 slot:measure sep:r4 slot:cover sep:r5 sprinkler-zone".split(" ");
-    const stored = { ...defaultLayout(), rail: former, hidden: ["pen"] };
-    expect(normalizeLayout(stored)).toEqual({ ...defaultLayout(), hidden: ["pen"] });
-    const own = [...former.slice(1), "select"];
-    expect(normalizeLayout({ ...stored, rail: own }).rail).toEqual(own);
+  it("founder 2026-12-30: no tool is in two groups, and the pointer tools are on the toolbar", () => {
+    const all = [...TOOL_GROUPS.toolbar, ...TOOL_GROUPS.rail].flatMap((g) => g.ids);
+    expect(new Set(all).size).toBe(all.length);
+    for (const id of ["select", "pan", "zoom", "snapshot", "capture", "selectarea", "flatten", "unflatten", "remove-colour"]) expect(DEFAULT_LAYOUT.toolbar).toContain(id);
+  });
+
+  // A layout as it was stored before that day: several tools shared a button ("slot:...").
+  const formerToolbar = "new open save print sep:t1 undo redo sep:t2 cut copy paste delete format-painter sep:t3 summary sep:t4 zoom-out zoom-in fit-page fit-width rotate-ccw rotate-cw".split(" ");
+  const formerRail = "select pan zoom snapshot capture selectarea sep:r1 slot:lines sep:r2 rectangle ellipse slot:clouds slot:text slot:textmark pen highlight image attachment stamp revision legend sep:r3 slot:measure sep:r4 slot:cover sep:r5 sprinkler-zone".split(" ");
+
+  it("a layout from before then becomes the new one, its hidden tools still hidden", () => {
+    const stored = { toolbar: formerToolbar, rail: formerRail, hidden: ["pen", "area"] };
+    expect(normalizeLayout(stored)).toEqual({ ...defaultLayout(), hidden: ["pen", "area"] });
+    expect(normalizeLayout({ ...stored, hidden: ["slot:cover"] }).hidden).toEqual(["whiteout", "whiteoutpolygon", "eraser"]);
+  });
+
+  it("keeps a toolbar the user had arranged, with the new groups put in, and a command moved to the rail", () => {
+    const toolbar = ["pen", ...formerToolbar.filter((id) => id !== "summary")];
+    const layout = normalizeLayout({ toolbar, rail: [...formerRail.filter((id) => id !== "pen"), "summary"], hidden: [] });
+    expect(layout.toolbar[0]).toBe("pen");
+    expect(layout.rail).not.toContain("pen");
+    expect(layout.rail.at(-1)).toBe("summary");
+    expect(layout.toolbar.indexOf("select")).toBeGreaterThan(layout.toolbar.indexOf("redo"));
+    expect(layout.toolbar.indexOf("select")).toBeLessThan(layout.toolbar.indexOf("cut"));
+    expect(layout.toolbar.indexOf("flatten")).toBeGreaterThan(layout.toolbar.indexOf("format-painter"));
+    const ids = [...layout.toolbar, ...layout.rail];
+    expect(new Set(ids).size).toBe(ids.length);
+    for (const id of LAYOUT_ITEMS) expect(ids, id).toContain(id);
+    expect(normalizeLayout(JSON.parse(JSON.stringify(layout)))).toEqual(layout);
   });
 
   it("drops unknown ids and repeats, and never hides Select", () => {
@@ -56,9 +72,9 @@ describe("normalizeLayout", () => {
 
   it("puts a tool the layout does not know yet after the item it follows by default", () => {
     const stored = defaultLayout();
-    stored.rail = stored.rail.filter((id) => id !== "snapshot");
+    stored.toolbar = stored.toolbar.filter((id) => id !== "snapshot");
     const layout = normalizeLayout(stored);
-    expect(layout.rail.indexOf("snapshot")).toBe(layout.rail.indexOf("zoom") + 1);
+    expect(layout.toolbar.indexOf("snapshot")).toBe(layout.toolbar.indexOf("zoom") + 1);
   });
 
   it("puts it first when none of the items before it is on its surface", () => {
@@ -82,20 +98,31 @@ describe("layout changes", () => {
 
   it("steps past hidden items on the screen, and over them in the dialog", () => {
     let layout = setHidden(defaultLayout(), "ellipse", true);
-    expect(stepItem(layout, "rectangle", 1).rail.indexOf("rectangle")).toBe(layout.rail.indexOf("slot:clouds"));
+    expect(stepItem(layout, "rectangle", 1).rail.indexOf("rectangle")).toBe(layout.rail.indexOf("cloud"));
     layout = stepItem(layout, "rectangle", 1, false);
     expect(layout.rail.indexOf("rectangle")).toBe(defaultLayout().rail.indexOf("ellipse"));
-    expect(stepItem(layout, "select", -1)).toBe(layout);
+    expect(stepItem(layout, "line", -1)).toBe(layout);
   });
 
-  it("hides a whole slot, or its tools one by one", () => {
-    let layout = setHidden(defaultLayout(), "area", true);
-    expect(shownMembers(layout, "slot:measure")).not.toContain("area");
-    expect(isShown(layout, "slot:measure")).toBe(true);
-    for (const id of SLOT_MEMBERS["slot:cover"]) layout = setHidden(layout, id, true);
-    expect(isShown(layout, "slot:cover")).toBe(false);
-    expect(shownItems(layout, "rail")).not.toContain("slot:cover");
+  it("hides one tool, or a whole group but for Select", () => {
+    const layout = setHidden(defaultLayout(), "area", true);
+    expect(shownItems(layout, "rail")).not.toContain("area");
+    expect(shownItems(layout, "rail")).toContain("count");
     expect(setHidden(layout, "select", true)).toBe(layout);
+    const pointer = groupsOf(layout, "toolbar").find((g) => g.name === "Select and move")!;
+    const without = setAllHidden(layout, pointer.ids, true);
+    expect(shownItems(without, "toolbar").filter((id) => pointer.ids.includes(id))).toEqual(["select"]);
+    expect(setAllHidden(without, pointer.ids, false).hidden).toEqual(["area"]);
+  });
+
+  it("names each group after the default group most of its tools are from", () => {
+    const names = (surface: "toolbar" | "rail", layout = defaultLayout()) => groupsOf(layout, surface).map((g) => g.name);
+    expect(names("rail")).toEqual(TOOL_GROUPS.rail.map((g) => g.name));
+    expect(names("toolbar")).toEqual(TOOL_GROUPS.toolbar.map((g) => g.name));
+    const moved = moveItem(defaultLayout(), "pen", "rail", 1);
+    expect(names("rail", moved)[0]).toBe("Lines");
+    const added = addSeparator(defaultLayout(), "rail");
+    expect(groupsOf(added, "rail").at(-1)).toEqual({ separator: added.rail.at(-1), name: "Empty group", ids: [] });
   });
 
   it("shows separators only between shown items (all of them while rearranging)", () => {
@@ -126,12 +153,12 @@ describe("drag rules", () => {
   });
 
   it("dropping on the same surface reorders", () => {
-    const layout = dragEndLayout(defaultLayout(), "legend", "select");
+    const layout = dragEndLayout(defaultLayout(), "legend", "line");
     expect(layout.rail[0]).toBe("legend");
   });
 
   it("scoped ids (the dialog's rows) work the same", () => {
-    const layout = dragEndLayout(defaultLayout(), "row:legend", "row:select", "row:");
+    const layout = dragEndLayout(defaultLayout(), "row:legend", "row:line", "row:");
     expect(layout.rail[0]).toBe("legend");
     expect(dragOverLayout(defaultLayout(), "row:pen", surfaceDropId("toolbar", "row:"), "row:").toolbar.at(-1)).toBe("pen");
   });

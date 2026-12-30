@@ -17,7 +17,7 @@ import type { Point } from "@/core/markup/geometry";
 import { PIPE_CONNECTS, type PipeConnect } from "@/core/schema/markup";
 import { isHead, type HeadMarkup } from "@/core/sprinkler/heads";
 import { isPipe, pipeWithHeads, type PipeMarkup } from "@/core/sprinkler/pipes";
-import type { Hazard } from "@/core/sprinkler/rules/rules";
+import { ruleFor, type HazardClass } from "@/core/sprinkler/rules/rules";
 import { zoneHazard } from "@/core/sprinkler/zone";
 import { useMapStore } from "@/features/sprinkler/use-map-store";
 import { setTool, viewerStore } from "@/features/viewer";
@@ -109,8 +109,8 @@ export function choosePipeJoin(patch: Partial<Pick<PipeSettings, "join" | "reach
 }
 
 /** The head spacing a pipe drawn for `hazard` gets (mm). */
-export function headSpacing(hazard: Hazard): number {
-  return pipeSettingsStore.getState().spacing ?? coverageStore.getState().rules.hazards[hazard].Smax * 1000;
+export function headSpacing(hazard: HazardClass): number {
+  return pipeSettingsStore.getState().spacing ?? ruleFor(coverageStore.getState().rules, hazard).Smax * 1000;
 }
 
 let unsubscribe: (() => void)[] = [];

@@ -1,10 +1,13 @@
 // Customizable tools (founder 2026-11-24): which buttons the Document toolbar
 // and the Drawing tools rail show, in what order, and on which of the two.
 //
-// A layout lists item ids per surface; `hidden` holds the ids of hidden items
-// and of hidden tools inside a shared slot (a flyout). Hidden items keep their
-// place, so showing one again puts it back where it was. Separators are items
-// too ("sep:<id>"), moved and removed like the others.
+// A layout lists item ids per surface; `hidden` holds the ids of hidden items.
+// Hidden items keep their place, so showing one again puts it back where it
+// was. Separators are items too ("sep:<id>"), moved and removed like the
+// others; the tools between two of them are a group.
+//
+// Founder 2026-12-30: every tool has its own button (until then several shared
+// one, with a menu), in groups; the pointer tools are on the toolbar.
 //
 // Pure: no React, no storage. The server validates a stored layout with the
 // same `normalizeLayout`.
@@ -18,8 +21,38 @@ export interface ToolLayout {
   hidden: string[];
 }
 
-/** The tools sharing one rail slot, by slot id (the flyout menus of tool-rail.tsx, in their order). */
-export const SLOT_MEMBERS: Readonly<Record<string, readonly string[]>> = {
+export type ToolGroup = { name: string; ids: readonly string[] };
+
+/** The groups of the default layout, in order, with their names (Manage tools shows them). */
+export const TOOL_GROUPS: Readonly<Record<Surface, readonly ToolGroup[]>> = {
+  toolbar: [
+    { name: "File", ids: ["new", "open", "save", "print"] },
+    { name: "Undo", ids: ["undo", "redo"] },
+    { name: "Select and move", ids: ["select", "pan", "zoom", "snapshot", "capture", "selectarea"] },
+    { name: "Edit", ids: ["cut", "copy", "paste", "delete", "format-painter"] },
+    { name: "Flatten and colour", ids: ["flatten", "unflatten", "remove-colour"] },
+    { name: "Summary", ids: ["summary"] },
+    { name: "View", ids: ["zoom-out", "zoom-in", "fit-page", "fit-width", "rotate-ccw", "rotate-cw"] },
+  ],
+  rail: [
+    { name: "Lines", ids: ["line", "arrow", "polyline", "polygon", "arc", "dimension"] },
+    { name: "Shapes", ids: ["rectangle", "ellipse", "cloud", "cloudplus"] },
+    { name: "Text", ids: ["text", "textcloud", "typewriter", "callout", "note", "link"] },
+    { name: "Text in the PDF", ids: ["underline", "strikethrough", "texthighlight", "squiggly", "inserttext", "replacetext", "selecttext", "edittext"] },
+    { name: "Pen and white-out", ids: ["pen", "highlight", "whiteout", "whiteoutpolygon", "eraser"] },
+    { name: "Insert", ids: ["image", "attachment", "stamp", "revision"] },
+    { name: "Measure", ids: ["length", "polylength", "area", "count", "angle", "radius", "diameter", "fill"] },
+    { name: "Legend and sprinkler", ids: ["legend", "sprinkler-zone"] },
+  ],
+};
+
+const grouped = (surface: Surface): string[] => TOOL_GROUPS[surface].flatMap((g, i) => (i === 0 ? [...g.ids] : [`sep:${surface}${i}`, ...g.ids]));
+
+/** The layout of a user who changed nothing. */
+export const DEFAULT_LAYOUT: Readonly<ToolLayout> = Object.freeze({ toolbar: grouped("toolbar"), rail: grouped("rail"), hidden: [] }) as Readonly<ToolLayout>;
+
+/** The buttons several tools shared until 2026-12-30, and the toolbar as it was then: stored layouts still have them. */
+const FORMER_SLOTS: Readonly<Record<string, readonly string[]>> = {
   "slot:lines": ["line", "arrow", "polyline", "polygon", "arc", "dimension"],
   "slot:clouds": ["cloud", "cloudplus"],
   "slot:text": ["text", "callout", "typewriter", "note", "textcloud", "inserttext", "link"],
@@ -27,66 +60,8 @@ export const SLOT_MEMBERS: Readonly<Record<string, readonly string[]>> = {
   "slot:measure": ["length", "polylength", "area", "count", "angle", "radius", "diameter", "fill"],
   "slot:cover": ["whiteout", "whiteoutpolygon", "eraser"],
 };
-
-/** Today's toolbar and rail, item by item: the layout of a user who changed nothing. */
-export const DEFAULT_LAYOUT: Readonly<ToolLayout> = Object.freeze({
-  toolbar: [
-    "new",
-    "open",
-    "save",
-    "print",
-    "sep:t1",
-    "undo",
-    "redo",
-    "sep:t2",
-    "cut",
-    "copy",
-    "paste",
-    "delete",
-    "format-painter",
-    "sep:t3",
-    "summary",
-    "sep:t4",
-    "zoom-out",
-    "zoom-in",
-    "fit-page",
-    "fit-width",
-    "rotate-ccw",
-    "rotate-cw",
-  ],
-  rail: [
-    "select",
-    "pan",
-    "zoom",
-    "snapshot",
-    "capture",
-    "selectarea",
-    // Founder 2026-12-30 (the rail in two columns): an even number between separators, so every row is full.
-    "sep:r1",
-    "slot:lines",
-    "rectangle",
-    "ellipse",
-    "slot:clouds",
-    "slot:text",
-    "slot:textmark",
-    "pen",
-    "highlight",
-    "image",
-    "attachment",
-    "stamp",
-    "revision",
-    "sep:r3",
-    "slot:measure",
-    "slot:cover",
-    "legend",
-    "sprinkler-zone",
-  ],
-  hidden: [],
-}) as Readonly<ToolLayout>;
-
-/** The rail's default until 2026-12-30: one column, single tools between separators. */
-const FORMER_RAIL: readonly string[] =
-  "select pan zoom snapshot capture selectarea sep:r1 slot:lines sep:r2 rectangle ellipse slot:clouds slot:text slot:textmark pen highlight image attachment stamp revision legend sep:r3 slot:measure sep:r4 slot:cover sep:r5 sprinkler-zone".split(" ");
+const FORMER_TOOLBAR: readonly string[] =
+  "new open save print sep:t1 undo redo sep:t2 cut copy paste delete format-painter sep:t3 summary sep:t4 zoom-out zoom-in fit-page fit-width rotate-ccw rotate-cw".split(" ");
 
 /** Select is always on the screen: with every tool hidden there would be no way back. */
 export const ALWAYS_SHOWN = "select";
@@ -96,22 +71,37 @@ export const isSeparator = (id: string): boolean => SEPARATOR.test(id);
 
 /** Every item a layout may place (separators aside). */
 export const LAYOUT_ITEMS: ReadonlySet<string> = new Set([...DEFAULT_LAYOUT.toolbar, ...DEFAULT_LAYOUT.rail].filter((id) => !isSeparator(id)));
-/** Every id `hidden` may hold: the items and the tools inside the slots. */
-const HIDEABLE: ReadonlySet<string> = new Set([...LAYOUT_ITEMS, ...Object.values(SLOT_MEMBERS).flat()]);
-
 export const MAX_SEPARATORS = 40;
-
-/** The slot holding `tool`, or null. */
-export function slotOf(tool: string): string | null {
-  for (const [slot, members] of Object.entries(SLOT_MEMBERS)) if (members.includes(tool)) return slot;
-  return null;
-}
 
 export function defaultLayout(): ToolLayout {
   return { toolbar: [...DEFAULT_LAYOUT.toolbar], rail: [...DEFAULT_LAYOUT.rail], hidden: [] };
 }
 
 const strings = (value: unknown): string[] => (Array.isArray(value) ? value.filter((v): v is string => typeof v === "string") : []);
+
+/**
+ * A layout stored before 2026-12-30: its hidden tools stay hidden, and the rail is the new one (its
+ * tools are in groups there). A toolbar the user rearranged is kept, with the groups new to it.
+ */
+function unbundled(value: { toolbar: string[]; rail: string[]; hidden: string[] }): ToolLayout {
+  const expand = (ids: string[]) => ids.flatMap((id) => FORMER_SLOTS[id] ?? [id]);
+  const hidden = expand(value.hidden);
+  const toolbar = expand(value.toolbar);
+  if (toolbar.length === FORMER_TOOLBAR.length && toolbar.every((id, i) => id === FORMER_TOOLBAR[i])) toolbar.splice(0, toolbar.length, ...DEFAULT_LAYOUT.toolbar);
+  // A command the user had moved to the rail stays on it, after the tools.
+  const commands = expand(value.rail).filter((id) => !isSeparator(id) && FORMER_TOOLBAR.includes(id) && !toolbar.includes(id));
+  TOOL_GROUPS.toolbar.forEach((group, i) => {
+    const added = group.ids.filter((id) => !FORMER_TOOLBAR.includes(id) && !toolbar.includes(id));
+    if (added.length === 0) return;
+    const before = TOOL_GROUPS.toolbar.slice(0, i).flatMap((g) => g.ids);
+    const at = toolbar.findLastIndex((id) => before.includes(id)) + 1;
+    const block = [...(at > 0 && !isSeparator(toolbar[at - 1]) ? [`sep:toolbar${i}`] : []), ...added];
+    if (at < toolbar.length && !isSeparator(toolbar[at])) block.push(`sep:toolbar${i}b`);
+    toolbar.splice(at, 0, ...block);
+  });
+  const rail = DEFAULT_LAYOUT.rail.filter((id) => !toolbar.includes(id));
+  return { toolbar, rail: commands.length > 0 ? [...rail, "sep:rail0", ...commands] : rail, hidden };
+}
 
 /**
  * A usable layout from anything stored (an older version, another browser, a
@@ -121,8 +111,10 @@ const strings = (value: unknown): string[] => (Array.isArray(value) ? value.filt
  */
 export function normalizeLayout(raw: unknown): ToolLayout {
   if (!raw || typeof raw !== "object") return defaultLayout();
-  const value = raw as Record<string, unknown>;
-  if (!Array.isArray(value.toolbar) || !Array.isArray(value.rail)) return defaultLayout();
+  const given = raw as Record<string, unknown>;
+  if (!Array.isArray(given.toolbar) || !Array.isArray(given.rail)) return defaultLayout();
+  let value: ToolLayout = { toolbar: strings(given.toolbar), rail: strings(given.rail), hidden: strings(given.hidden) };
+  if ([...value.toolbar, ...value.rail].some((id) => id in FORMER_SLOTS)) value = unbundled(value);
   const seen = new Set<string>();
   let separators = 0;
   const keep = (id: string) => {
@@ -135,9 +127,9 @@ export function normalizeLayout(raw: unknown): ToolLayout {
     return true;
   };
   const layout: ToolLayout = {
-    toolbar: strings(value.toolbar).filter(keep),
-    rail: strings(value.rail).filter(keep),
-    hidden: [...new Set(strings(value.hidden))].filter((id) => HIDEABLE.has(id) && id !== ALWAYS_SHOWN),
+    toolbar: value.toolbar.filter(keep),
+    rail: value.rail.filter(keep),
+    hidden: [...new Set(value.hidden)].filter((id) => LAYOUT_ITEMS.has(id) && id !== ALWAYS_SHOWN),
   };
   for (const surface of SURFACES) {
     const defaults = DEFAULT_LAYOUT[surface];
@@ -156,8 +148,6 @@ export function normalizeLayout(raw: unknown): ToolLayout {
       list.splice(at, 0, id);
     });
   }
-  // A rail nobody rearranged, stored with a change elsewhere: it follows the default.
-  if (layout.rail.length === FORMER_RAIL.length && layout.rail.every((id, i) => id === FORMER_RAIL[i])) layout.rail = [...DEFAULT_LAYOUT.rail];
   return layout;
 }
 
@@ -206,7 +196,7 @@ export function switchSurface(layout: ToolLayout, id: string): ToolLayout {
 }
 
 export function setHidden(layout: ToolLayout, id: string, hidden: boolean): ToolLayout {
-  if (id === ALWAYS_SHOWN || !HIDEABLE.has(id)) return layout;
+  if (id === ALWAYS_SHOWN || !LAYOUT_ITEMS.has(id)) return layout;
   const rest = layout.hidden.filter((v) => v !== id);
   return { ...layout, hidden: hidden ? [...rest, id] : rest };
 }
@@ -226,16 +216,25 @@ export function removeSeparator(layout: ToolLayout, id: string): ToolLayout {
   return { ...layout, toolbar: layout.toolbar.filter((v) => v !== id), rail: layout.rail.filter((v) => v !== id) };
 }
 
-/** A slot's tools on the screen, in their order. */
-export function shownMembers(layout: ToolLayout, slot: string): string[] {
-  const hidden = new Set(layout.hidden);
-  return (SLOT_MEMBERS[slot] ?? []).filter((id) => !hidden.has(id));
-}
+/** Shows or hides several tools at once (a group's switch in Manage tools). */
+export const setAllHidden = (layout: ToolLayout, ids: readonly string[], hidden: boolean): ToolLayout => ids.reduce((l, id) => setHidden(l, id, hidden), layout);
 
-/** Whether `id` shows: not hidden, and for a slot at least one of its tools shows. */
-export function isShown(layout: ToolLayout, id: string): boolean {
-  if (layout.hidden.includes(id)) return false;
-  return id in SLOT_MEMBERS ? shownMembers(layout, id).length > 0 : true;
+/** A surface's groups: the separator each one starts with (null: none, the first), its name and its tools, hidden ones too. */
+export function groupsOf(layout: ToolLayout, surface: Surface): { separator: string | null; name: string; ids: string[] }[] {
+  const out: { separator: string | null; ids: string[] }[] = [{ separator: null, ids: [] }];
+  for (const id of layout[surface]) {
+    if (isSeparator(id)) out.push({ separator: id, ids: [] });
+    else out[out.length - 1].ids.push(id);
+  }
+  const known = SURFACES.flatMap((s) => TOOL_GROUPS[s]);
+  return out
+    .filter((g) => g.separator !== null || g.ids.length > 0)
+    .map((g) => {
+      // Named after the default group most of its tools are from.
+      const count = (group: ToolGroup) => g.ids.filter((id) => group.ids.includes(id)).length;
+      const most = known.reduce((best, group) => (count(group) > count(best) ? group : best));
+      return { ...g, name: count(most) > 0 ? most.name : "Empty group" };
+    });
 }
 
 /**
@@ -244,7 +243,7 @@ export function isShown(layout: ToolLayout, id: string): boolean {
  * rearranging) every separator stays, so it can be moved or removed.
  */
 export function shownItems(layout: ToolLayout, surface: Surface, keepSeparators = false): string[] {
-  const items = layout[surface].filter((id) => (isSeparator(id) ? true : isShown(layout, id)));
+  const items = layout[surface].filter((id) => !layout.hidden.includes(id));
   if (keepSeparators) return items;
   const out: string[] = [];
   for (const id of items) {

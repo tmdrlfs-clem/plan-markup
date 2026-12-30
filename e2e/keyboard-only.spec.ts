@@ -76,8 +76,8 @@ test("keyboard only: open, calibrate, measure, stamp, flatten and export; axe cl
   await page.keyboard.press("Escape");
   const rail = page.getByRole("toolbar", { name: "Drawing tools" });
   const revision = rail.getByRole("radio", { name: "Revision stamp" });
-  await tabTo(page, rail.getByRole("radio", { checked: true }));
-  for (let i = 0; i < 40 && !(await focused(revision)); i++) await page.keyboard.press("ArrowDown");
+  await tabTo(page, rail.getByRole("radio").first());
+  for (let i = 0; i < 60 && !(await focused(revision)); i++) await page.keyboard.press("ArrowDown");
   await expect(revision).toBeFocused();
   await page.keyboard.press("Space");
   await expect(revision).toBeChecked();

@@ -18,9 +18,9 @@ const PAGE = `${SHA}:0`;
 const NOW = "2026-12-23T00:00:00.000Z";
 const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
 let n = 0;
-const head = (x: number, y: number): HeadMarkup => manualHead({ x, y }, PAGE, null, "OH1", s, id(++n), NOW);
+const head = (x: number, y: number): HeadMarkup => manualHead({ x, y }, PAGE, null, "OH", s, id(++n), NOW);
 const wall = (ax: number, ay: number, bx: number, by: number): WallDimension => wallDimension({ x: ax, y: ay }, { x: bx, y: by }, PAGE, s, NOW, id(++n));
-const rule = () => NZS4541_V1.hazards.OH1;
+const rule = () => NZS4541_V1.hazards.OH;
 const scaleOf = () => s;
 /** A room in mm with double walls: x 0 to 10 m, y 0 to 5 m. */
 const faces = [0, 100].flatMap((o) => [

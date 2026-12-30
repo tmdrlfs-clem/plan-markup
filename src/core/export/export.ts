@@ -7,6 +7,7 @@ import { PDFDocument, PDFRawStream, PDFStream, type PDFRef } from "@cantoo/pdf-l
 
 import { quarter } from "../markup/clip";
 import { prepareFonts } from "../pdf/embedded-fonts";
+import { changeColour, type ColourChange, type ColourResult } from "../pdf/grey";
 import { pdfFace } from "../pdf/std-fonts";
 
 import { addLayers, writeAnnotations } from "./annotations";
@@ -98,6 +99,14 @@ export async function exportJobPdf(
   }
   const bytes = await doc.save({ useObjectStreams: false, updateFieldAppearances: false });
   return { bytes, annotations, flattened, pages };
+}
+
+/** Remove colour, or bring it back (core/pdf/grey.ts); null when there is nothing to change. */
+export async function changeColourPdf(base: Uint8Array, change: ColourChange): Promise<{ bytes: Uint8Array; done: ColourResult } | null> {
+  const doc = await PDFDocument.load(base, { updateMetadata: false });
+  const done = changeColour(doc, change);
+  if (!done) return null;
+  return { bytes: await doc.save({ useObjectStreams: false, updateFieldAppearances: false }), done };
 }
 
 /** Unflatten: `base` without what a flatten in place added, and that flatten's record; null when it has none. */

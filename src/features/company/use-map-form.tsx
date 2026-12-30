@@ -17,9 +17,7 @@ const noSubscription = () => () => {};
 
 export const HAZARD_NAMES: Record<Hazard, string> = {
   ELH: "ELH · Extra light hazard",
-  OH1: "OH1 · Ordinary hazard 1",
-  OH2: "OH2 · Ordinary hazard 2",
-  OH3: "OH3 · Ordinary hazard 3",
+  OH: "OH · Ordinary hazard",
 };
 
 type Row = { key: number; use: string; hazard: Hazard };
@@ -79,7 +77,7 @@ export function UseMapForm({ source, defaultUse, uses, save = saveCompanyUseMap,
 
   function add() {
     const key = nextKey.current++;
-    setRows((current) => [...current, { key, use: "", hazard: "OH1" }]);
+    setRows((current) => [...current, { key, use: "", hazard: "OH" }]);
     // The new row's name takes the focus once it is drawn.
     requestAnimationFrame(() => tableRef.current?.querySelector<HTMLInputElement>(`[data-row="${key}"]`)?.focus());
   }

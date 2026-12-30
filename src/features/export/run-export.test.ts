@@ -168,8 +168,8 @@ describe("a pipe that connects heads", () => {
     show({ calibrations: { [page]: { xFactor: k, yFactor: k, unit: "mm", precision: "0", source: "ratio", ratio: 100 } } });
     const at = "2026-12-23T00:00:00.000Z";
     const id = () => `00000000-0000-7000-8000-${String(++n).padStart(12, "0")}`;
-    const heads = [1000, 4000].map((x) => manualHead({ x, y: 1000 }, page, null, "OH1", scale, id(), at));
-    const pipe = (layerId?: string) => pipeWithHeads({ x: 0, y: 0 }, { x: 5000 / k, y: 0 }, page, { spacing: 4000, first: 0, connect: { kind: "flexi", reach: 1500 } }, "OH1", scale, at, [], id).map((m) => (layerId ? { ...m, layerId } : m));
+    const heads = [1000, 4000].map((x) => manualHead({ x, y: 1000 }, page, null, "OH", scale, id(), at));
+    const pipe = (layerId?: string) => pipeWithHeads({ x: 0, y: 0 }, { x: 5000 / k, y: 0 }, page, { spacing: 4000, first: 0, connect: { kind: "flexi", reach: 1500 } }, "OH", scale, at, [], id).map((m) => (layerId ? { ...m, layerId } : m));
     const wall = wallDimension({ x: 1000, y: 1000 }, { x: 1000, y: 4000 }, page, scale, at, id());
     const jobs: ExportJob[] = [];
     const write: ExportDeps["write"] = async (_, job) => {
@@ -202,7 +202,7 @@ describe("site dimensions", () => {
     show({ pages: [{ width: 2383.94, height: 1683.78, rotate: 0 }], pageCount: 1, calibrations: { [page]: { xFactor: k, yFactor: k, unit: "m", precision: "0.00", source: "ratio", ratio: 100 } } });
     const at = "2026-12-23T00:00:00.000Z";
     const id = () => `00000000-0000-7000-8000-${String(++n).padStart(12, "0")}`;
-    const [a, b] = [1000, 4600].map((x) => manualHead({ x, y: 1000 }, page, null, "OH1", scale, id(), at));
+    const [a, b] = [1000, 4600].map((x) => manualHead({ x, y: 1000 }, page, null, "OH", scale, id(), at));
     const wall = wallDimension({ x: 1000, y: 1000 }, { x: 0, y: 1000 }, page, scale, at, id());
     const jobs: ExportJob[] = [];
     const write: ExportDeps["write"] = async (_, job) => {
@@ -218,13 +218,20 @@ describe("site dimensions", () => {
         .map((m) => [m.valueText, Math.round(m.labelSize!)]);
     };
     // A wall distance is there until the dimensions are switched off; the worked-out ones once they are on.
-    expect(await written([a, b, wall])).toEqual([["1000", 14]]);
+    expect(await written([a, b, wall])).toEqual([["1000", 10]]);
     setHeadDimensionsOn(true);
-    expect(await written([a, b, wall])).toEqual([["1000", 14], ["3600", 14]]);
+    expect(await written([a, b, wall])).toEqual([["1000", 10], ["3600", 10]]);
     setDimensionKind("walls", false);
-    expect(await written([a, b, wall])).toEqual([["3600", 14]]);
+    expect(await written([a, b, wall])).toEqual([["3600", 10]]);
     setDimensionKind("walls", true);
     expect(await written([{ ...a, dimensionsOff: [`h|${[a.id, b.id].sort().join("|")}`] } as Markup, b, { ...wall, off: true } as Markup])).toEqual([]);
+    // Founder 2026-12-30: figures the designer moved are written where they were put; the arrows as small as on screen.
+    const key = `h|${[a.id, b.id].sort().join("|")}`;
+    const [first, second] = [a, b].sort((x, y) => (x.id < y.id ? -1 : 1));
+    await written([{ ...first, dimensionsMoved: { [key]: { x: 0, y: 25 } } } as Markup, second, { ...wall, captionOffset: { x: 0, y: -40 } } as Markup]);
+    const sent = jobs.at(-1)!.pages[0].model.markups.filter((m) => m.type === "dimension");
+    expect(sent.map((m) => m.labelOffset?.map(Math.round))).toEqual([[0, -40], [0, 25]]);
+    expect(sent.map((m) => Math.round(m.endLength! * 10) / 10)).toEqual([5, 5]);
     setHeadDimensionsOn(false);
     expect(await written([a, b, wall])).toEqual([]);
   });
@@ -237,7 +244,7 @@ describe("site dimensions", () => {
     show({ calibrations: { [page]: { xFactor: k, yFactor: k, unit: "mm", precision: "0", source: "ratio", ratio: 100 } } });
     const at = "2026-12-24T00:00:00.000Z";
     const id = () => `00000000-0000-7000-8000-${String(++n).padStart(12, "0")}`;
-    const [a, b, c] = [1000, 3000, 4800].map((x) => manualHead({ x, y: 1000 }, page, null, "OH1", scale, id(), at));
+    const [a, b, c] = [1000, 3000, 4800].map((x) => manualHead({ x, y: 1000 }, page, null, "OH", scale, id(), at));
     const jobs: ExportJob[] = [];
     const write: ExportDeps["write"] = async (_, job) => {
       jobs.push(job);

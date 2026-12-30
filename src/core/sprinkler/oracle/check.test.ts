@@ -1,8 +1,9 @@
-import { readFileSync, readdirSync } from "node:fs";
+import { readdirSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 
 import { HAZARDS, NZS4541_V1, type Hazard } from "../rules/rules";
+import { readFixture } from "../testing/zone-fixtures";
 
 import { checkZone, type FlagCode, type OracleHead, type OracleZone, type Pt } from "./index";
 
@@ -28,14 +29,14 @@ const fixtures = new Map<string, Fixture>(
   readdirSync(ZONES)
     .filter((f) => f.endsWith(".json"))
     .map((f) => {
-      const d = JSON.parse(readFileSync(path.join(ZONES, f), "utf8")) as Fixture;
+      const d = readFixture(path.join(ZONES, f)) as Fixture;
       return [d.slug, d];
     }),
 );
 const layouts: Layout[] = readdirSync(path.join(ZONES, "layouts"))
   .filter((f) => f.endsWith(".json"))
   .sort()
-  .map((f) => JSON.parse(readFileSync(path.join(ZONES, "layouts", f), "utf8")) as Layout);
+  .map((f) => readFixture(path.join(ZONES, "layouts", f)) as Layout);
 
 function zoneOf(z: FixtureZone, holeKind?: "column" | "shaft"): OracleZone {
   return {
@@ -93,11 +94,11 @@ describe("oracle: analytic goldens", () => {
       },
     ],
   };
-  // Design §5 Z1 OH1: x ∈ {1667, 5000, 8333} × y ∈ {1500, 4500}.
+  // Design §5 Z1 OH: x ∈ {1667, 5000, 8333} × y ∈ {1500, 4500}.
   const grid = [1667, 5000, 8333].flatMap((x, i) => [1500, 4500].map((y, j) => ({ id: `h${i}${j}`, x, y })));
 
-  it("passes the textbook Z1 OH1 grid with its figures", () => {
-    const r = checkZone(rect, grid, fig("OH1"), { ruleSet: NZS4541_V1 });
+  it("passes the textbook Z1 OH grid with its figures", () => {
+    const r = checkZone(rect, grid, fig("OH"), { ruleSet: NZS4541_V1 });
     expect(r.pass).toBe(true);
     expect(r.flags).toEqual([]);
     expect(r.figures.Rc).toBeCloseTo(2500, 6);
@@ -111,7 +112,7 @@ describe("oracle: analytic goldens", () => {
 
   it("flags the corner left uncovered when its head is removed, sized within 5 % of a fine integration", () => {
     const rest = grid.slice(1);
-    const r = checkZone(rect, rest, fig("OH1"));
+    const r = checkZone(rect, rest, fig("OH"));
     const gaps = r.flags.filter((f) => f.code === "UNCOVERED");
     expect(gaps).toHaveLength(1);
     expect(gaps[0].where!.x).toBeLessThan(2500);
@@ -126,14 +127,14 @@ describe("oracle: analytic goldens", () => {
   });
 
   it("an unverified rule set and an empty zone are flagged", () => {
-    expect(codes(checkZone(rect, grid, fig("OH1"), { ruleSet: { ...NZS4541_V1, verified: false } }), "warning")).toEqual(["RULES_UNVERIFIED"]);
-    expect(codes(checkZone(rect, [], fig("OH1")))).toContain("NO_HEADS");
-    expect(() => checkZone({ barriers: [] }, grid, fig("OH1"))).toThrow(/one wall barrier/);
+    expect(codes(checkZone(rect, grid, fig("OH"), { ruleSet: { ...NZS4541_V1, verified: false } }), "warning")).toEqual(["RULES_UNVERIFIED"]);
+    expect(codes(checkZone(rect, [], fig("OH")))).toContain("NO_HEADS");
+    expect(() => checkZone({ barriers: [] }, grid, fig("OH"))).toThrow(/one wall barrier/);
   });
 });
 
 describe("oracle: mutations of the NFR9 zones are all caught (design §4.3)", () => {
-  const cases = (["Z1", "Z2", "Z3", "Z4", "Z5"] as const).flatMap((s) => (["ELH", "OH1"] as const).filter((h) => layouts.some((l) => l.sample === s && l.hazard === h)).map((h) => [`${s} ${h}`, s, h] as const));
+  const cases = (["Z1", "Z2", "Z3", "Z4", "Z5"] as const).flatMap((s) => (["ELH", "OH"] as const).filter((h) => layouts.some((l) => l.sample === s && l.hazard === h)).map((h) => [`${s} ${h}`, s, h] as const));
   const COVERAGE: FlagCode[] = ["UNCOVERED", "WALL_DIST", "MAX_SPACING"];
 
   it.each(cases)("%s", (_, sample, hazard) => {
@@ -180,21 +181,21 @@ describe("oracle: columns, shafts, shadows, open edges, keep-outs", () => {
     checkZone(zone, heads, fig(fz.hazard)).flags.filter((f) => f.code === "WALL_DIST" && (fz.holes ?? []).some((h) => distToRing(f.where!, h.ring) < 60)).length;
 
   it("Z6: Wmax does not apply to column faces; the same holes as shafts are flagged (founder decision 4)", () => {
-    const { zone: z6, heads } = single("Z6", "OH1");
+    const { zone: z6, heads } = single("Z6", "OH");
     const thinned = heads.filter((h) => !(h.x > 4400 && h.x < 7000));
     expect(wallDistOnHoles(z6, zoneOf(z6), thinned)).toBe(0);
     expect(wallDistOnHoles(z6, zoneOf(z6, "shaft"), thinned)).toBeGreaterThan(0);
   });
 
   it("Z6: a head 30 mm from a column face needs clearance (Wmin applies to columns)", () => {
-    const { zone: z6, heads } = single("Z6", "OH1");
+    const { zone: z6, heads } = single("Z6", "OH");
     const col = z6.holes![0].ring;
     const near = heads.map((h, i) => (i === 0 ? { ...h, x: Math.max(...col.map((p) => p[0])) + 30, y: 4500 } : h));
-    expect(codes(checkZone(zoneOf(z6), near, fig("OH1")))).toContain("WALL_CLEARANCE");
+    expect(codes(checkZone(zoneOf(z6), near, fig("OH")))).toContain("WALL_CLEARANCE");
   });
 
   it("Z7: a shaft keeps Wmax on its faces; tagged as a column it does not", () => {
-    const { zone: z7, heads } = single("Z7", "OH1");
+    const { zone: z7, heads } = single("Z7", "OH");
     const sh = z7.holes![0].ring;
     const sx = (Math.min(...sh.map((p) => p[0])) + Math.max(...sh.map((p) => p[0]))) / 2;
     const sy = (Math.min(...sh.map((p) => p[1])) + Math.max(...sh.map((p) => p[1]))) / 2;
@@ -280,6 +281,6 @@ describe("oracle: columns, shafts, shadows, open edges, keep-outs", () => {
   });
 
   it("covers every hazard's figures", () => {
-    for (const h of HAZARDS) expect(checkZone(zoneOf(single("Z1", "OH1").zone), single("Z1", "OH1").heads, fig(h)).figures.Smin).toBe(1800);
+    for (const h of HAZARDS) expect(checkZone(zoneOf(single("Z1", "OH").zone), single("Z1", "OH").heads, fig(h)).figures.Smin).toBe(1800);
   });
 });

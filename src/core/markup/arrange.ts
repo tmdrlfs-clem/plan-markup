@@ -11,6 +11,8 @@ import type { Point, Rect } from "./geometry";
 
 export type OrderStep = "front" | "forward" | "backward" | "back";
 export type AlignTo = "left" | "centre" | "right" | "top" | "middle" | "bottom";
+/** A row runs across the screen, a column down it. */
+export type LineUp = "row" | "column";
 
 /** `ids` with every other member of their groups among `markups` added (in `markups`' order after the given ones). */
 export function withGroups(markups: readonly Markup[], ids: readonly string[]): string[] {
@@ -97,4 +99,26 @@ export function alignOffsets(boxes: readonly Rect[], to: AlignTo, fixed: readonl
         return { x: 0, y: y1 - (b.y + b.height) };
     }
   });
+}
+
+/**
+ * How far to move each point (y down) so that all lie on the straight row or column through the
+ * first one: `points[0]` when they were `picked` one by one, else the row's leftmost or the
+ * column's topmost. `fixed` points (locked) can be that first one, but do not move.
+ */
+export function lineUpOffsets(points: readonly Point[], line: LineUp, picked: boolean, fixed: readonly boolean[] = []): Point[] {
+  if (points.length === 0) return [];
+  const along = line === "row" ? "x" : "y";
+  const first = picked ? points[0] : points.reduce((a, b) => (b[along] < a[along] ? b : a));
+  return points.map((p, i) => {
+    if (fixed[i]) return { x: 0, y: 0 };
+    return line === "row" ? { x: 0, y: first.y - p.y } : { x: first.x - p.x, y: 0 };
+  });
+}
+
+/** Whether moving `points` by `offsets` puts two of them nearer than `size` that were not so before. */
+export function wouldStack(points: readonly Point[], offsets: readonly Point[], size: number): boolean {
+  const near = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y) < size;
+  const after = points.map((p, i) => ({ x: p.x + offsets[i].x, y: p.y + offsets[i].y }));
+  return points.some((p, i) => points.some((q, j) => j > i && near(after[i], after[j]) && !near(p, q)));
 }

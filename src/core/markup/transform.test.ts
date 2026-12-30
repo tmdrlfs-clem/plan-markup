@@ -77,4 +77,11 @@ describe("markup transforms (Story 5.2)", () => {
     expect(copy.points[0]).toEqual({ x: 105, y: 100 });
     expect(area.points[0]).toEqual({ x: 100, y: 100 });
   });
+
+  it("a copied head has site dimensions of its own: none switched off, no figure moved", () => {
+    const head = { ...area, dimensionsOff: ["h|a|b"], dimensionsMoved: { "h|a|b": { x: 0, y: 9 } } } as Markup;
+    const [copy] = copiesOf([head], { x: 5, y: 0 }, "doc:0", () => "copy", "2026-12-30T00:00:00.000Z");
+    expect(copy).not.toHaveProperty("dimensionsOff");
+    expect(copy).not.toHaveProperty("dimensionsMoved");
+  });
 });

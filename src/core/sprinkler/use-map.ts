@@ -4,15 +4,15 @@
 
 import { z } from "zod";
 
+import { hazardClassOf, hazardSchema, isCustom, type HazardClass } from "./rules/hazard";
 import {
-  HAZARDS,
   NZS4541_V1,
   USE_HAZARD_V1,
   USE_NAME,
   hazardOf,
+  ruleFor,
   rulesetLabel,
   useHazardMapSchema,
-  type Hazard,
   type HazardRule,
   type RuleSet,
   type UseHazardMap,
@@ -73,7 +73,7 @@ export const companyUseMapSchema = z
   .strictObject({
     defaultUse: z.string().trim(),
     uses: z
-      .array(z.strictObject({ use: z.string().trim().regex(USE_NAME, USE_NAME_HINT), hazard: z.enum(HAZARDS, { error: "Choose a hazard class." }) }))
+      .array(z.strictObject({ use: z.string().trim().regex(USE_NAME, USE_NAME_HINT), hazard: hazardSchema }))
       .min(1, "A mapping needs at least one use.")
       .max(MAX_COMPANY_USES, `At most ${MAX_COMPANY_USES} uses.`),
   })
@@ -93,9 +93,9 @@ export type CompanyUseMapInput = z.infer<typeof companyUseMapSchema>;
  * mapping lacks it. The zone's own use shows the class the zone keeps
  * (`kept`, Story 10.12), else the mapping's (null: unmapped).
  */
-export function useOptions(map: UseHazardMap, current: string, kept: Hazard | null = null): { use: string; hazard: Hazard | null }[] {
+export function useOptions(map: UseHazardMap, current: string, kept: HazardClass | null = null): { use: string; hazard: HazardClass | null }[] {
   const key = current.trim().toLowerCase();
-  const options: { use: string; hazard: Hazard | null }[] = map.uses.map((u) => ({
+  const options: { use: string; hazard: HazardClass | null }[] = map.uses.map((u) => ({
     use: u.use,
     hazard: kept && u.use.toLowerCase() === key ? kept : u.hazard,
   }));
@@ -103,12 +103,15 @@ export function useOptions(map: UseHazardMap, current: string, kept: Hazard | nu
   return options;
 }
 
-/** The figures a hazard class places by, with the ruleset that holds them. */
-export type ZoneFigures = { hazard: Hazard; rule: HazardRule; ruleset: string };
+/** Whose figures a Custom class's are, where a ruleset is named. */
+export const OWN_FIGURES = "your own figures";
 
-export function figuresOf(hazard: Hazard | null, rules: RuleSet = NZS4541_V1): ZoneFigures | null {
-  if (!hazard || !HAZARDS.includes(hazard)) return null;
-  return { hazard, rule: rules.hazards[hazard], ruleset: rulesetLabel(rules) };
+/** The figures a hazard class places by, with the ruleset that holds them. */
+export type ZoneFigures = { hazard: HazardClass; rule: HazardRule; ruleset: string };
+
+export function figuresOf(hazard: HazardClass | null, rules: RuleSet = NZS4541_V1): ZoneFigures | null {
+  if (!hazard || !hazardClassOf(hazard)) return null;
+  return { hazard, rule: ruleFor(rules, hazard), ruleset: isCustom(hazard) ? OWN_FIGURES : rulesetLabel(rules) };
 }
 
 /** The figures as shown: label, value with its unit. */

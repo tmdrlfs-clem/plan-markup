@@ -3,19 +3,20 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { factorForRatio, type Calibration } from "@/core/calibration/calibration";
+import { markupSchema } from "@/core/schema/markup";
 import { isHead } from "@/core/sprinkler/heads";
 import { isPipe } from "@/core/sprinkler/pipes";
 import { isWallDimension, wallDimension } from "@/core/sprinkler/wall-dimensions";
 import { stampStore } from "@/features/tool-chest/stamp-store";
-import { setTool, viewerStore } from "@/features/viewer";
+import { setTool, viewerStore, type LayerView, type SelectContext } from "@/features/viewer";
 
 import { editorStore, markupsOf, resetEditor, setDocMarkups, setSelection } from "./editor-store";
-import { SITE_DIMENSIONS_KEY, headDimensionsOf, headDimensionsStore, rememberedDimensions, resetHeadDimensions, setDimensionKind, setHeadDimensionsOn, siteFigures } from "./head-dimensions";
+import { SITE_DIMENSIONS_KEY, headDimensionsForPdf, headDimensionsOf, headDimensionsStore, rememberedDimensions, resetHeadDimensions, setDimensionKind, setHeadDimensionsOn, siteFigures } from "./head-dimensions";
 import { headHazardStore, placeHeadAt } from "./head-place";
 import { installMeasureTools, measurePainter } from "./measure-tool";
 import { pipeSettingsStore, placePipe } from "./pipe-draw";
 import { resetSelectTool } from "./select-tool";
-import { HIDE_DIMENSIONS, SHOW_DIMENSIONS, armDimensionPick, dimensionAt, pickingDimensions, switchDimensions } from "./site-dimensions";
+import { HIDE_DIMENSIONS, MOVE_FIGURE, SHOW_DIMENSIONS, armDimensionPick, dimensionAt, pickingDimensions, switchDimensions } from "./site-dimensions";
 import { activeUndoLabels, clearUndo, executeOp, undoActive } from "./undo-store";
 import { wallLook } from "./wall-dimensions";
 
@@ -36,7 +37,7 @@ beforeEach(() => {
   setDocMarkups(SHA, []);
   uninstall = installMeasureTools();
   setTool("select");
-  headHazardStore.setState({ hazard: "OH1" });
+  headHazardStore.setState({ hazard: "OH" });
   setHeadDimensionsOn(true);
   // Three heads in a row, 3.0 and 3.5 m apart.
   for (const x of [2000, 5000, 8500]) placeHeadAt(pt(x, 3000), SHA, 0);
@@ -49,6 +50,101 @@ afterEach(() => {
   clearUndo();
   window.localStorage.clear();
   viewerStore.setState({ tabId: null, documentId: null, calibrations: {} });
+});
+
+describe("moving a figure (founder 2026-12-30, as in Bluebeam)", () => {
+  const view: LayerView = {
+    documentId: SHA,
+    pageIndex: 0,
+    toDevice: (p) => ({ x: p.x, y: -p.y }),
+    devicePerPt: 1,
+    dpr: 1,
+    userUnit: 1,
+    width: 842,
+    height: 595,
+    colors: { halo: "#ffffff", warning: "#b45309", fontFamily: "sans-serif", selection: "#ff7a1a" },
+  };
+  const ctx = (p: { x: number; y: number }, mods: Partial<SelectContext> = {}): SelectContext => ({ documentId: SHA, pageIndex: 0, view, device: { x: p.x, y: -p.y }, px: 0.25, tolerance: 1, shift: false, alt: false, ctrl: false, ...mods });
+  const drag = (from: { x: number; y: number }, by: { x: number; y: number }, mods: Partial<SelectContext> = {}, end: "end" | "cancel" = "end") => {
+    const to = { x: from.x + by.x, y: from.y + by.y };
+    measurePainter.select!("start", from, ctx(from, mods));
+    measurePainter.select!("move", { x: from.x + by.x / 2, y: from.y + by.y / 2 }, ctx(from, mods));
+    measurePainter.select!("move", to, ctx(to, mods));
+    measurePainter.select!(end, to, ctx(to, mods));
+  };
+  /** Where the figure of the distance `mm` long is: over the middle of its line, moved by its offset. */
+  const figure = (mm: number) => {
+    const m = headDimensionsOf(all()).find((d) => Math.round((d.points[1].x - d.points[0].x) * k) === mm)!;
+    const o = m.captionOffset ?? { x: 0, y: 0 };
+    return { x: (m.points[0].x + m.points[1].x) / 2 + o.x, y: m.points[0].y + m.style.width / 2 + m.style.fontSize * 0.7 + o.y };
+  };
+
+  it("a drag with Select moves the figure alone, straight up when near the middle, in one undo step", () => {
+    const before = heads();
+    const at = figure(3000);
+    expect(measurePainter.cursorAt!(at, ctx(at))).toBe("move");
+    drag(at, { x: 1, y: 14 }); // 1 pt to the side: within 8 px of the middle
+    expect(figure(3000).x).toBeCloseTo(at.x, 1);
+    expect(figure(3000).y).toBeCloseTo(at.y + 14, 1);
+    expect(heads().map((h) => h.points)).toEqual(before.map((h) => h.points));
+    expect(shown()).toEqual([3000, 3500]);
+    expect(activeUndoLabels(editorStore.getState(), "t1").undo).toBe(MOVE_FIGURE);
+    // Down through its line, and to the side when that is meant.
+    drag(figure(3000), { x: 6, y: -30 });
+    expect(figure(3000).x).toBeCloseTo(at.x + 6, 1);
+    expect(figure(3000).y).toBeCloseTo(at.y - 16, 1);
+    undoActive();
+    undoActive();
+    expect(figure(3000)).toEqual(at);
+    expect(heads()).toEqual(before);
+  });
+
+  it("is kept with the head: saved, in the PDF, and with its line when the heads are moved", () => {
+    const at = figure(3000);
+    drag(at, { x: 0, y: 14 });
+    for (const h of heads()) expect(markupSchema.parse(JSON.parse(JSON.stringify(h)))).toEqual(h);
+    expect(headDimensionsForPdf(all(), new Set()).filter((m) => m.captionOffset).map((m) => Math.round(m.captionOffset!.y))).toEqual([14]);
+    setDocMarkups(SHA, all().map((m) => (isHead(m) ? { ...m, points: m.points.map((p) => ({ x: p.x, y: p.y + 50 })) } : m)) as ReturnType<typeof all>);
+    expect(figure(3000).y).toBeCloseTo(at.y + 64, 1);
+  });
+
+  it("a click on a figure is as if it were not there; Esc puts it back; Alt and Ctrl do not move it", () => {
+    const at = figure(3000);
+    const before = all();
+    setSelection([heads()[0].id]);
+    measurePainter.select!("start", at, ctx(at));
+    measurePainter.select!("end", at, ctx(at));
+    expect(editorStore.getState().selection.ids).toEqual([]);
+    drag(at, { x: 0, y: 14 }, {}, "cancel");
+    drag(at, { x: 0, y: 14 }, { alt: true });
+    drag(at, { x: 0, y: 14 }, { ctrl: true });
+    expect(all()).toEqual(before);
+    expect(editorStore.getState().tools.captionDrag).toBeNull();
+    // With Shift too, as other measurements' captions.
+    drag(at, { x: 0, y: 14 }, { shift: true });
+    expect(figure(3000).y).toBeCloseTo(at.y + 14, 1);
+  });
+
+  it("a wall distance's figure moves by itself: its wall end stays, and a pull on its line still moves the wall end", () => {
+    executeOp({ kind: "markups.add", documentId: SHA, markups: [wallDimension({ x: 8500, y: 3000 }, { x: 8500, y: 0 }, PAGE, { x: k, y: k }, "2026-12-30T00:00:00.000Z")] }, "Add");
+    const wall = () => all().find(isWallDimension)!;
+    const drawn = () => wallLook(all())(wall()) as ReturnType<typeof wall>;
+    const { points } = wall();
+    // Read from the right: its figure is left of its line.
+    const at = { x: points[0].x - drawn().style.width / 2 - drawn().style.fontSize * 0.7 + (drawn().captionOffset?.x ?? 0), y: (points[0].y + points[1].y) / 2 + (drawn().captionOffset?.y ?? 0) };
+    // Locked, it stays, and the cursor says so.
+    const unlocked = all();
+    setDocMarkups(SHA, unlocked.map((m) => (isWallDimension(m) ? { ...m, locked: true } : m)));
+    drag(at, { x: -20, y: 0 });
+    expect(wall().captionOffset).toBeUndefined();
+    expect(measurePainter.cursorAt!(at, ctx(at))).not.toBe("move");
+    setDocMarkups(SHA, unlocked);
+    drag(at, { x: -20, y: 0 });
+    expect(wall().points).toEqual(points);
+    expect(drawn().captionOffset!.x).toBeCloseTo(-20, 1);
+    drag({ x: points[0].x, y: points[1].y + 10 }, { x: 0, y: -10 });
+    expect(wall().points).not.toEqual(points);
+  });
 });
 
 describe("Choose", () => {

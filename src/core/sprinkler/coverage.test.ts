@@ -22,11 +22,11 @@ function inside(px: number, py: number, ring: readonly { x: number; y: number }[
 }
 
 const ROOM: CoverageBarrier[] = [{ kind: "wall", ring: rect(0, 0, 20_000, 20_000) }];
-const R = coverageRadiusMm(NZS4541_V1.hazards.OH1);
+const R = coverageRadiusMm(NZS4541_V1.hazards.OH);
 
 describe("coverage polygons (Story 9.9)", () => {
   it("Rc is the oracle's coverage radius", () => {
-    // OH1: Smax 4.0 m, Amax 12 m² → ½·√(4² + 3²) = 2.5 m.
+    // OH: Smax 4.0 m, Amax 12 m² → ½·√(4² + 3²) = 2.5 m.
     expect(R).toBeCloseTo(2500, 6);
   });
 
@@ -94,7 +94,7 @@ describe("coverage polygons (Story 9.9)", () => {
 describe("the circle a head is drawn with (founder 2026-12-30)", () => {
   it("is half the maximum spacing, which is the maximum wall distance in every class", () => {
     expect(circleRadiusMm(NZS4541_V1.hazards.ELH)).toBeCloseTo(2300, 6);
-    expect(circleRadiusMm(NZS4541_V1.hazards.OH1)).toBeCloseTo(2000, 6);
+    expect(circleRadiusMm(NZS4541_V1.hazards.OH)).toBeCloseTo(2000, 6);
     for (const rule of Object.values(NZS4541_V1.hazards)) expect(circleRadiusMm(rule)).toBeCloseTo(rule.Wmax * 1000, 6);
   });
 });

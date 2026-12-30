@@ -32,7 +32,7 @@ let uninstall: () => void;
 const heads = () => markupsOf(editorStore.getState(), SHA).filter(isHead);
 
 beforeEach(() => {
-  headHazardStore.setState({ hazard: "OH1" });
+  headHazardStore.setState({ hazard: "OH" });
   viewerStore.setState({ tabId: "t1", documentId: SHA, openSeq: 1, pageIndex: 0, pages: [{ width: 842, height: 595, rotate: 0 }], calibrations: { [PAGE]: CAL } });
   a = newZone({ id: "00000000-0000-7000-8000-0000000000a1", pageId: PAGE, createdAt: "2026-11-12T00:00:00.000Z", outer: ring(100, 100, 200, 150), holes: [] }, [], CAL);
   setDocMarkups(SHA, [a]);
@@ -95,10 +95,10 @@ describe("Add head (Story 9.10)", () => {
   });
 
   it("needs no zone: a click outside every zone adds a head for the chosen hazard class", () => {
-    chooseHeadHazard("OH3", SHA);
+    chooseHeadHazard("OH", SHA);
     armHeadPlace();
     expect(measurePainter.place({ x: 20, y: 20 }, AT)).toBe("done");
-    expect(heads().map((h) => h.head)).toEqual([{ kind: "manual", hazard: "OH3" }]);
+    expect(heads().map((h) => h.head)).toEqual([{ kind: "manual", hazard: "OH" }]);
     expect(toastStore.getState().visible).toEqual([]);
   });
 
@@ -116,13 +116,13 @@ describe("Add head (Story 9.10)", () => {
     measurePainter.place({ x: 40, y: 20 }, AT);
     measurePainter.place({ x: 150, y: 150 }, AT);
     const classes = () => heads().map((h) => h.head.hazard);
-    expect(classes()).toEqual(["OH1", "OH1", "ELH"]);
+    expect(classes()).toEqual(["OH", "OH", "ELH"]);
     setSelection(heads().slice(1).map((h) => h.id));
-    chooseHeadHazard("OH2", SHA);
-    expect(classes()).toEqual(["OH1", "OH2", "ELH"]);
+    chooseHeadHazard("Custom 3/1.5/9/1.8", SHA);
+    expect(classes()).toEqual(["OH", "Custom 3/1.5/9/1.8", "ELH"]);
     expect(activeUndoLabels(editorStore.getState(), "t1").undo).toBe(CHANGE_HEAD_HAZARD);
     expect(undoActive()).toBe(true);
-    expect(classes()).toEqual(["OH1", "OH1", "ELH"]);
+    expect(classes()).toEqual(["OH", "OH", "ELH"]);
   });
 
   it("ends when another tool is chosen or a Tool Chest tool is armed", () => {

@@ -33,7 +33,7 @@ let uninstall: () => void;
 beforeEach(() => {
   window.localStorage.clear();
   resetHeadDimensions();
-  headHazardStore.setState({ hazard: "OH1", chosen: false });
+  headHazardStore.setState({ hazard: "OH", chosen: false });
   viewerStore.setState({ tabId: "t1", documentId: SHA, openSeq: 1, pageIndex: 0, pages: [{ width: 842, height: 595, rotate: 0 }], calibrations: { [PAGE]: CAL } });
   setDocMarkups(SHA, []);
   uninstall = installMeasureTools();
@@ -108,7 +108,7 @@ describe("Rectangle room", () => {
   });
 
   it("a distance to the wall over the maximum is red until a head on the way covers it", () => {
-    chooseHeadHazard("OH1", SHA); // at most 2 m to a wall, 4 m between heads
+    chooseHeadHazard("OH", SHA); // at most 2 m to a wall, 4 m between heads
     armZoneDraw("rectangle");
     click(0, 0);
     click(8000, 4000);
@@ -137,34 +137,34 @@ describe("the class a room takes", () => {
   it("the mapping's default use until the designer chooses a class, then that class, its use not guessed", () => {
     expect(room()).toMatchObject({ use: "Office", hazard: "ELH" });
     setDocMarkups(SHA, []);
-    chooseHeadHazard("OH2", SHA);
-    expect(room()).toMatchObject({ use: NO_USE, hazard: "OH2" });
+    chooseHeadHazard("OH", SHA);
+    expect(room()).toMatchObject({ use: NO_USE, hazard: "OH" });
     setDocMarkups(SHA, []);
     chooseHeadHazard("ELH", SHA);
     expect(room()).toMatchObject({ use: "Office", hazard: "ELH" });
   });
 
   it("the class of the heads in it, when they agree, before the one chosen for new heads", () => {
-    chooseHeadHazard("OH3", SHA);
+    chooseHeadHazard("OH", SHA);
     placeHeadAt(pt(2500, 2200), SHA, 0);
     chooseHeadHazard("ELH", SHA);
     placeHeadAt(pt(20000, 2200), SHA, 0); // outside the room
-    expect(room().hazard).toBe("OH3");
+    expect(room().hazard).toBe("OH");
     setDocMarkups(SHA, all().filter(isHead));
     placeHeadAt(pt(6000, 2200), SHA, 0);
     setDocMarkups(
       SHA,
       all()
         .filter(isHead)
-        .map((h, i) => ({ ...h, head: { kind: h.head.kind, hazard: i === 0 ? ("OH3" as const) : ("ELH" as const) } })),
+        .map((h, i) => ({ ...h, head: { kind: h.head.kind, hazard: i === 0 ? ("OH" as const) : ("ELH" as const) } })),
     );
     expect(room().hazard).toBe("ELH");
   });
 
   it("choosing another class with the room selected changes the room's (one undo step)", () => {
     room();
-    chooseHeadHazard("OH1", SHA);
-    expect(zones()[0].zone).toMatchObject({ use: NO_USE, hazard: "OH1" });
+    chooseHeadHazard("OH", SHA);
+    expect(zones()[0].zone).toMatchObject({ use: NO_USE, hazard: "OH" });
     undoActive();
     expect(zones()[0].zone).toMatchObject({ use: "Office", hazard: "ELH" });
   });

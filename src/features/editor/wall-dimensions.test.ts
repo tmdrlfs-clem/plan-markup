@@ -63,7 +63,7 @@ beforeEach(() => {
   setDocMarkups(SHA, []);
   uninstall = installMeasureTools();
   setTool("select");
-  headHazardStore.setState({ hazard: "OH1" });
+  headHazardStore.setState({ hazard: "OH" });
   toastStore.setState({ visible: [], queue: [] });
 });
 afterEach(() => {

@@ -11,6 +11,9 @@ import type { PlaceInput, Pt } from "../placer";
 
 export const ZONES_DIR = path.join(__dirname, "..", "..", "..", "..", "fixtures", "zones");
 
+/** A fixture as read: they were made when OH was OH1 to OH3 (one class since 2026-12-30). */
+export const readFixture = (file: string): unknown => JSON.parse(readFileSync(file, "utf8").replace(/"OH[123]"/g, '"OH"'));
+
 type Pair = [number, number];
 type FixtureZone = {
   zoneId: string;
@@ -36,7 +39,7 @@ const pts = (ring: Pair[]): Pt[] => ring.map(([x, y]) => ({ x, y }));
 export function readFixtures(): Fixture[] {
   return readdirSync(ZONES_DIR)
     .filter((f) => f.endsWith(".json"))
-    .map((f) => JSON.parse(readFileSync(path.join(ZONES_DIR, f), "utf8")) as Fixture)
+    .map((f) => readFixture(path.join(ZONES_DIR, f)) as Fixture)
     .sort((a, b) => a.sample.index - b.sample.index || a.sample.zone - b.sample.zone);
 }
 
@@ -45,7 +48,7 @@ export function readLayouts(): Layout[] {
   return readdirSync(dir)
     .filter((f) => f.endsWith(".json"))
     .sort()
-    .map((f) => JSON.parse(readFileSync(path.join(dir, f), "utf8")) as Layout);
+    .map((f) => readFixture(path.join(dir, f)) as Layout);
 }
 
 export function inputOf(z: FixtureZone): PlaceInput {

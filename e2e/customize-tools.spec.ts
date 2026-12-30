@@ -1,6 +1,6 @@
-// Customizable tools (founder 2026-11-24) on the production build: Rearrange
-// tools drags a rail tool onto the Document toolbar with the mouse; Customize
-// tools hides a tool inside a slot and moves a command onto the rail. Both
+// Manage tools (founder 2026-11-24, 2026-12-30) on the production build:
+// Rearrange tools drags a rail tool onto the Document toolbar with the mouse;
+// Manage tools hides a tool or a group and drags a command onto the rail. Both
 // survive a reload with this browser's copy cleared (the profile has them).
 // axe-core in both modes (no serious or critical violations). Each test signs
 // in as its own isolated account (helpers.ts), so no other spec sees a change.
@@ -66,15 +66,25 @@ test("Rearrange tools: drag Pen from the rail onto the toolbar; it stays there a
   await expect(rail(page).getByRole("radio", { name: "Pen" })).toHaveCount(0);
 });
 
-test("Customize tools: hide Area inside Measure, move Print onto the rail; both kept on the profile", async ({ page }) => {
-  await page.getByRole("menubar", { name: "Main menu" }).getByRole("menuitem", { name: "Settings" }).click();
-  await page.getByRole("menuitem", { name: "Customize tools…" }).click();
-  const dialog = page.getByRole("dialog", { name: "Customize tools" });
+test("Manage tools: hide Area and the Shapes group, drag Print onto the rail; all kept on the profile", async ({ page }) => {
+  // Every tool is on the screen without scrolling, on a low laptop screen and on a tall one.
+  for (const size of [{ width: 1366, height: 728 }, { width: 1600, height: 900 }]) {
+    await page.setViewportSize(size);
+    if (process.env.SHOTS_DIR) await page.screenshot({ path: `${process.env.SHOTS_DIR}/rail-${size.height}.png` });
+    for (const name of ["Line", "Dynamic fill", "Sprinkler tools"]) await expect(rail(page).getByRole("radio", { name, exact: true })).toBeInViewport({ ratio: 1 });
+  }
+  await page.getByRole("button", { name: "Manage tools" }).click();
+  const dialog = page.getByRole("dialog", { name: "Manage tools" });
   await expect(dialog).toBeVisible();
   expect(await seriousViolations(page)).toEqual([]);
   await dialog.getByRole("checkbox", { name: "Area", exact: true }).click();
   await expect(dialog.getByRole("checkbox", { name: "Area", exact: true })).not.toBeChecked();
-  await dialog.getByRole("button", { name: "Move to tool rail: Print…" }).click();
+  await dialog.getByRole("checkbox", { name: "All of Shapes" }).click();
+  await drag(page, dialog.getByRole("button", { name: "Move Print…" }), dialog.getByRole("button", { name: "Move Line", exact: true }));
+  await expect(dialog.getByRole("list", { name: "Tools, on the right" }).getByRole("checkbox", { name: "Print…" })).toBeVisible();
+  if (process.env.SHOTS_DIR) await page.screenshot({ path: `${process.env.SHOTS_DIR}/manage-tools.png` });
+  // dnd-kit swallows clicks for 50 ms after a drop.
+  await page.waitForTimeout(150);
   await dialog.getByRole("button", { name: "Done" }).click();
   await expect(dialog).toBeHidden();
   await expect(rail(page).getByRole("button", { name: "Print…" })).toBeVisible();
@@ -82,8 +92,9 @@ test("Customize tools: hide Area inside Measure, move Print onto the rail; both 
 
   await reloadFromProfile(page);
   await expect(rail(page).getByRole("button", { name: "Print…" })).toBeVisible();
+  for (const name of ["Area", "Rectangle", "Cloud"]) await expect(rail(page).getByRole("radio", { name, exact: true })).toHaveCount(0);
   await page.getByRole("menubar", { name: "Main menu" }).getByRole("menuitem", { name: "Settings" }).click();
-  await page.getByRole("menuitem", { name: "Customize tools…" }).click();
+  await page.getByRole("menuitem", { name: "Manage tools…" }).click();
   await expect(dialog.getByRole("checkbox", { name: "Area", exact: true })).not.toBeChecked();
   // Reset puts the default back (and offers Undo).
   await dialog.getByRole("button", { name: "Reset to default" }).click();

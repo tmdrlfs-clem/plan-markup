@@ -30,6 +30,7 @@ import { viewerStore } from "@/features/viewer";
 import type { FlattenRecord } from "@/core/export/flatten-record";
 import type { SaveRecord } from "@/core/export/save-record";
 import type { ExportWorkerReply } from "@/workers/export.worker";
+import type { ColourChange, ColourResult } from "@/core/pdf/grey";
 import type { PagePick } from "@/core/pdf/page-edit";
 
 /** An export longer than this is given up (a fresh worker each time). */
@@ -302,6 +303,11 @@ export function burnInWorker(bytes: Uint8Array, job: ExportJob): Promise<Uint8Ar
 /** Unflatten: the PDF without its flatten and the record (both null: nothing to unflatten); null when it failed. */
 export function unflattenInWorker(bytes: Uint8Array): Promise<{ bytes: Uint8Array | null; record: FlattenRecord | null } | null> {
   return inWorker({ type: "unflatten" }, bytes).then((reply) => (reply?.type === "unflattened" ? { bytes: reply.bytes, record: reply.record } : null));
+}
+
+/** Remove colour or bring it back (both null: nothing to change); null when it failed. */
+export function colourInWorker(bytes: Uint8Array, change: ColourChange): Promise<{ bytes: Uint8Array | null; done: ColourResult | null } | null> {
+  return inWorker({ type: "colour", change }, bytes).then((reply) => (reply?.type === "coloured" ? { bytes: reply.bytes, done: reply.done } : null));
 }
 
 /** Save: the job as editable annotations in an incremental update carrying `record` (null: failed). */

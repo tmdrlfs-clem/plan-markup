@@ -146,7 +146,7 @@ export const TRUST: { title: string; body: string }[] = [
 ];
 
 export const SPRINKLER_POINTS: string[] = [
-  "Hazard classes ELH and OH1 to OH3, with their spacing and coverage figures.",
+  "Hazard classes ELH and OH with their spacing and coverage figures, or your own.",
   "Pipes that add heads along them at your spacing, or connect the heads already there.",
   "Rooms of any shape, outlined by clicking their corners.",
   "Distances between heads and to the walls, sized to read on an A3 print.",

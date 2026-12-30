@@ -6,11 +6,11 @@
 
 import { checkZone, type OracleReport, type OracleZone } from "../oracle";
 import { placeZone, type PlaceInput, type PlaceResult, type PlacedHead } from "../placer";
-import type { Hazard, RuleSet } from "../rules/rules";
+import { ruleFor, type HazardClass, type RuleSet } from "../rules/rules";
 
 /** A zone as the engine receives it: the placer input plus its hazard class. */
-export type EngineZone = Omit<PlaceInput, "neighbourHeads"> & { hazard: Hazard };
-export type ZoneOutcome = { zoneId: string; hazard: Hazard; result: PlaceResult; report: OracleReport | null };
+export type EngineZone = Omit<PlaceInput, "neighbourHeads"> & { hazard: HazardClass };
+export type ZoneOutcome = { zoneId: string; hazard: HazardClass; result: PlaceResult; report: OracleReport | null };
 
 export function oracleZoneOf(z: Pick<PlaceInput, "barriers" | "openEdges" | "keepOuts">): OracleZone {
   return { barriers: z.barriers, openEdges: z.openEdges ?? [], keepOuts: z.keepOuts ?? [] };
@@ -21,7 +21,7 @@ const ruleSetRef = (rules: RuleSet) => ({ id: rules.id, version: rules.version, 
 /** Places one zone; heads of the zones placed before it are its neighbours (spacing across open edges). */
 export function placeInSequence(zone: EngineZone, earlier: readonly PlaceResult[], rules: RuleSet, idPrefix?: string): PlaceResult {
   const neighbourHeads = earlier.flatMap((r) => r.heads.map((h) => ({ x: h.x, y: h.y })));
-  return placeZone({ ...zone, neighbourHeads }, rules.hazards[zone.hazard], { idPrefix });
+  return placeZone({ ...zone, neighbourHeads }, ruleFor(rules, zone.hazard), { idPrefix });
 }
 
 /** The oracle's report for one zone's heads, with the other zones of the site as neighbours. */
@@ -34,7 +34,7 @@ export function checkPlacement(
   return checkZone(
     oracleZoneOf(zone),
     heads.map((h) => ({ id: h.id, x: h.x, y: h.y })),
-    rules.hazards[zone.hazard],
+    ruleFor(rules, zone.hazard),
     {
       neighbours: others.map((o) => ({ zone: oracleZoneOf(o.zone), heads: o.heads.map((h) => ({ id: h.id, x: h.x, y: h.y })) })),
       ruleSet: ruleSetRef(rules),

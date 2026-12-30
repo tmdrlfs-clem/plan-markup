@@ -112,8 +112,8 @@ describe("coverage overlay (Story 9.9)", () => {
 
   it("a head in no zone shows its whole circle, half its hazard class's maximum spacing, and so does the one about to be placed", () => {
     const s = pageScaleOf(CAL);
-    const put = (hazard: "ELH" | "OH1", x: number) => manualHead({ x, y: 5000 }, "doc:0", null, hazard, s, `00000000-0000-7000-9000-00000000000${x / 1000}`, "t");
-    const heads = [put("OH1", 5000), put("ELH", 9000)];
+    const put = (hazard: "ELH" | "OH", x: number) => manualHead({ x, y: 5000 }, "doc:0", null, hazard, s, `00000000-0000-7000-9000-00000000000${x / 1000}`, "t");
+    const heads = [put("OH", 5000), put("ELH", 9000)];
     const radii = freeCoverage(heads, CAL, 1).map((r, i) => r.map((p) => Math.hypot(p.x * s.x - (i ? 9000 : 5000), p.y * s.y - 5000)));
     for (const r of radii[0]) expect(r).toBeCloseTo(2000, 3);
     for (const r of radii[1]) expect(r).toBeCloseTo(2300, 3);

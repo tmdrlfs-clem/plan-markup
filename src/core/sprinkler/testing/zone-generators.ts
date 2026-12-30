@@ -11,7 +11,8 @@ export type GenZone = Omit<PlaceInput, "neighbourHeads"> & { hazard: Hazard; sha
 export type GenShape = "L" | "U" | "T" | "splayed" | "columns" | "shaft";
 
 export const GEN_SHAPES: readonly GenShape[] = ["L", "U", "T", "splayed", "columns", "shaft"];
-const HAZARDS: readonly Hazard[] = ["ELH", "OH1", "OH2"];
+// OH twice: it was OH1 and OH2, and each seed keeps the room it gave.
+const HAZARDS: readonly Hazard[] = ["ELH", "OH", "OH"];
 
 export function lcg(seed: number): () => number {
   let s = seed >>> 0;
@@ -135,7 +136,7 @@ export function officeFloor(): GenZone[] {
   // south rooms (y 0..6.5), north rooms (y 8.5..15), corridor (y 6.5..8.5) split at x = 20 m
   const south = [0, 5_500, 11_000, 15_000, 20_000, 26_500, 31_000, 35_500, 40_000];
   const north = [0, 8_000, 15_500, 24_000, 32_000, 40_000];
-  for (let i = 0; i + 1 < south.length; i++) add(`S${i + 1}`, rect(south[i], 0, south[i + 1], 6_500), i === 3 ? "OH1" : "ELH");
+  for (let i = 0; i + 1 < south.length; i++) add(`S${i + 1}`, rect(south[i], 0, south[i + 1], 6_500), i === 3 ? "OH" : "ELH");
   for (let i = 0; i + 1 < north.length; i++) add(`N${i + 1}`, rect(north[i], 8_500, north[i + 1], 15_000), "ELH");
   const seam = { a: p(20_000, 6_500), b: p(20_000, 8_500) };
   add("C1", rect(0, 6_500, 20_000, 8_500), "ELH", [seam]);

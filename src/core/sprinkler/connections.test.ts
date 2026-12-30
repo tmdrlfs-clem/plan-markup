@@ -27,7 +27,7 @@ const pipe = (a: [number, number], b: [number, number], connect?: PipeConnect): 
   ],
   pipe: { spacing: 4000, ...(connect ? { connect } : {}) },
 });
-const head = (x: number, y: number): HeadMarkup => manualHead({ x, y }, PAGE, null, "OH1", s, id(++n), "");
+const head = (x: number, y: number): HeadMarkup => manualHead({ x, y }, PAGE, null, "OH", s, id(++n), "");
 const flexi: PipeConnect = { kind: "flexi", reach: 1500 };
 const branch: PipeConnect = { kind: "branch", reach: 1500 };
 const near = (p: { x: number; y: number }, x: number, y: number) => expect(Math.hypot(p.x - x, p.y - y)).toBeLessThan(1);
@@ -88,7 +88,7 @@ describe("connectionsOf", () => {
 
 describe("a pipe that connects heads", () => {
   it("brings up none of its own, drawn or pulled longer", () => {
-    const made = pipeWithHeads({ x: 0, y: 0 }, { x: 300, y: 0 }, PAGE, { spacing: 4000, first: 0, connect: flexi }, "OH1", s, "");
+    const made = pipeWithHeads({ x: 0, y: 0 }, { x: 300, y: 0 }, PAGE, { spacing: 4000, first: 0, connect: flexi }, "OH", s, "");
     expect(made).toHaveLength(1);
     expect(made[0].pipe).toEqual({ spacing: 4000, connect: flexi });
     const p = pipe([0, 0], [5000, 0], flexi);
@@ -97,7 +97,7 @@ describe("a pipe that connects heads", () => {
   });
 
   it("shows the distances between its heads along the pipe, once, red over the maximum", () => {
-    const rule = () => NZS4541_V1.hazards.OH1;
+    const rule = () => NZS4541_V1.hazards.OH;
     const p = pipe([0, 0], [16000, 0], flexi);
     // One row beside the pipe: at the heads.
     const row = [head(1000, 1000), head(4500, 1000), head(9000, 1000)];
@@ -118,7 +118,7 @@ describe("a pipe that connects heads", () => {
   it("a branch shows its length; heads opposite each other are one place along the pipe, with the distance across", () => {
     const p = pipe([0, 0], [16000, 0], branch);
     const heads = [head(1000, 1200), head(1000, -1200), head(4000, 1200), head(4000, -1200)];
-    const dims = openDimensions([p], heads, () => NZS4541_V1.hazards.OH1, s);
+    const dims = openDimensions([p], heads, () => NZS4541_V1.hazards.OH, s);
     const lengths = dims.map((d) => Math.round(Math.hypot(d.b.x - d.a.x, d.b.y - d.a.y))).sort((a, b) => a - b);
     expect(lengths).toEqual([1200, 1200, 1200, 1200, 2400, 3000]);
     near(toMm(headCentre(heads[0]), s), 1000, 1200);
