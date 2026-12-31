@@ -110,7 +110,7 @@ test("select, move and delete: click, drag, Shift+click, nudge, Delete with Undo
   await expect(markups(page)).toHaveAttribute("data-captions", BOTH);
   await canvas(page).focus();
   await page.keyboard.press("Escape");
-  await expect(page.getByRole("toolbar", { name: "Drawing tools" }).getByRole("radio", { name: "Select", exact: true })).toBeChecked();
+  await expect(page.getByRole("toolbar", { name: "Document" }).getByRole("radio", { name: "Select", exact: true })).toBeChecked();
   await stable(page);
 
   // Click selects; empty space clears.

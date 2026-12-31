@@ -18,7 +18,7 @@ const MAP = {
   defaultUse: "Lab",
   uses: [
     { use: " Office ", hazard: "ELH" },
-    { use: "Lab", hazard: "OH3" },
+    { use: "Lab", hazard: "OH" },
   ],
 };
 
@@ -34,7 +34,7 @@ describe("saveRuleFigures (Story 10.13)", () => {
     expect(m.rpc).toHaveBeenCalledWith("admin_create_rule_figures", {
       p_actor_id: ADMIN.id,
       p_ruleset_id: "nzs4541",
-      p_hazards: FIGURES.hazards,
+      p_hazards: { ELH: FIGURES.hazards.ELH, OH1: FIGURES.hazards.OH, OH2: FIGURES.hazards.OH, OH3: FIGURES.hazards.OH },
       p_source: "Clause 5 correction",
     });
     expect(m.revalidatePath).toHaveBeenCalledWith("/admin/rules");
@@ -48,12 +48,12 @@ describe("saveRuleFigures (Story 10.13)", () => {
   it("refuses everyone but the platform admin, and bad figures, before touching the database", async () => {
     m.getPlatformAdmin.mockResolvedValueOnce(null);
     expect(await saveRuleFigures(FIGURES)).toMatchObject({ ok: false, code: "FORBIDDEN" });
-    const bad = (change: object, source = "x") => saveRuleFigures({ hazards: { ...FIGURES.hazards, OH1: { ...FIGURES.hazards.OH1, ...change } }, source });
-    expect(await bad({ Smin: 4 })).toMatchObject({ ok: false, code: "INVALID_INPUT", field: "hazards.OH1.Smin", message: "Min spacing must be below max spacing." });
-    expect(await bad({ Wmin: 2 })).toMatchObject({ ok: false, code: "INVALID_INPUT", field: "hazards.OH1.Wmin" });
-    expect(await bad({ Amax: 0 })).toMatchObject({ ok: false, code: "INVALID_INPUT", field: "hazards.OH1.Amax", message: "Must be above 0." });
-    expect(await bad({ Amax: 101 })).toMatchObject({ ok: false, code: "INVALID_INPUT", field: "hazards.OH1.Amax" });
-    expect(await bad({ Smax: Number.NaN })).toMatchObject({ ok: false, code: "INVALID_INPUT", field: "hazards.OH1.Smax" });
+    const bad = (change: object, source = "x") => saveRuleFigures({ hazards: { ...FIGURES.hazards, OH: { ...FIGURES.hazards.OH, ...change } }, source });
+    expect(await bad({ Smin: 4 })).toMatchObject({ ok: false, code: "INVALID_INPUT", field: "hazards.OH.Smin", message: "Min spacing must be below max spacing." });
+    expect(await bad({ Wmin: 2 })).toMatchObject({ ok: false, code: "INVALID_INPUT", field: "hazards.OH.Wmin" });
+    expect(await bad({ Amax: 0 })).toMatchObject({ ok: false, code: "INVALID_INPUT", field: "hazards.OH.Amax", message: "Must be above 0." });
+    expect(await bad({ Amax: 101 })).toMatchObject({ ok: false, code: "INVALID_INPUT", field: "hazards.OH.Amax" });
+    expect(await bad({ Smax: Number.NaN })).toMatchObject({ ok: false, code: "INVALID_INPUT", field: "hazards.OH.Smax" });
     expect(await bad({ extra: 1 })).toMatchObject({ ok: false, code: "INVALID_INPUT" });
     expect(await bad({}, "   ")).toMatchObject({ ok: false, code: "INVALID_INPUT", field: "source", message: "Say where the figures come from." });
     expect(await saveRuleFigures({ ...FIGURES, verified: true })).toMatchObject({ ok: false, code: "INVALID_INPUT" });
@@ -103,7 +103,7 @@ describe("the platform default mapping (Story 10.13)", () => {
       p_actor_id: ADMIN.id,
       p_uses: [
         { use: "Office", hazard: "ELH", is_default: false },
-        { use: "Lab", hazard: "OH3", is_default: true },
+        { use: "Lab", hazard: "OH1", is_default: true },
       ],
     });
   });

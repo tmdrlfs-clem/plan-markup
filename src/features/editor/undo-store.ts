@@ -117,9 +117,14 @@ export function recordAppliedOp(op: DocOp, label: string, tabId?: string): void 
 let drawingUndo: (() => boolean) | null = null;
 
 /** What Undo does in a tab with no step left (Flatten in place: Unflatten), and its menu label. */
-export type FallbackUndo = { label: (tabId: string) => string | null; run: (tabId: string) => boolean };
-/** Founder 2026-12-05: several (Flatten, page editing); the last registered is asked first. */
+/** `at`: when what it would undo was done (fallbackStamp). */
+export type FallbackUndo = { label: (tabId: string) => string | null; at?: (tabId: string) => number; run: (tabId: string) => boolean };
+/** Founder 2026-12-05: several (Flatten, page editing, White-out, Remove colour); the one that did something last is undone first. */
 let fallbacks: FallbackUndo[] = [];
+
+let stamps = 0;
+/** A number for something a fallback can undo, larger than every one before it. */
+export const fallbackStamp = (): number => (stamps += 1);
 
 /** Registers a fallback undo. */
 export function registerFallbackUndo(fallback: FallbackUndo): () => void {
@@ -129,13 +134,15 @@ export function registerFallbackUndo(fallback: FallbackUndo): () => void {
   };
 }
 
-/** The fallback with something to undo in `tabId`, and its label. */
+/** The fallback with the latest thing to undo in `tabId`, and its label. */
 function fallbackFor(tabId: string): { fallback: FallbackUndo; label: string } | null {
+  let latest: { fallback: FallbackUndo; label: string; at: number } | null = null;
   for (const fallback of fallbacks) {
     const label = fallback.label(tabId);
-    if (label !== null) return { fallback, label };
+    const at = fallback.at?.(tabId) ?? 0;
+    if (label !== null && (!latest || at > latest.at)) latest = { fallback, label, at };
   }
-  return null;
+  return latest;
 }
 
 /** The drawing tool's undo while drawing (removes the last point; false when nothing is drawn). */

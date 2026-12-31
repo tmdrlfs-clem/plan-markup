@@ -57,23 +57,23 @@ describe("placer: the spike's reference layouts (Story 9.5, faithful port)", () 
 describe("placer: determinism and invariance", () => {
   it("returns identical output across runs", () => {
     const s = all.find((x) => x.id === "Z6")!;
-    const a = JSON.stringify(placeSample([inputOf(s.zones[0].zone)], "OH1"));
-    const b = JSON.stringify(placeSample([inputOf(s.zones[0].zone)], "OH1"));
+    const a = JSON.stringify(placeSample([inputOf(s.zones[0].zone)], "OH"));
+    const b = JSON.stringify(placeSample([inputOf(s.zones[0].zone)], "OH"));
     expect(a).toBe(b);
   });
 
   it("gives the same count when the zone is translated far from the origin", () => {
-    const base = placeZone(zone(rect(10_000, 6_000)), fig("OH1"));
-    const moved = placeZone(zone(rect(10_000, 6_000, 1_234_567, 7_654_321)), fig("OH1"));
+    const base = placeZone(zone(rect(10_000, 6_000)), fig("OH"));
+    const moved = placeZone(zone(rect(10_000, 6_000, 1_234_567, 7_654_321)), fig("OH"));
     expect(moved.heads.length).toBe(base.heads.length);
     expect(moved.heads[0].x - base.heads[0].x).toBeCloseTo(1_234_567, 3);
   });
 
   it("gives the same count for a rotated rectangle (frame search follows the walls)", () => {
-    const base = placeZone(zone(rect(12_000, 7_000)), fig("OH1"));
+    const base = placeZone(zone(rect(12_000, 7_000)), fig("OH"));
     const a = (23 * Math.PI) / 180;
     const ring = rect(12_000, 7_000).map((p) => ({ x: p.x * Math.cos(a) - p.y * Math.sin(a), y: p.x * Math.sin(a) + p.y * Math.cos(a) }));
-    const turned = placeZone(zone(ring), fig("OH1"));
+    const turned = placeZone(zone(ring), fig("OH"));
     expect(turned.ok).toBe(true);
     expect(turned.heads.length).toBe(base.heads.length);
     expect(turned.notes?.frameDeg).toBeCloseTo(23, 1);
@@ -88,8 +88,8 @@ describe("placer: determinism and invariance", () => {
 });
 
 describe("placer: the textbook rectangle (A8 objective)", () => {
-  it("puts an even grid in a 10 × 6 m OH1 room: count first, then even spacing and wall distance", () => {
-    const r = placeZone(zone(rect(10_000, 6_000)), fig("OH1"));
+  it("puts an even grid in a 10 × 6 m OH room: count first, then even spacing and wall distance", () => {
+    const r = placeZone(zone(rect(10_000, 6_000)), fig("OH"));
     expect(r.ok).toBe(true);
     // 60 m² / 12 m² → at least 5; the rectangular family needs 2 rows × 3 = 6 (S ≤ 4 m, Rc 2.5 m).
     expect(r.heads.length).toBe(6);
@@ -105,7 +105,7 @@ describe("placer: the textbook rectangle (A8 objective)", () => {
   });
 
   it("uses one row in a corridor", () => {
-    const r = placeZone(zone(rect(20_000, 1_500)), fig("OH1"));
+    const r = placeZone(zone(rect(20_000, 1_500)), fig("OH"));
     expect(r.ok).toBe(true);
     expect(new Set(r.heads.map((h) => h.y)).size).toBe(1);
   });
@@ -120,7 +120,7 @@ describe("placer: the textbook rectangle (A8 objective)", () => {
   });
 
   it("gives deterministic head ids zone:bay:row:k and a row id", () => {
-    const r = placeZone(zone(rect(10_000, 6_000)), fig("OH1"), { idPrefix: "p-" });
+    const r = placeZone(zone(rect(10_000, 6_000)), fig("OH"), { idPrefix: "p-" });
     expect(r.heads[0].id).toMatch(/^p-T:0:0:0$/);
     expect(r.heads.every((h: PlacedHead) => h.kind === "row" && h.rowId === h.id.split(":").slice(1, 3).join(":"))).toBe(true);
   });
@@ -128,7 +128,7 @@ describe("placer: the textbook rectangle (A8 objective)", () => {
 
 describe("placer: hard constraints (no repair pass)", () => {
   it("keeps every head Wmin from the walls and Smin from each other", () => {
-    for (const hz of ["ELH", "OH1"] as const) {
+    for (const hz of ["ELH", "OH"] as const) {
       const r = placeZone(zone(rect(7_300, 4_100)), fig(hz));
       const f = fig(hz);
       for (const h of r.heads) {
@@ -139,17 +139,17 @@ describe("placer: hard constraints (no repair pass)", () => {
   });
 
   it("keeps heads out of keep-outs and their clearance", () => {
-    const free = placeZone(zone(rect(10_000, 6_000)), fig("OH1"));
+    const free = placeZone(zone(rect(10_000, 6_000)), fig("OH"));
     const h0 = free.heads[0];
-    const r = placeZone(zone(rect(10_000, 6_000), { keepOuts: [{ circle: { x: h0.x, y: h0.y, r: 300 }, clearance: 200 }] }), fig("OH1"));
+    const r = placeZone(zone(rect(10_000, 6_000), { keepOuts: [{ circle: { x: h0.x, y: h0.y, r: 300 }, clearance: 200 }] }), fig("OH"));
     expect(r.ok).toBe(true);
     for (const h of r.heads) expect(Math.hypot(h.x - h0.x, h.y - h0.y)).toBeGreaterThanOrEqual(500);
-    const ring = placeZone(zone(rect(10_000, 6_000), { keepOuts: [{ ring: rect(1_200, 600, h0.x - 600, h0.y - 300) }] }), fig("OH1"));
+    const ring = placeZone(zone(rect(10_000, 6_000), { keepOuts: [{ ring: rect(1_200, 600, h0.x - 600, h0.y - 300) }] }), fig("OH"));
     for (const h of ring.heads) expect(Math.abs(h.x - h0.x) <= 600 && Math.abs(h.y - h0.y) <= 300).toBe(false);
   });
 
   it("keeps locked heads as they are and builds around them", () => {
-    const r = placeZone(zone(rect(10_000, 6_000), { locked: [{ id: "L1", x: 1_234, y: 1_111 }] }), fig("OH1"));
+    const r = placeZone(zone(rect(10_000, 6_000), { locked: [{ id: "L1", x: 1_234, y: 1_111 }] }), fig("OH"));
     expect(r.heads.find((h) => h.id === "L1")).toEqual({ id: "L1", x: 1_234, y: 1_111, kind: "locked" });
     for (const h of r.heads) if (h.id !== "L1") expect(Math.hypot(h.x - 1_234, h.y - 1_111)).toBeGreaterThanOrEqual(1_800 - 1);
   });
@@ -190,7 +190,7 @@ describe("placer: typed, located errors", () => {
       { x: 4_000, y: 0 },
       { x: 0, y: 4_000 },
     ];
-    const r = placeZone(zone(bow), fig("OH1"));
+    const r = placeZone(zone(bow), fig("OH"));
     expect(r.ok).toBe(false);
     if (r.ok) return;
     expect(r.error.code).toBe("INVALID_ZONE");
@@ -207,7 +207,7 @@ describe("placer: typed, located errors", () => {
       zone(rect(50, 50)),
     ];
     for (const z of bad) {
-      const r = placeZone(z, fig("OH1"));
+      const r = placeZone(z, fig("OH"));
       expect(r.ok ? null : r.error.code).toBe("INVALID_ZONE");
     }
   });
@@ -216,7 +216,7 @@ describe("placer: typed, located errors", () => {
 describe("placer: performance (NFR6)", () => {
   it("places a 200 m² zone well inside 1 s", () => {
     const t0 = performance.now();
-    const r = placeZone(zone(rect(20_000, 10_000)), fig("OH1"));
+    const r = placeZone(zone(rect(20_000, 10_000)), fig("OH"));
     const ms = performance.now() - t0;
     expect(r.ok).toBe(true);
     expect(ms).toBeLessThan(1_000);

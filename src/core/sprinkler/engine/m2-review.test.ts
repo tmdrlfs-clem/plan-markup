@@ -8,7 +8,7 @@
 //   - the oracle alone does not see it, so heads moved by hand are not held to it.
 import { describe, expect, it } from "vitest";
 
-import { NZS4541_V1, type Hazard } from "../rules/rules";
+import { NZS4541_V1, ruleFor, type Hazard } from "../rules/rules";
 import { neighbourGaps } from "../testing/neighbour-gaps";
 import { auditRows } from "../testing/row-audit";
 import { inputOf, samples } from "../testing/zone-fixtures";
@@ -39,7 +39,7 @@ describe("M2 review: every placed layout keeps max spacing along and across its 
       const z = site.zones[i];
       // A staggered layout has no "next row straight across": it is checked by the oracle only.
       if (!r.result.ok || z.pattern === "staggered") return;
-      const smax = NZS4541_V1.hazards[z.hazard].Smax * 1000;
+      const smax = ruleFor(NZS4541_V1, z.hazard).Smax * 1000;
       const audit = auditRows(z.barriers.map((b) => b.ring), r.result.heads, r.result.notes.frameDeg, smax);
       expect(audit.along, `${z.zoneId} along a row: ${JSON.stringify(audit.worst)}`).toBeLessThanOrEqual(smax + FRAME_TOL);
       expect(audit.across, `${z.zoneId} across the rows: ${JSON.stringify(audit.worst)}`).toBeLessThanOrEqual(smax + FRAME_TOL);
@@ -67,7 +67,7 @@ describe("M2 review, finding F1: the oracle does not see rows that are too far a
 
   it.each([
     ["ELH", 6000, 2300],
-    ["OH1", 4500, 2000],
+    ["OH", 4500, 2000],
   ] as const)("KNOWN LIMIT %s: rows %i mm apart pass every oracle check", (hazard, gap, wall) => {
     const f = NZS4541_V1.hazards[hazard];
     const outer = rect(9000, 2 * wall + gap);

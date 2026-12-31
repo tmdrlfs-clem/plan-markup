@@ -4,17 +4,18 @@
 // size, colour, bold, italic, underline, strikethrough and alignment of text.
 // With text markups selected (text box, typewriter, callout, Cloud+) a change
 // applies to them, one undo step (as Properties); with none, it sets how the
-// next text is made.
+// next text is made. Founder 2026-12-30: it starts with the Text box tool itself.
 
-import { AlignCenter, AlignLeft, AlignRight, Bold, Italic, Strikethrough, Underline } from "lucide-react";
+import { AlignCenter, AlignLeft, AlignRight, Bold, Italic, Strikethrough, Type, Underline } from "lucide-react";
 import { useStore } from "zustand";
 
 import { Select } from "@/components/ui/select";
+import { ToggleButton } from "@/components/ui/toggle-button";
 import { Toolbar, ToolbarSeparator, ToolbarToggleGroup, ToolbarToggleItem } from "@/components/ui/toolbar";
 import { hasTextFormat, sharedValue, type PropertyChange } from "@/core/markup/properties";
 import { EMBEDDED_FONT_IDS, EMBEDDED_FONTS } from "@/core/pdf/font-families";
 import type { Markup, MarkupStyle } from "@/core/schema/markup";
-import { hasDocument, viewerStore } from "@/features/viewer";
+import { hasDocument, pickTool, viewerStore } from "@/features/viewer";
 
 import { editorStore, markupsOf } from "./editor-store";
 import { changeProperties } from "./properties";
@@ -60,6 +61,7 @@ export function TextFormatBar() {
   const targets = all.filter((m) => chosen.has(m.id) && hasTextFormat(m));
   const apply = useApply(documentId, targets);
   const disabled = !documentId;
+  const writing = useStore(viewerStore, (s) => s.tool === "text");
 
   const value = <T,>(get: (s: TextFormat) => T): T | typeof MIXED =>
     targets.length > 0 ? sharedValue<T | typeof MIXED>(targets, (m) => get(m.style), MIXED) : get(defaults);
@@ -74,6 +76,17 @@ export function TextFormatBar() {
     // The fields are their own tab stops, outside the Radix toolbar: inside it, Shift+Tab onto
     // the toolbar would send focus back to its current button (a loop keyboard users cannot leave).
     <div role="group" aria-label="Text format" className="flex h-9 items-center gap-1 border-b border-border bg-surface-2 px-2" data-testid="text-format-bar">
+      <ToggleButton
+        label="Write text"
+        tooltip="Text box: drag a box on the drawing, then type"
+        icon={Type}
+        shortcut="T"
+        look="fill"
+        pressed={writing}
+        disabled={disabled}
+        disabledReason="Open a drawing first"
+        onPressedChange={() => pickTool(writing ? "select" : "text")}
+      />
       <div className="w-44 shrink-0">
         <Select
           label="Font"

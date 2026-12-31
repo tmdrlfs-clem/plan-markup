@@ -46,6 +46,8 @@ export interface IconButtonProps
   /** Shown instead of the label in the tooltip while disabled (UX-DR32). */
   disabledReason?: string;
   size?: IconButtonSize;
+  /** Tooltip text when it says more than the label. */
+  tooltip?: string;
 }
 
 /**
@@ -59,6 +61,7 @@ export const IconButton = forwardRef<HTMLButtonElement, IconButtonProps>(functio
     shortcut,
     disabledReason,
     size = "sm",
+    tooltip,
     disabled,
     type = "button",
     className,
@@ -76,7 +79,7 @@ export const IconButton = forwardRef<HTMLButtonElement, IconButtonProps>(functio
   }
 
   return (
-    <Tooltip content={disabled && disabledReason ? disabledReason : label} shortcut={disabled ? undefined : shortcut}>
+    <Tooltip content={disabled && disabledReason ? disabledReason : (tooltip ?? label)} shortcut={disabled ? undefined : shortcut}>
       <button
         ref={ref}
         type={type}

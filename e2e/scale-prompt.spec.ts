@@ -110,7 +110,7 @@ test("scale prompt: Use it, only Calibrate…, dismiss per page, never an unscal
   await goTo(page, 4, "PageUp");
   await goTo(page, 3, "PageUp");
   await expect(prompt(page)).toBeVisible();
-  await page.getByRole("toolbar", { name: "Drawing tools" }).getByRole("radio", { name: "Select", exact: true }).click();
+  await page.getByRole("toolbar", { name: "Document" }).getByRole("radio", { name: "Select", exact: true }).click();
   await expect(prompt(page)).toBeHidden();
   await context.close();
 });

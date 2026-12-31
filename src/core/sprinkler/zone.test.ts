@@ -1,10 +1,10 @@
 import { describe, expect, it } from "vitest";
 
-import { ZONE_HAZARDS, markupSchema, type Markup, type ZoneMarkup } from "@/core/schema/markup";
+import { markupSchema, type Markup, type ZoneMarkup } from "@/core/schema/markup";
 import { hitMarkup } from "@/core/markup/geometry";
 import { MarkupIndex } from "@/core/markup/markup-index";
 
-import { HAZARDS, USE_HAZARD_V1, type UseHazardMap } from "./rules/rules";
+import { USE_HAZARD_V1, type UseHazardMap } from "./rules/rules";
 import { NO_USE, defaultHoleTag, formatZoneArea, holeTagOf, mappingChange, newZone, nextZoneName, withHazard, withHoleTag, withUse, zoneAreaM2, zoneChecklist, zoneHazard } from "./zone";
 
 // 1 user unit = 10 mm: a 1000 × 800 ring is 10 m × 8 m.
@@ -137,25 +137,31 @@ describe("zones (Story 9.2)", () => {
 });
 
 describe("a zone keeps the class its use gave it (Story 10.12, FR72)", () => {
-  const changed: UseHazardMap = { ...USE_HAZARD_V1, version: "2", uses: USE_HAZARD_V1.uses.filter((u) => u.use !== "Storage").map((u) => (u.use === "Office" ? { ...u, hazard: "OH1" } : u)) };
+  const changed: UseHazardMap = { ...USE_HAZARD_V1, version: "2", uses: USE_HAZARD_V1.uses.filter((u) => u.use !== "Storage").map((u) => (u.use === "Office" ? { ...u, hazard: "OH" } : u)) };
 
-  it("has the same classes as the rules", () => {
-    expect(ZONE_HAZARDS).toEqual(HAZARDS);
+  it("founder 2026-12-30: a room saved as OH1, OH2 or OH3 is read as OH; Custom keeps its figures; nothing else is a class", () => {
+    const read = (hazard: string) => markupSchema.safeParse({ ...zone(), zone: { ...zone().zone, hazard } });
+    for (const h of ["OH", "OH1", "OH2", "OH3"]) expect(read(h).data).toMatchObject({ zone: { hazard: "OH" } });
+    expect(read("Custom 3/1.5/9/1.8").data).toMatchObject({ zone: { hazard: "Custom 3/1.5/9/1.8" } });
+    for (const h of ["OH4", "Custom", "Custom 1/0.5/1/1.8", ""]) expect(read(h).success).toBe(false);
+    // One drawn before classes were kept has none, and none is made up.
+    const none = { ...zone(), zone: { name: "A", use: "Office" } };
+    expect(markupSchema.safeParse(none).data).toEqual(none);
   });
 
   it("a new zone takes the default use's class; a later mapping does not re-class it", () => {
     const z = zone();
     expect(z.zone.hazard).toBe("ELH");
     expect(zoneHazard(z, changed)).toBe("ELH");
-    expect(newZone({ id: ID, pageId: "doc:0", createdAt: "2026-11-12T00:00:00Z", outer, holes: [] }, [], CAL, 1, changed).zone).toMatchObject({ use: "Office", hazard: "OH1" });
+    expect(newZone({ id: ID, pageId: "doc:0", createdAt: "2026-11-12T00:00:00Z", outer, holes: [] }, [], CAL, 1, changed).zone).toMatchObject({ use: "Office", hazard: "OH" });
     // A zone drawn before classes were kept follows the mapping.
-    expect(zoneHazard({ ...z, zone: { name: "A", use: "Office" } }, changed)).toBe("OH1");
+    expect(zoneHazard({ ...z, zone: { name: "A", use: "Office" } }, changed)).toBe("OH");
   });
 
   it("choosing a use gives its class under the mapping in force, keeping the name, tags and options", () => {
     const z = { ...zone(), zone: { name: "A", use: "Office", hazard: "ELH" as const, holeTags: ["column" as const], options: { grid: 600 } } };
-    expect(withUse(z, "Storage").zone).toEqual({ name: "A", use: "Storage", hazard: "OH2", holeTags: ["column"], options: { grid: 600 } });
-    expect(withUse(z, "Office", changed).zone.hazard).toBe("OH1");
+    expect(withUse(z, "Storage").zone).toEqual({ name: "A", use: "Storage", hazard: "OH", holeTags: ["column"], options: { grid: 600 } });
+    expect(withUse(z, "Office", changed).zone.hazard).toBe("OH");
     expect(withUse(z, "Hangar").zone).toEqual({ name: "A", use: "Hangar", holeTags: ["column"], options: { grid: 600 } });
     expect(markupSchema.safeParse(withUse(z, "Storage")).success).toBe(true);
     expect(markupSchema.safeParse({ ...z, zone: { ...z.zone, hazard: "HH" } }).success).toBe(false);
@@ -166,12 +172,12 @@ describe("a zone keeps the class its use gave it (Story 10.12, FR72)", () => {
     const store = withUse(zone(), "Storage");
     expect(mappingChange(office)).toBeNull();
     // Founder 2026-12-30: a class chosen without a use is not the mapping's, so nothing is said against it.
-    const chosen = withHazard(office, "OH3");
-    expect(chosen.zone).toMatchObject({ use: NO_USE, hazard: "OH3" });
+    const chosen = withHazard(office, "OH");
+    expect(chosen.zone).toMatchObject({ use: NO_USE, hazard: "OH" });
     expect(mappingChange(chosen)).toBeNull();
     expect(withHazard(office, "ELH")).toBe(office);
-    expect(mappingChange(office, changed)).toEqual({ kept: "ELH", now: "OH1" });
-    expect(mappingChange(store, changed)).toEqual({ kept: "OH2", now: null });
+    expect(mappingChange(office, changed)).toEqual({ kept: "ELH", now: "OH" });
+    expect(mappingChange(store, changed)).toEqual({ kept: "OH", now: null });
     expect(mappingChange({ ...office, zone: { name: "A", use: "Office" } }, changed)).toBeNull();
     expect(zoneChecklist([office, store], changed).uses).toBe(true);
   });

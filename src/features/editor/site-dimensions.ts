@@ -3,24 +3,28 @@
 // drawn faint, and a click on one switches it on or off. Show, Hide and Only these do so for the
 // selected heads and pipes, or for the whole page. What is switched off is kept with the heads and
 // pipes (Markup.dimensionsOff) or the wall distance itself, so it is saved, printed and undone as such.
+// Founder 2026-12-30 (as in Bluebeam): a figure is dragged off its line with Select; where it is put is
+// kept the same way (Markup.dimensionsMoved, or a wall distance's captionOffset).
 import { pageIdOf } from "@/core/calibration/calibration";
 import type { Point } from "@/core/markup/geometry";
 import type { DimensionMarkup, Markup } from "@/core/schema/markup";
 import { connectionsOf } from "@/core/sprinkler/connections";
-import { distanceToDimension } from "@/core/sprinkler/dimension-layout";
+import { distanceToDimension, offsetOnLine, offsetOnPage, onFigure } from "@/core/sprinkler/dimension-layout";
 import { isHead } from "@/core/sprinkler/heads";
 import { isPipe, pipeHeadIds } from "@/core/sprinkler/pipes";
 import { isWallDimension } from "@/core/sprinkler/wall-dimensions";
 import { setStampDimensions, stampStore } from "@/features/tool-chest/stamp-store";
 import { setTool, viewerStore } from "@/features/viewer";
 
-import { editorStore, pageMarkups } from "./editor-store";
-import { allDimensions, captioned, headDimensionsStore, setHeadDimensionsOn, siteFigures, wallTouches } from "./head-dimensions";
-import { calibrationOfPage, pageInfoOf, scaleOfPage } from "./page-scale";
+import { editorStore, markupsOf, pageMarkups } from "./editor-store";
+import { allDimensions, captioned, headDimensionsStore, setHeadDimensionsOn, siteFigures, uprightOf, wallTouches } from "./head-dimensions";
+import { calibrationOfPage, scaleOfPage } from "./page-scale";
 import { executeOp } from "./undo-store";
 
 export const SHOW_DIMENSIONS = "Show dimensions";
 export const HIDE_DIMENSIONS = "Hide dimensions";
+export const MOVE_FIGURE = "Move caption";
+const NO_SCALE = { calibration: null, userUnit: 1 };
 
 /** Whether the Stamp tool picks dimensions (the panel's Choose). */
 export const dimensionPickStore = stampStore;
@@ -118,29 +122,75 @@ export function switchDimensions(what: "show" | "hide" | "only", documentId: str
   return throwSwitches((some ? picked : all).map((s) => ({ ...s, to: what === "hide" })), markups, documentId);
 }
 
-/** The dimension of the page nearest `point` within `tolerance` (page units), shown or faint. */
-export function dimensionAt(point: Point, documentId: string, pageIndex: number, tolerance: number): { markup: DimensionMarkup; off: boolean; owner: string; key: string | null } | null {
-  const pageId = pageIdOf(documentId, pageIndex);
-  const markups = pageMarkups(editorStore.getState(), documentId, pageId);
-  const figures = siteFigures(markups, calibrationOfPage, true);
-  const scale = calibrationOfPage(pageId);
-  const upright = ((pageInfoOf(pageId)?.rotate ?? 0) * Math.PI) / 180;
-  let best: { markup: DimensionMarkup; d: number } | null = null;
-  const look = (m: DimensionMarkup) => {
-    const d = distanceToDimension(captioned(m, scale), m.captionOffset, point, upright);
-    if (d <= tolerance && (!best || d < best.d)) best = { markup: m, d };
-  };
-  [...figures.shown, ...figures.faint].forEach(look);
+/** A dimension as it is drawn, and whose it is: its owner and key, or a stored wall distance (`key` null). */
+type DrawnDimension = { markup: DimensionMarkup; off: boolean; owner: string; key: string | null };
+
+/** The page's dimensions as they are drawn, and what makes each one's figure. `choosing`: those switched off too. */
+function drawnDimensions(documentId: string, pageIndex: number, choosing: boolean): { drawn: DimensionMarkup[]; ownerOf: (m: DimensionMarkup) => DrawnDimension | null } {
+  const markups = pageMarkups(editorStore.getState(), documentId, pageIdOf(documentId, pageIndex));
+  const figures = siteFigures(markups, calibrationOfPage, choosing);
+  const drawn = [...figures.shown, ...figures.faint];
   for (const m of markups) {
-    const drawn = isWallDimension(m) ? (figures.walls.get(m.id) ?? figures.faintWalls.get(m.id)) : undefined;
-    if (drawn && isWallDimension(m)) look({ ...m, ...drawn });
+    const look = isWallDimension(m) ? (figures.walls.get(m.id) ?? figures.faintWalls.get(m.id)) : undefined;
+    if (look && isWallDimension(m)) drawn.push({ ...m, ...look });
   }
-  const hit = best as { markup: DimensionMarkup; d: number } | null;
-  if (!hit) return null;
-  const { markup } = hit;
-  if (markup.wall) return { markup, off: figures.faintWalls.has(markup.id), owner: markup.id, key: null };
-  const one = figures.all.find((d) => d.markup.id === markup.id);
-  return one ? { markup, off: one.off, owner: one.touches[0], key: one.key } : null;
+  return {
+    drawn,
+    ownerOf: (markup) => {
+      if (markup.wall) return { markup, off: figures.faintWalls.has(markup.id), owner: markup.id, key: null };
+      const one = figures.all.find((d) => d.markup.id === markup.id);
+      return one ? { markup, off: one.off, owner: one.touches[0], key: one.key } : null;
+    },
+  };
+}
+
+/** The dimension of the page nearest `point` within `tolerance` (page units), shown or faint. */
+export function dimensionAt(point: Point, documentId: string, pageIndex: number, tolerance: number): DrawnDimension | null {
+  const pageId = pageIdOf(documentId, pageIndex);
+  const { drawn, ownerOf } = drawnDimensions(documentId, pageIndex, true);
+  const scale = calibrationOfPage(pageId);
+  let best: { markup: DimensionMarkup; d: number } | null = null;
+  for (const m of drawn) {
+    const d = distanceToDimension(captioned(m, scale ?? NO_SCALE), m.captionOffset, point, uprightOf(pageId));
+    if (d <= tolerance && (!best || d < best.d)) best = { markup: m, d };
+  }
+  return best ? ownerOf(best.markup) : null;
+}
+
+/** The dimension whose figure is at `point`, or within `slop` of it (page units). */
+export function figureAt(point: Point, documentId: string, pageIndex: number, slop: number): DrawnDimension | null {
+  const pageId = pageIdOf(documentId, pageIndex);
+  const { drawn, ownerOf } = drawnDimensions(documentId, pageIndex, false);
+  const scale = calibrationOfPage(pageId) ?? NO_SCALE;
+  const hit = drawn.findLast((m) => onFigure(captioned(m, scale), m.captionOffset, point, uprightOf(pageId), slop));
+  return hit ? ownerOf(hit) : null;
+}
+
+/**
+ * Where a figure dragged by `d` from where it is drawn goes (its offset from the usual place, page
+ * units). Within `snap` of the middle of its line it stays in the middle: dragged up or down it goes straight.
+ */
+export function draggedTo({ markup }: DrawnDimension, d: Point, snap: number): Point {
+  const upright = uprightOf(markup.pageId);
+  const dim = captioned(markup, calibrationOfPage(markup.pageId) ?? NO_SCALE);
+  const from = markup.captionOffset ?? { x: 0, y: 0 };
+  const on = offsetOnLine(dim, { x: from.x + d.x, y: from.y + d.y }, upright);
+  return offsetOnPage(dim, Math.abs(on.x) <= snap ? { x: 0, y: on.y } : on, upright);
+}
+
+/** Keeps the figure of `hit` at `offset` from its usual place (one undo step, "Move caption"). */
+export function keepFigure(hit: DrawnDimension, offset: Point, documentId: string): boolean {
+  const before = markupsOf(editorStore.getState(), documentId).find((m) => m.id === hit.owner);
+  if (!before) return false;
+  const round = (p: Point): Point => ({ x: Math.round(p.x * 100) / 100 + 0, y: Math.round(p.y * 100) / 100 + 0 });
+  let after: Markup;
+  if (hit.key === null) after = { ...before, captionOffset: round(offset) } as Markup;
+  else {
+    const on = offsetOnLine(captioned(hit.markup, calibrationOfPage(hit.markup.pageId) ?? NO_SCALE), offset, uprightOf(hit.markup.pageId));
+    after = { ...before, dimensionsMoved: { ...before.dimensionsMoved, [hit.key]: round(on) } };
+  }
+  executeOp({ kind: "markups.update", documentId, before: [before], after: [after] }, MOVE_FIGURE);
+  return true;
 }
 
 /** Switches the dimension at `point` on or off (one undo step); false: none there. */

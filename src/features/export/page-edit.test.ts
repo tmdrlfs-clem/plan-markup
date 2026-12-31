@@ -3,7 +3,7 @@ vi.mock("@/features/activity/actions", () => ({ recordActivity: vi.fn(async () =
 vi.mock("@/features/markup-set/actions", () => ({ ensureMarkupSet: vi.fn(), saveSetCalibrations: vi.fn(), applyMarkupOps: vi.fn(), loadMarkupSet: vi.fn(), hasMarkupsOnOtherVersion: vi.fn(), listMyMarkupSets: vi.fn(), loadMarkupSetPages: vi.fn() }));
 
 import type { Markup } from "@/core/schema/markup";
-import { activeUndoLabels, clearUndo, editorStore, registerFallbackUndo } from "@/features/editor";
+import { activeUndoLabels, clearUndo, editorStore, fallbackStamp, registerFallbackUndo } from "@/features/editor";
 import { clearPickedPages, selectedPages, viewerStore } from "@/features/viewer";
 import { pickForMenu, pickPage } from "@/features/viewer/page-selection";
 
@@ -64,6 +64,20 @@ describe("Thumbnails: picked pages", () => {
 });
 
 describe("Undo with no step left: several fallbacks", () => {
+  it("undoes what was done last, whichever was registered first", () => {
+    const at: Record<string, number> = {};
+    const off = ["Flatten", "Remove colour"].map((name) => registerFallbackUndo({ label: () => (at[name] ? name : null), at: () => at[name], run: () => delete at[name] }));
+    const label = () => activeUndoLabels(editorStore.getState(), "t1").undo;
+    at["Remove colour"] = fallbackStamp();
+    at.Flatten = fallbackStamp();
+    expect(label()).toBe("Flatten");
+    at["Remove colour"] = fallbackStamp();
+    expect(label()).toBe("Remove colour");
+    delete at["Remove colour"];
+    expect(label()).toBe("Flatten");
+    off.forEach((f) => f());
+  });
+
   it("asks the last registered first, then the others", () => {
     const flatten = vi.fn(() => true);
     const pages = vi.fn(() => true);

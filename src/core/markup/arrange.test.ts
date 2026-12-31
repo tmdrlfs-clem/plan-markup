@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { applyMarkupsOp, invertOp, reorderMarkupsOp } from "@/core/commands/ops";
 import { DEFAULT_MEASURE_STYLE, type Markup } from "@/core/schema/markup";
 
-import { alignOffsets, stepOrder, unitsOf, withGroups, withPageOrder } from "./arrange";
+import { alignOffsets, lineUpOffsets, stepOrder, unitsOf, withGroups, withPageOrder, wouldStack } from "./arrange";
 import { copiesOf } from "./transform";
 
 const G = "00000000-0000-7000-8000-0000000000aa";
@@ -59,6 +59,27 @@ describe("arrange (Story 5.3)", () => {
     expect(alignOffsets(boxes, "top")).toEqual([{ x: 0, y: 0 }, { x: 0, y: -20 }]);
     expect(alignOffsets(boxes, "middle")).toEqual([{ x: 0, y: 15 }, { x: 0, y: -10 }]);
     expect(alignOffsets(boxes, "bottom", [false, true])).toEqual([{ x: 0, y: 30 }, { x: 0, y: 0 }]);
+  });
+
+  it("lines points up with the first: the one picked first, else the leftmost or the topmost; fixed ones stay", () => {
+    const row = [
+      { x: 40, y: 12 },
+      { x: 0, y: 10 },
+      { x: 80, y: 7 },
+    ];
+    expect(lineUpOffsets(row, "row", true)).toEqual([{ x: 0, y: 0 }, { x: 0, y: 2 }, { x: 0, y: 5 }]);
+    expect(lineUpOffsets(row, "row", false)).toEqual([{ x: 0, y: -2 }, { x: 0, y: 0 }, { x: 0, y: 3 }]);
+    expect(lineUpOffsets(row, "column", false)).toEqual([{ x: 40, y: 0 }, { x: 80, y: 0 }, { x: 0, y: 0 }]);
+    expect(lineUpOffsets(row, "row", false, [true, true, false])).toEqual([{ x: 0, y: 0 }, { x: 0, y: 0 }, { x: 0, y: 3 }]);
+    expect(lineUpOffsets([], "row", true)).toEqual([]);
+  });
+
+  it("tells when a move puts one point on another; those together before do not count", () => {
+    const points = [{ x: 0, y: 0 }, { x: 1, y: 50 }, { x: 40, y: 0 }];
+    expect(wouldStack(points, lineUpOffsets(points, "row", false), 5)).toBe(true);
+    expect(wouldStack(points.slice(1), lineUpOffsets(points.slice(1), "row", false), 5)).toBe(false);
+    const twice = [{ x: 0, y: 0 }, { x: 0, y: 1 }, { x: 40, y: 9 }];
+    expect(wouldStack(twice, lineUpOffsets(twice, "row", false), 5)).toBe(false);
   });
 
   it("copies are unlocked and a copied group is a new group (D5)", () => {

@@ -69,8 +69,8 @@ describe("heads (Story 9.8)", () => {
     const z = { ...zone([ring(120, 120, 10, 10), ring(200, 150, 60, 40)]) };
     const withOpts: ZoneMarkup = { ...z, zone: { ...z.zone, options: { pattern: "staggered", spacing: 3600, wallDist: -5 } } };
     const locked = headMarkup({ x: 5000, y: 5000, kind: "manual" }, withOpts, pageScaleOf(CAL), "00000000-0000-7000-8000-0000000000aa", "t");
-    const ez = engineZoneOf(withOpts, "OH1", CAL, 1, [locked]);
-    expect(ez.hazard).toBe("OH1");
+    const ez = engineZoneOf(withOpts, "OH", CAL, 1, [locked]);
+    expect(ez.hazard).toBe("OH");
     expect(ez.barriers.map((b) => b.kind)).toEqual(["wall", "column", "shaft"]);
     expect(ez.barriers[0].ring[0].x).toBeCloseTo(100 * k100);
     expect(ez.pattern).toBe("staggered");
@@ -170,7 +170,7 @@ describe("hand edits (Story 9.10)", () => {
   });
 
   it("a zone drawn or reshaped round free heads takes them in, in the same step", () => {
-    const put = (x: number, n: number) => manualHead(toMm({ x, y: 200 }, s), "doc:0", null, "OH1", s, `00000000-0000-7000-9000-0000000000e${n}`, "t");
+    const put = (x: number, n: number) => manualHead(toMm({ x, y: 200 }, s), "doc:0", null, "OH", s, `00000000-0000-7000-9000-0000000000e${n}`, "t");
     const inB = put(400, 1);
     const outside = put(600, 2);
     const drawn = refineHeadEdits({ kind: "markups.add", documentId: "doc", markups: [b] }, [a, inB, outside]);

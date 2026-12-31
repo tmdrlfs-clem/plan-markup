@@ -1,5 +1,8 @@
 @import "tailwindcss";
 
+/* A window too low for the tool rail's two columns (a laptop, a zoomed page): it has three then (founder 2026-12-30). */
+@custom-variant low (@media (min-width: 48rem) and (max-height: 889px));
+
 /*
  * Design tokens. Three themes live under [data-theme="..."]; Blueprint is the
  * default (<html data-theme="blueprint">). Raw variables change per theme, and

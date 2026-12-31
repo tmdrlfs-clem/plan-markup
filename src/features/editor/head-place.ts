@@ -14,7 +14,7 @@ import type { ZoneMarkup } from "@/core/schema/markup";
 import { freeHeads, isHead, manualHead, toMm, zoneAt, type HeadMarkup } from "@/core/sprinkler/heads";
 import { connectionsOf } from "@/core/sprinkler/connections";
 import { isPipe, ontoPipe } from "@/core/sprinkler/pipes";
-import { HAZARDS, type Hazard } from "@/core/sprinkler/rules/rules";
+import { CUSTOM_START, customHazard, hazardClassOf, isCustom, type CustomHazard, type HazardClass } from "@/core/sprinkler/rules/hazard";
 import { isZone, withHazard, zoneHazard } from "@/core/sprinkler/zone";
 import { useMapStore } from "@/features/sprinkler/use-map-store";
 import { setStampHeads, stampStore } from "@/features/tool-chest/stamp-store";
@@ -36,38 +36,46 @@ export const CALIBRATE_FOR_HEADS = "Calibrate this page to add heads";
 export const headPlaceStore = stampStore;
 
 /** ELH until one is chosen (founder 2026-12-30; OH1 before). It allows the widest spacing: for a higher class, that class has to be chosen first. */
-const FIRST_HAZARD: Hazard = "ELH";
+const FIRST_HAZARD: HazardClass = "ELH";
 export const HEAD_HAZARD_KEY = "pm.head-hazard.v1";
+/** The Custom class set last, for the next time Custom is chosen. */
+export const CUSTOM_HAZARD_KEY = "pm.custom-hazard.v1";
 
-/** The hazard class chosen in this browser before; null: none yet. */
-function storedHazard(): Hazard | null {
+/** The hazard class kept in this browser under `key` (a former OH1 to OH3 is OH); null: none yet. */
+function storedHazard(key = HEAD_HAZARD_KEY): HazardClass | null {
   try {
-    const raw = window.localStorage.getItem(HEAD_HAZARD_KEY);
-    return HAZARDS.find((h) => h === raw) ?? null;
+    return hazardClassOf(window.localStorage.getItem(key));
   } catch {
     return null; // on the server, or storage blocked
   }
 }
 
 /** The hazard class last chosen in this browser. */
-export const rememberedHazard = (): Hazard => storedHazard() ?? FIRST_HAZARD;
+export const rememberedHazard = (): HazardClass => storedHazard() ?? FIRST_HAZARD;
+
+/** What choosing Custom gives: the figures set last in this browser, else EHH's 3 m × 3 m. */
+export function rememberedCustom(): CustomHazard {
+  const last = storedHazard(CUSTOM_HAZARD_KEY);
+  return last && isCustom(last) ? last : customHazard(CUSTOM_START)!;
+}
 
 /** The hazard class new heads are placed for, and whether the designer chose it (else it is the first one). */
-export const headHazardStore = createStore<{ hazard: Hazard; chosen: boolean }>(() => ({ hazard: rememberedHazard(), chosen: storedHazard() !== null }));
+export const headHazardStore = createStore<{ hazard: HazardClass; chosen: boolean }>(() => ({ hazard: rememberedHazard(), chosen: storedHazard() !== null }));
 
 /** Sets the hazard class of the heads to come (the panel arms Head and Pipe with the class it shows). */
-export function setNewHeadHazard(hazard: Hazard): void {
+export function setNewHeadHazard(hazard: HazardClass): void {
   const now = headHazardStore.getState();
   if (now.hazard !== hazard || !now.chosen) headHazardStore.setState({ hazard, chosen: true });
   try {
     window.localStorage.setItem(HEAD_HAZARD_KEY, hazard);
+    if (isCustom(hazard)) window.localStorage.setItem(CUSTOM_HAZARD_KEY, hazard);
   } catch {
     // Storage full or blocked: the choice is simply not remembered.
   }
 }
 
 /** Sets the hazard class of the heads to come, and of the selected rooms and heads that are in no room (one undo step). */
-export function chooseHeadHazard(hazard: Hazard, documentId: string): void {
+export function chooseHeadHazard(hazard: HazardClass, documentId: string): void {
   setNewHeadHazard(hazard);
   const state = editorStore.getState();
   const selected = new Set(state.selection.ids);
@@ -85,7 +93,7 @@ export function chooseHeadHazard(hazard: Hazard, documentId: string): void {
  * so the designer's choice counts): that of the heads it takes in, when they agree, else the one
  * chosen in the panel; null: none chosen yet, so the mapping's default use gives it.
  */
-export function hazardForRoom(heads: readonly { head: { hazard: Hazard } }[]): Hazard | null {
+export function hazardForRoom(heads: readonly { head: { hazard: HazardClass } }[]): HazardClass | null {
   const classes = new Set(heads.map((h) => h.head.hazard));
   if (classes.size === 1) return [...classes][0];
   const { hazard, chosen } = headHazardStore.getState();

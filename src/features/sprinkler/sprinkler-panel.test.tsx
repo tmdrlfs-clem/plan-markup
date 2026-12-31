@@ -11,7 +11,7 @@ import { NO_USE, newZone, withUse } from "@/core/sprinkler/zone";
 import { calibrateStore } from "@/features/calibration";
 import { editorStore, markupsOf, resetEditor, setDocMarkups, setSelection } from "@/features/editor/editor-store";
 import { undoActive } from "@/features/editor/undo-store";
-import { chooseHeadHazard, headHazardStore, rememberedHazard } from "@/features/editor/head-place";
+import { chooseHeadHazard, headHazardStore, rememberedCustom, rememberedHazard } from "@/features/editor/head-place";
 import { zoneDrawStore } from "@/features/editor/zone-draw";
 import { guideDrawStore } from "@/features/editor/guide-draw";
 import { sprinklerWayStore, type SprinklerWay } from "@/features/editor/sprinkler-way";
@@ -136,7 +136,7 @@ afterEach(() => {
   unregister();
   reveal.mockReset();
   localStorage.clear();
-  headHazardStore.setState({ hazard: "OH1" });
+  headHazardStore.setState({ hazard: "OH" });
   act(() => {
     stopLiveCheck();
     zoneDrawStore.setState({ tool: null });
@@ -219,8 +219,8 @@ describe("SprinklerPanel (Story 9.2)", () => {
     await user.click(await screen.findByRole("option", { name: "ELH" }));
     expect(headHazardStore.getState().hazard).toBe("ELH");
     expect(rememberedHazard()).toBe("ELH");
-    localStorage.setItem("pm.head-hazard.v1", "OH2");
-    expect(rememberedHazard()).toBe("OH2");
+    localStorage.setItem("pm.head-hazard.v1", "OH2"); // one class, OH, since 2026-12-30
+    expect(rememberedHazard()).toBe("OH");
     // None chosen in this browser, or nothing that is a class: ELH (founder 2026-12-30).
     localStorage.setItem("pm.head-hazard.v1", "OH9");
     expect(rememberedHazard()).toBe("ELH");
@@ -231,9 +231,82 @@ describe("SprinklerPanel (Story 9.2)", () => {
     expect(stampStore.getState().heads).toBe(true);
   });
 
+  it("founder 2026-12-30: ELH, OH and Custom; Custom's spacing is typed in, from 3 m × 3 m, and is remembered", async () => {
+    localStorage.clear();
+    const scale = { x: 35.28, y: 35.28 };
+    const head = manualHead({ x: 5000, y: 5000 }, "doc:0", null, "ELH", scale, "00000000-0000-7000-9000-000000000001", "2026-12-30T00:00:00.000Z");
+    const user = setup([]);
+    act(() => setDocMarkups("doc", [head]));
+    act(() => setSelection([head.id]));
+    const classOf = () => (editorStore.getState().doc.markups.doc[0] as typeof head).head.hazard;
+    const choose = async (name: string) => {
+      await user.click(screen.getByRole("combobox", { name: "Hazard class" }));
+      await user.click(await screen.findByRole("option", { name }));
+    };
+    const type = async (label: string, v: string) => {
+      await user.clear(screen.getByRole("spinbutton", { name: label }));
+      await user.type(screen.getByRole("spinbutton", { name: label }), `${v}{Enter}`);
+    };
+    const shown = () => ["Max spacing", "Max to wall", "Max area", "Min spacing"].map((l) => (screen.getByRole("spinbutton", { name: l }) as HTMLInputElement).value);
+
+    expect(screen.queryByTestId("custom-figures")).toBeNull();
+    await user.click(screen.getByRole("combobox", { name: "Hazard class" }));
+    expect((await screen.findAllByRole("option")).map((o) => o.textContent)).toEqual(["ELH", "OH", "Custom"]);
+    await user.click(screen.getByRole("option", { name: "Custom" }));
+    expect(shown()).toEqual(["3", "1.5", "9", "1.8"]);
+    expect(classOf()).toBe("Custom 3/1.5/9/1.8");
+    expect(screen.getByTestId("head-figures").textContent).toContain("Circle 1.5 m radius");
+    expect(screen.getByTestId("pipe-figures").textContent).toBe("Next pipe: at most 3 m away");
+
+    // The wall distance and the area follow; one set by hand stays. The selected head goes with it, each change an undo step.
+    await type("Max spacing", "3.5");
+    expect(shown()).toEqual(["3.5", "1.75", "12.25", "1.8"]);
+    await type("Max area", "10");
+    await type("Max spacing", "3.6");
+    expect(shown()).toEqual(["3.6", "1.8", "10", "1.8"]);
+    expect(classOf()).toBe("Custom 3.6/1.8/10/1.8");
+    act(() => void undoActive());
+    expect(classOf()).toBe("Custom 3.5/1.75/10/1.8");
+    await type("Max spacing", "3.6");
+
+    // A max spacing not above the min is refused, and says why.
+    await type("Max spacing", "1.5");
+    expect(screen.getByText("1.5 m is not above the min spacing, 1.8 m")).toBeTruthy();
+    expect(classOf()).toBe("Custom 3.6/1.8/10/1.8");
+    // The figure it still has, typed again: no message left.
+    await type("Max spacing", "3.6");
+    expect(screen.queryByText(/is not above/)).toBeNull();
+    await type("Min spacing", "4");
+    expect(screen.getByText("4 m is not below the max spacing, 3.6 m")).toBeTruthy();
+    await type("Min spacing", "1.2");
+    expect(screen.queryByText(/is not below/)).toBeNull();
+
+    // Back from another class: the figures set last, also after a reload.
+    await choose("OH");
+    expect(classOf()).toBe("OH");
+    expect(screen.queryByTestId("custom-figures")).toBeNull();
+    await choose("Custom");
+    expect(shown()).toEqual(["3.6", "1.8", "10", "1.2"]);
+    expect(rememberedHazard()).toBe("Custom 3.6/1.8/10/1.2");
+    expect(rememberedCustom()).toBe("Custom 3.6/1.8/10/1.2");
+    act(() => chooseHeadHazard("OH", "doc"));
+  });
+
+  it("founder 2026-12-30: a room can be Custom; its figures are named as the designer's own", async () => {
+    const z = zone();
+    setup([z]);
+    act(() => setSelection([z.id]));
+    act(() => chooseHeadHazard("Custom 3/1.5/9/1.8", "doc"));
+    expect(screen.getByTestId("hazard-chip").textContent).toBe("Custom");
+    expect(screen.getByTestId("zone-row").textContent).toContain(`${NO_USE} (Custom)`);
+    expect(screen.getByTestId("zone-figures").textContent).toContain("Custom · your own figures");
+    expect(within(screen.getByTestId("zone-figures")).getByTestId("figure-Smax").textContent).toContain("3 m");
+    act(() => chooseHeadHazard("OH", "doc"));
+  });
+
   it("founder's review 2026-12-30: with a head of another class selected, Head and the spacing take the class shown", async () => {
     localStorage.clear();
-    act(() => chooseHeadHazard("OH1", "doc"));
+    act(() => chooseHeadHazard("OH", "doc"));
     const scale = { x: 35.28, y: 35.28 };
     const head = manualHead({ x: 5000, y: 5000 }, "doc:0", null, "ELH", scale, "00000000-0000-7000-9000-000000000001", "2026-12-30T00:00:00.000Z");
     const user = setup([]);
@@ -241,11 +314,11 @@ describe("SprinklerPanel (Story 9.2)", () => {
     act(() => setSelection([head.id]));
     expect(screen.getByRole("combobox", { name: "Hazard class" }).textContent).toBe("ELH");
     expect(screen.getByTestId("pipe-figures").textContent).toBe("Next pipe: at most 4.57 m away");
-    expect(headHazardStore.getState().hazard).toBe("OH1");
+    expect(headHazardStore.getState().hazard).toBe("OH");
     await user.click(screen.getByRole("button", { name: "Head" }));
     expect(headHazardStore.getState().hazard).toBe("ELH");
     expect(rememberedHazard()).toBe("ELH");
-    act(() => chooseHeadHazard("OH1", "doc"));
+    act(() => chooseHeadHazard("OH", "doc"));
   });
 
   it("shows the tip, the empty checklist and arms Polygon room (Fill zone is hidden)", async () => {
@@ -295,9 +368,9 @@ describe("SprinklerPanel (Story 9.2)", () => {
     act(() => setSelection([z.id]));
     expect(screen.getByRole("combobox", { name: "Hazard class" }).textContent).toBe("ELH");
     await user.click(screen.getByRole("combobox", { name: "Hazard class" }));
-    await user.click(screen.getByRole("option", { name: "OH2" }));
-    expect(screen.getByTestId("hazard-chip").textContent).toBe("OH2");
-    expect(screen.getByTestId("zone-row").textContent).toContain(`${NO_USE} (OH2)`);
+    await user.click(screen.getByRole("option", { name: "OH" }));
+    expect(screen.getByTestId("hazard-chip").textContent).toBe("OH");
+    expect(screen.getByTestId("zone-row").textContent).toContain(`${NO_USE} (OH)`);
     expect(screen.queryByTestId("zone-kept-class")).toBeNull();
   });
 
@@ -350,7 +423,7 @@ describe("SprinklerPanel (Story 9.2)", () => {
       ok: true,
       data: {
         source: "platform",
-        map: { ...useMapStore.getState().map, version: "2", uses: [...useMapStore.getState().map.uses, { use: "Lab", hazard: "OH3" }] },
+        map: { ...useMapStore.getState().map, version: "2", uses: [...useMapStore.getState().map.uses, { use: "Lab", hazard: "OH" }] },
       },
     });
     const z = zone();
@@ -365,55 +438,55 @@ describe("SprinklerPanel (Story 9.2)", () => {
     expect(within(figures).getByTestId("mapping-source").textContent).toBe("Platform default mapping v2 (draft, not yet verified)");
 
     await user.click(screen.getByRole("combobox", { name: "Use of Room 1" }));
-    await user.click(await screen.findByRole("option", { name: "Lab (OH3)" }));
+    await user.click(await screen.findByRole("option", { name: "Lab (OH)" }));
     expect((editorStore.getState().doc.markups.doc[0] as ZoneMarkup).zone.use).toBe("Lab");
-    expect(screen.getByTestId("hazard-chip").textContent).toBe("OH3");
-    expect(screen.getByTestId("zone-figures").textContent).toContain("OH3 · NZS 4541 v1");
+    expect(screen.getByTestId("hazard-chip").textContent).toBe("OH");
+    expect(screen.getByTestId("zone-figures").textContent).toContain("OH · NZS 4541 v1");
     expect(within(screen.getByTestId("zone-figures")).getByTestId("figure-Amax").textContent).toContain("12 m²");
     act(() => void undoActive());
     expect(screen.getByTestId("hazard-chip").textContent).toBe("ELH");
   });
 
   it("a zone keeps its class when the mapping changes; Change to applies the mapping's (Story 10.12)", async () => {
-    // The mapping now gives Office OH1 and no longer names Storage.
+    // The mapping now gives Office OH and no longer names Storage.
     const base = useMapStore.getState().map;
     getUseHazardMap.mockResolvedValue({
       ok: true,
       data: {
         source: "company",
-        map: { ...base, version: "3", verified: true, uses: base.uses.filter((u) => u.use !== "Storage").map((u) => (u.use === "Office" ? { ...u, hazard: "OH1" } : u)) },
+        map: { ...base, version: "3", verified: true, uses: base.uses.filter((u) => u.use !== "Storage").map((u) => (u.use === "Office" ? { ...u, hazard: "OH" } : u)) },
       },
     });
     const office = zone();
     const store = withUse({ ...zone(), id: "00000000-0000-7000-8000-0000000000aa", zone: { ...zone().zone, name: "Store" } }, "Storage");
     expect(office.zone.hazard).toBe("ELH");
-    expect(store.zone.hazard).toBe("OH2");
+    expect(store.zone.hazard).toBe("OH");
     const user = setup([office, store]);
     await vi.waitFor(() => expect(useMapStore.getState().loaded).toBe(true));
-    expect(screen.getAllByTestId("hazard-chip").map((c) => c.textContent)).toEqual(["ELH", "OH2"]);
+    expect(screen.getAllByTestId("hazard-chip").map((c) => c.textContent)).toEqual(["ELH", "OH"]);
     expect(
       within(screen.getByTestId("sprinkler-checklist"))
         .getAllByRole("listitem")
         .map((li) => li.getAttribute("data-done"))[1],
     ).toBe("true");
     expect(screen.getByRole("combobox", { name: "Use of Room 1" }).textContent).toContain("Office (ELH)");
-    expect(screen.getByRole("combobox", { name: "Use of Store" }).textContent).toContain("Storage (OH2)");
+    expect(screen.getByRole("combobox", { name: "Use of Store" }).textContent).toContain("Storage (OH)");
 
     await user.click(screen.getByRole("button", { name: /Store/ }));
     let kept = screen.getByTestId("zone-kept-class");
-    expect(kept.textContent).toContain("This room keeps OH2");
+    expect(kept.textContent).toContain("This room keeps OH");
     expect(kept.textContent).toContain("Storage is no longer in the mapping.");
     expect(within(kept).queryByRole("button")).toBeNull();
-    expect(screen.getByTestId("zone-figures").textContent).toContain("OH2 · NZS 4541 v1");
+    expect(screen.getByTestId("zone-figures").textContent).toContain("OH · NZS 4541 v1");
     expect(screen.getByTestId("mapping-source").textContent).toBe("Company mapping v3");
 
     await user.click(screen.getByRole("button", { name: /Room 1/ }));
     kept = screen.getByTestId("zone-kept-class");
     expect(kept.textContent).toContain("This room keeps ELH");
-    expect(kept.textContent).toContain("The mapping now gives Office OH1.");
-    await user.click(within(kept).getByRole("button", { name: "Change to OH1" }));
-    expect((editorStore.getState().doc.markups.doc[0] as ZoneMarkup).zone).toMatchObject({ use: "Office", hazard: "OH1" });
-    expect(screen.getAllByTestId("hazard-chip")[0].textContent).toBe("OH1");
+    expect(kept.textContent).toContain("The mapping now gives Office OH.");
+    await user.click(within(kept).getByRole("button", { name: "Change to OH" }));
+    expect((editorStore.getState().doc.markups.doc[0] as ZoneMarkup).zone).toMatchObject({ use: "Office", hazard: "OH" });
+    expect(screen.getAllByTestId("hazard-chip")[0].textContent).toBe("OH");
     expect(screen.queryByTestId("zone-kept-class")).toBeNull();
     act(() => void undoActive());
     expect(screen.getAllByTestId("hazard-chip")[0].textContent).toBe("ELH");
@@ -606,7 +679,7 @@ describe("SprinklerPanel Place heads (Story 9.8)", () => {
     await set("1500");
     expect(screen.getByTestId("pipe-figures").textContent).toBe("Under the minimum spacing of 1.8 m");
     await set("3000");
-    act(() => chooseHeadHazard("OH1", "doc"));
+    act(() => chooseHeadHazard("OH", "doc"));
     expect(field().value.replace(/\D/g, "")).toBe("3000");
     expect(screen.getByTestId("pipe-figures").textContent).toBe("Next pipe: at most 4 m away");
     await set("4000");

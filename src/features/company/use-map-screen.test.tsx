@@ -22,8 +22,8 @@ const OWN: ResolvedUseMap = {
     verified: true,
     defaultUse: "Lab",
     uses: [
-      { use: "Lab", hazard: "OH3" },
-      { use: "Office", hazard: "OH1" },
+      { use: "Lab", hazard: "OH" },
+      { use: "Office", hazard: "OH" },
     ],
   },
 };
@@ -51,7 +51,7 @@ describe("UseMapScreen (Story 10.12)", () => {
     const user = userEvent.setup();
     show(OWN);
     expect(screen.getByTestId("use-map-source")).toHaveTextContent("Acme Fire has its own mapping (v2).");
-    await user.selectOptions(screen.getByRole("combobox", { name: "Hazard class of Office" }), "OH2");
+    await user.selectOptions(screen.getByRole("combobox", { name: "Hazard class of Office" }), "ELH");
     await user.click(screen.getByRole("button", { name: "Add a use" }));
     const added = screen.getByRole("textbox", { name: "Name of use 3" });
     await waitFor(() => expect(added).toHaveFocus());
@@ -62,8 +62,8 @@ describe("UseMapScreen (Story 10.12)", () => {
     expect(m.saveCompanyUseMap).toHaveBeenCalledWith({
       defaultUse: "Plant room",
       uses: [
-        { use: "Office", hazard: "OH2" },
-        { use: "Plant room", hazard: "OH1" },
+        { use: "Office", hazard: "ELH" },
+        { use: "Plant room", hazard: "OH" },
       ],
     });
     expect(m.toast).toHaveBeenCalledWith(expect.objectContaining({ variant: "success", title: "Mapping saved (v3)." }));

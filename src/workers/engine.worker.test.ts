@@ -11,7 +11,7 @@ const rect = (w: number, h: number, x0 = 0) => [
   { x: x0 + w, y: h },
   { x: x0, y: h },
 ];
-const zone = (zoneId: string, x0 = 0) => ({ zoneId, hazard: "OH1" as const, barriers: [{ kind: "wall" as const, ring: rect(10_000, 6_000, x0) }] });
+const zone = (zoneId: string, x0 = 0) => ({ zoneId, hazard: "OH" as const, barriers: [{ kind: "wall" as const, ring: rect(10_000, 6_000, x0) }] });
 
 function host(yieldTurn?: () => Promise<void>) {
   const replies: EngineReply[] = [];

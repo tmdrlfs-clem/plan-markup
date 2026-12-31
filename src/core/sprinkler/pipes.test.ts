@@ -14,7 +14,7 @@ let n = 0;
 const newId = () => `00000000-0000-7000-8000-${(++n).toString(16).padStart(12, "0")}`;
 const pt = (x: number, y: number) => ({ x: x / 50, y: y / 50 }); // from mm
 const draw = (from: [number, number], to: [number, number], spacing = 4000, first = 0, there: Markup[] = []) =>
-  pipeWithHeads(pt(...from), pt(...to), PAGE, { spacing, first }, "OH1", S, "2026-12-23T00:00:00.000Z", there.filter(isHead), newId);
+  pipeWithHeads(pt(...from), pt(...to), PAGE, { spacing, first }, "OH", S, "2026-12-23T00:00:00.000Z", there.filter(isHead), newId);
 const xs = (markups: readonly Markup[]) =>
   markups
     .filter(isHead)
@@ -39,7 +39,7 @@ describe("heads along a pipe", () => {
     all.forEach((m) => expect(markupSchema.safeParse(m).success).toBe(true));
     expect(markupSchema.parse(all[0])).toMatchObject({ pipe: { spacing: 4000 }, subject: "Sprinkler pipe" });
     expect(xs(all)).toEqual([1000, 5000, 9000, 13000]);
-    expect(all.filter(isHead).every((h) => h.head.kind === "manual" && h.head.hazard === "OH1")).toBe(true);
+    expect(all.filter(isHead).every((h) => h.head.kind === "manual" && h.head.hazard === "OH")).toBe(true);
   });
 
   it("a pipe that runs on from another's last head does not put a second head there", () => {
@@ -64,7 +64,7 @@ describe("heads along a pipe", () => {
 });
 
 describe("editing a pipe", () => {
-  const free = manualHead({ x: 5000, y: 3000 }, PAGE, null, "OH1", S, newId(), "t");
+  const free = manualHead({ x: 5000, y: 3000 }, PAGE, null, "OH", S, newId(), "t");
 
   it("its heads go with it, not the others", () => {
     const list: Markup[] = [...draw([0, 0], [8000, 0]), free];

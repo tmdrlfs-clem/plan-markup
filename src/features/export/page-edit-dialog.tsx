@@ -24,7 +24,7 @@ import { formatPageRanges, splitEvery } from "@/core/pdf/page-edit";
 import { registerFallbackUndo } from "@/features/editor";
 import { clearPickedPages, pageMenuStore, selectedPages, tabsStore, viewerStore, viewerTabs } from "@/features/viewer";
 
-import { announce, combineDrawings, deletePages, extractPages, insertPages, pageEditLabel, splitDrawing, undoPageEdit, type CombineItem, type PageEditResult } from "./page-edit";
+import { announce, combineDrawings, deletePages, extractPages, insertPages, pageEditAt, pageEditLabel, splitDrawing, undoPageEdit, type CombineItem, type PageEditResult } from "./page-edit";
 import { exportBlocked } from "./run-export";
 
 export type PageEditKind = "insert" | "delete" | "extract" | "split" | "combine";
@@ -84,6 +84,7 @@ export function PageEditDialog() {
     });
     const off = registerFallbackUndo({
       label: (tabId) => pageEditLabel(tabId),
+      at: pageEditAt,
       run: (tabId) => {
         if (!pageEditLabel(tabId)) return false;
         void undoPageEdit(tabId);

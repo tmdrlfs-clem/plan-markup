@@ -15,7 +15,7 @@ import type { Point } from "@/core/markup/geometry";
 import type { Markup, ZoneMarkup } from "@/core/schema/markup";
 import { circleRadiusMm, coverageOf, coverageRadiusMm, openCoverageOf, type CoverageShape } from "@/core/sprinkler/coverage";
 import { engineZoneOf, freeHeads, headCentre, isHead, pageScaleOf, toMm, toPage, type HeadMarkup } from "@/core/sprinkler/heads";
-import { NZS4541_V1, type HazardRule, type RuleSet } from "@/core/sprinkler/rules/rules";
+import { NZS4541_V1, ruleFor, type HazardRule, type RuleSet } from "@/core/sprinkler/rules/rules";
 import { isZone, zoneHazard } from "@/core/sprinkler/zone";
 import { useMapStore } from "@/features/sprinkler/use-map-store";
 import { notifyMarkups, type LayerView } from "@/features/viewer";
@@ -120,8 +120,8 @@ export function zoneCoverage(markups: readonly Markup[], calibration: Pick<Calib
     const heads = byZone.get(z.id);
     const hazard = heads ? zoneHazard(z, map) : null;
     if (!heads || !hazard) continue;
-    const R = coverageRadiusMm(rules.hazards[hazard]);
-    const drawn = drawnRadiusMm(rules.hazards[hazard], shape);
+    const R = coverageRadiusMm(ruleFor(rules, hazard));
+    const drawn = drawnRadiusMm(ruleFor(rules, hazard), shape);
     const key = `${shape}|${R}|${drawn}|${scale.x}|${scale.y}|${heads.map((h) => `${h.id}@${h.points[0].x},${h.points[0].y},${h.points[2].x},${h.points[2].y}`).join(";")}`;
     let e = cache.get(z.id);
     if (!e || e.zone !== z || e.key !== key) {
@@ -145,7 +145,7 @@ export function freeCoverage(markups: readonly Markup[], calibration: Pick<Calib
   const { shape, rules } = coverageStore.getState();
   const scale = pageScaleOf(calibration, userUnit);
   return freeHeads(markups).flatMap((h) =>
-    openCoverageOf([{ id: h.id, ...toMm(headCentre(h), scale) }], drawnRadiusMm(rules.hazards[h.head.hazard], shape), shape).map((c) => c.ring.map((p) => toPage(p, scale))),
+    openCoverageOf([{ id: h.id, ...toMm(headCentre(h), scale) }], drawnRadiusMm(ruleFor(rules, h.head.hazard), shape), shape).map((c) => c.ring.map((p) => toPage(p, scale))),
   );
 }
 
@@ -155,7 +155,7 @@ export function paintGhostCoverage(c: CanvasRenderingContext2D, view: LayerView,
   if (!on || !calibration || !head.head.hazard) return;
   const scale = pageScaleOf(calibration, view.userUnit);
   const at = [{ id: head.id, ...toMm(headCentre(head), scale) }];
-  const R = drawnRadiusMm(rules.hazards[head.head.hazard], shape);
+  const R = drawnRadiusMm(ruleFor(rules, head.head.hazard), shape);
   const cov = zone ? coverageOf(engineZoneOf(zone, head.head.hazard, calibration, view.userUnit).barriers, at, R, shape) : openCoverageOf(at, R, shape);
   c.save();
   paintRings(c, cov.map((k) => k.ring.map((p) => toPage(p, scale))), view, 1);

@@ -4,6 +4,7 @@
  * in the report's flags are mm, areas m².
  */
 import type { Flag, OracleReport } from "./oracle";
+import { hazardName, isCustom, type HazardClass } from "./rules/hazard";
 
 /** Story 9.12 (FR78): the advisory notice (the 4541 panel's footer; optionally drawn onto exported pages). */
 export const ADVISORY_NOTICE = "Sprinkler layout is advisory. The designer remains responsible for compliance with NZS 4541.";
@@ -66,14 +67,14 @@ export function zoneStatus(report: OracleReport | null, infeasible = false): Zon
 
 export type ReportRow = { key: string; label: string; value: string; ok: boolean };
 
-/** The ZoneReport's figures: hazard, ruleset version, heads, area per head, spacing and wall distances against their limits. */
-export function reportRows(report: OracleReport, hazard: string): ReportRow[] {
+/** The ZoneReport's figures: hazard class, ruleset version (a Custom class: the designer's own figures), heads, area per head, spacing and wall distances against their limits. */
+export function reportRows(report: OracleReport, hazard: HazardClass | null): ReportRow[] {
   const f = report.figures; // mm, mm²
   const amax = f.Amax / 1e6;
   const rs = report.ruleSet;
   const rows: ReportRow[] = [
-    { key: "hazard", label: "Hazard", value: hazard, ok: true },
-    { key: "ruleset", label: "Ruleset", value: rs ? `${rs.id} v${rs.version}${rs.verified ? "" : " (unverified)"}` : "None", ok: !!rs?.verified },
+    { key: "hazard", label: "Hazard", value: hazard ? hazardName(hazard) : "?", ok: true },
+    hazard && isCustom(hazard) ? { key: "ruleset", label: "Ruleset", value: "Your own figures", ok: true } : { key: "ruleset", label: "Ruleset", value: rs ? `${rs.id} v${rs.version}${rs.verified ? "" : " (unverified)"}` : "None", ok: !!rs?.verified },
     { key: "heads", label: "Heads", value: String(report.headCount), ok: report.headCount > 0 },
     {
       key: "areaPerHead",

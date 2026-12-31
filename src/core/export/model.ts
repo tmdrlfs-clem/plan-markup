@@ -83,6 +83,8 @@ export type MarkupBase = {
   pageRotate?: number;
   /** Founder 2026-12-09 (Revu's Properties): a line's, polyline's or dimension's end shapes (/LE; absent: its type's own). */
   ends?: [LineEndingStyle, LineEndingStyle];
+  /** The length of a dimension's arrow heads (absent: by its line width). */
+  endLength?: number;
   /** Highlight: the markup tints what is under it (/BM /Multiply). */
   multiply?: boolean;
   /** A measurement caption's colour when not the line colour. */

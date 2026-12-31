@@ -42,7 +42,7 @@ const draw = (length: number, y = 200) => {
 beforeEach(() => {
   // Heads along the pipe, unless a test is about another way.
   sprinklerWayStore.setState({ way: "exposed", open: true });
-  headHazardStore.setState({ hazard: "OH1" });
+  headHazardStore.setState({ hazard: "OH" });
   viewerStore.setState({ tabId: "t1", documentId: SHA, openSeq: 1, pageIndex: 0, pages: [{ width: 842, height: 595, rotate: 0 }], calibrations: { [PAGE]: CAL } });
   setDocMarkups(SHA, []);
   uninstall = installMeasureTools();

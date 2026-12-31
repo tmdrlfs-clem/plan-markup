@@ -2,11 +2,12 @@
 //   1. The verdict does not depend on where the zone sits on the page. The head index and the
 //      wall index work on absolute cells, so the same room moved must give the same report.
 //   2. The wall index finds exactly the crossings a plain loop over every wall finds.
-import { readFileSync, readdirSync } from "node:fs";
+import { readdirSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 
 import { NZS4541_V1, type Hazard } from "../rules/rules";
+import { readFixture } from "../testing/zone-fixtures";
 
 import { checkZone, type OracleHead, type OracleReport, type OracleZone, type Pt } from "./index";
 import { EdgeBuckets, crosses, type Edge } from "./kernel";
@@ -20,14 +21,14 @@ const fixtures = new Map<string, FixtureZone>(
   readdirSync(ZONES)
     .filter((f) => f.endsWith(".json"))
     .map((f) => {
-      const d = JSON.parse(readFileSync(path.join(ZONES, f), "utf8")) as { slug: string; zone: FixtureZone };
+      const d = readFixture(path.join(ZONES, f)) as { slug: string; zone: FixtureZone };
       return [d.slug, d.zone];
     }),
 );
 const layouts: Layout[] = readdirSync(path.join(ZONES, "layouts"))
   .filter((f) => f.endsWith(".json"))
   .sort()
-  .map((f) => JSON.parse(readFileSync(path.join(ZONES, "layouts", f), "utf8")) as Layout);
+  .map((f) => readFixture(path.join(ZONES, "layouts", f)) as Layout);
 
 const rect = (x0: number, y0: number, x1: number, y1: number): Pt[] => [
   { x: x0, y: y0 },
@@ -56,10 +57,10 @@ const verdict = (r: OracleReport) => ({
 
 describe("oracle audit (Story 9.13): the verdict does not depend on the zone's position", () => {
   it("a head 0.7 mm past Rc, inside the 1 mm tolerance, covers the sample wherever the room sits", () => {
-    // OH1: Rc = 2500 mm. The lattice starts 37 mm from the room's left wall, so its first sample is
+    // OH: Rc = 2500 mm. The lattice starts 37 mm from the room's left wall, so its first sample is
     // 2500.7 mm from the head. With the head index read as "the sample's cell ± 1" the sample at
     // x = 2499.5 (cell 0) missed the head at x = 5000.2 (cell 2); moved by 700 mm it was found.
-    const at = (dx: number) => checkZone({ barriers: [{ kind: "wall", ring: rect(2462.5 + dx, 0, 5100 + dx, 200) }] }, [{ id: "a", x: 5000.2 + dx, y: 61 }], NZS4541_V1.hazards.OH1);
+    const at = (dx: number) => checkZone({ barriers: [{ kind: "wall", ring: rect(2462.5 + dx, 0, 5100 + dx, 200) }] }, [{ id: "a", x: 5000.2 + dx, y: 61 }], NZS4541_V1.hazards.OH);
     const reports = [0, 700, 1300, -2462.5, 1e6].map(at);
     for (const r of reports) expect(verdict(r)).toEqual(verdict(reports[0]));
     expect(Math.round(reports[0].coverage * reports[0].samples.lattice)).toBe(53);

@@ -72,7 +72,8 @@ export type EditorState = {
   };
   view: { tabId: string | null; documentId: string | null };
   tools: { drawing: Drawing | null; captionDrag: CaptionDrag | null; moveDrag: MoveDrag | null; preview: Preview | null; menu: MarkupMenu | null; textEdit: TextEdit | null };
-  selection: { ids: readonly string[] };
+  /** `picked`: chosen one by one, so `ids` starts with the first one clicked (a marquee's do not). */
+  selection: { ids: readonly string[]; picked?: boolean };
   /** Histories by tab id ("" outside tabs). */
   history: { histories: Readonly<Record<string, UndoHistory>> };
 };
@@ -153,7 +154,7 @@ export function setDocLayers(documentId: string, layers: readonly Layer[]): void
     });
     return {
       doc: { ...s.doc, layers: { ...s.doc.layers, [documentId]: layers }, activeLayer: { ...s.doc.activeLayer, [documentId]: still ? active : null } },
-      ...(ids.length !== s.selection.ids.length ? { selection: { ids } } : {}),
+      ...(ids.length !== s.selection.ids.length ? { selection: { ...s.selection, ids } } : {}),
     };
   });
 }
@@ -218,10 +219,10 @@ export function setTextEdit(textEdit: TextEdit | null): void {
 }
 
 /** Story 4.11: selects markups by id (none: clears); false when nothing changed. */
-export function setSelection(ids: readonly string[]): boolean {
-  const current = editorStore.getState().selection.ids;
-  if (current.length === ids.length && current.every((id, i) => id === ids[i])) return false;
-  editorStore.setState({ selection: { ids } });
+export function setSelection(ids: readonly string[], picked = ids.length === 1): boolean {
+  const current = editorStore.getState().selection;
+  if (!!current.picked === picked && current.ids.length === ids.length && current.ids.every((id, i) => id === ids[i])) return false;
+  editorStore.setState({ selection: { ids, picked } });
   return true;
 }
 

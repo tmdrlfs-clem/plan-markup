@@ -27,7 +27,7 @@ import { invertOp, removeMarkupsOp, reorderMarkupsOp, type DocOp } from "@/core/
 import { pageIdOf } from "@/core/calibration/calibration";
 import { uuidv7 } from "@/core/ids/uuid";
 import { markupBounds, rectOf, translateMarkup, type Point, type Rect } from "@/core/markup/geometry";
-import { alignOffsets, stepOrder, unitsOf, withGroups, withPageOrder, type OrderStep } from "@/core/markup/arrange";
+import { alignOffsets, lineUpOffsets, stepOrder, unitsOf, withGroups, withPageOrder, wouldStack, type LineUp, type OrderStep } from "@/core/markup/arrange";
 import { MarkupIndex } from "@/core/markup/markup-index";
 import {
   constrain45,
@@ -49,12 +49,13 @@ import { attachedWalls, isWallDimension, withWallEnd, type WallDimension } from 
 import { LOCKED_CURSOR, notifyMarkups, type LayerView, type SelectContext, type SelectionKey } from "@/features/viewer";
 
 import { revealFlag, ruleMarkerAt } from "./rule-markers";
-import { editorStore, isLocked, isShown, markupsOf, setMarkupMenu, setMoveDrag, setPreview, setSelection } from "./editor-store";
+import { editorStore, isLocked, isShown, markupsOf, setCaptionDrag, setMarkupMenu, setMoveDrag, setPreview, setSelection } from "./editor-store";
 import { boxOf, handleAt, handlesOf } from "./handles";
 import { executeOp, undoActive } from "./undo-store";
 import { paintFormat } from "./properties";
 import { scaleOfPage } from "./page-scale";
 import { headDimensionsStore, wallShown } from "./head-dimensions";
+import { draggedTo, figureAt, keepFigure } from "./site-dimensions";
 import { wallStopsOf } from "./wall-dimensions";
 
 /** A press that moves less than this (CSS px) is a click. */
@@ -89,6 +90,7 @@ export const CROSSING_ZONE = "The room would cross itself, so the vertex went ba
 export const GROUP_MARKUPS = "Group markups";
 export const UNGROUP_MARKUPS = "Ungroup markups";
 export const ALIGN_MARKUPS = "Align markups";
+export const LINE_UP_HEADS = "Line up heads";
 export const LOCK_MARKUP = "Lock markup";
 export const LOCK_MARKUPS = "Lock markups";
 export const UNLOCK_MARKUP = "Unlock markup";
@@ -122,8 +124,10 @@ type Gesture = {
   start: Point;
   /** The markup pressed on (geometry or caption); null on empty space. */
   hit: Markup | null;
-  /** `locked`: a drag on locked markups only (Story 5.3: nothing moves). */
-  kind: "press" | "move" | "marquee" | "lasso" | "edit" | "locked";
+  /** `locked`: a drag on locked markups only (Story 5.3: nothing moves). `figure`: a site dimension's figure being dragged. */
+  kind: "press" | "move" | "marquee" | "lasso" | "edit" | "locked" | "figure";
+  /** Founder 2026-12-30: the site dimension whose figure was pressed on: a drag moves the figure, a click is as if it were not there. */
+  figure?: NonNullable<ReturnType<typeof figureAt>>;
   /** The marquee's far corner, or the lasso's loop (user space). */
   points: Point[];
   moved: boolean;
@@ -173,6 +177,24 @@ function hitAt(point: Point, at: SelectContext, captionAt: CaptionAt): Markup | 
 export function headPickedAt(point: Point, at: SelectContext, captionAt: CaptionAt): HeadMarkup | null {
   const hit = hitAt(point, at, captionAt);
   return hit && isHead(hit) ? hit : null;
+}
+
+/** How near a site dimension's figure picks it, and how near the middle of its line it stays there (CSS px). */
+const FIGURE_SLOP_PX = 2;
+const FIGURE_SNAP_PX = 8;
+
+/** Founder 2026-12-30 (as in Bluebeam): the site dimension whose figure a drag from `point` moves. Not on a head: that is what is dragged there. */
+function figurePressed(point: Point, at: SelectContext, hit: Markup | null): Gesture["figure"] {
+  if (at.alt || at.ctrl || (hit && isHead(hit))) return undefined;
+  return figureAt(point, at.documentId, at.pageIndex, FIGURE_SLOP_PX * at.px) ?? undefined;
+}
+
+/** The figure of `g` as dragged to `point`: shown there. */
+function dragFigure(g: Gesture, figure: NonNullable<Gesture["figure"]>, point: Point): Point {
+  const to = draggedTo(figure, { x: point.x - g.start.x, y: point.y - g.start.y }, FIGURE_SNAP_PX * g.at.px);
+  const from = figure.markup.captionOffset ?? { x: 0, y: 0 };
+  setCaptionDrag({ id: figure.markup.id, documentId: g.at.documentId, delta: { x: to.x - from.x, y: to.y - from.y } });
+  return to;
 }
 
 /** The selected markups on the context's page, as stored, in drawing order. */
@@ -267,6 +289,8 @@ export function selectCursorAt(point: Point, at: SelectContext, captionAt: Capti
   const handle = handleAt(handlesOf(editableOnPage(at), at.view), at.device, at.view.dpr);
   if (handle) return handle.cursor;
   const hit = hitAt(point, at, captionAt);
+  const figure = figurePressed(point, at, hit);
+  if (figure) return figure.key === null && isLocked(figure.markup) ? LOCKED_CURSOR : "move";
   if (!hit) return null;
   if (at.ctrl) return "copy";
   return isLocked(hit) ? LOCKED_CURSOR : "move";
@@ -350,16 +374,17 @@ function commitEdit(e: Edit, g: Gesture, point: Point): void {
 
 /** The selection with `ids` added (`add`) or replacing it, in selection order. */
 function select(ids: readonly string[], add: boolean): void {
-  if (!add) return void setSelection(ids);
-  const current = editorStore.getState().selection.ids;
-  setSelection([...current, ...ids.filter((id) => !current.includes(id))]);
+  const { ids: current, picked } = editorStore.getState().selection;
+  if (!add || current.length === 0) return void setSelection(ids);
+  setSelection([...current, ...ids.filter((id) => !current.includes(id))], picked);
 }
 
 /** Adds or takes out `ids` (a markup and the rest of its group, Story 5.3) together. */
 function toggle(ids: readonly string[]): void {
-  const current = editorStore.getState().selection.ids;
+  const { ids: current, picked } = editorStore.getState().selection;
   const out = new Set(ids);
-  setSelection(current.includes(ids[0]) ? current.filter((x) => !out.has(x)) : [...current, ...ids.filter((x) => !current.includes(x))]);
+  const next = current.includes(ids[0]) ? current.filter((x) => !out.has(x)) : [...current, ...ids.filter((x) => !current.includes(x))];
+  setSelection(next, next.length === 1 || (next.length > 1 && current.length > 0 && picked));
 }
 
 /** Shift + click on a caption (a caption drag that did not move): adds or takes out its markup (5.3: its group). */
@@ -418,7 +443,7 @@ export function selectGesture(phase: "start" | "move" | "end" | "cancel", point:
     const hit = at.alt ? null : hitAt(point, at, captionAt);
     // Story 5.10: with the format painter out, a press on a markup applies the format (and ends there).
     if (paintFormat(hit, at.documentId)) return;
-    gesture = { at, start: point, hit, kind: at.alt ? "lasso" : hit ? "press" : "marquee", points: [point], moved: false };
+    gesture = { at, start: point, hit, kind: at.alt ? "lasso" : hit ? "press" : "marquee", points: [point], moved: false, figure: figurePressed(point, at, hit) };
     return;
   }
   const g = gesture;
@@ -427,6 +452,7 @@ export function selectGesture(phase: "start" | "move" | "end" | "cancel", point:
     gesture = null;
     setMoveDrag(null);
     setPreview(null);
+    if (g.kind === "figure") setCaptionDrag(null);
     notifyMarkups({ activeOnly: true });
     return;
   }
@@ -434,6 +460,18 @@ export function selectGesture(phase: "start" | "move" | "end" | "cancel", point:
   if (!g.moved && Math.hypot(point.x - g.start.x, point.y - g.start.y) >= CLICK_PX * px) g.moved = true;
   if (phase === "move") {
     if (!g.moved) return;
+    if (g.figure) {
+      // A locked wall distance keeps its figure too, as other measurements do (Story 5.3).
+      if (g.kind !== "figure" && g.figure.key === null && isLocked(g.figure.markup)) {
+        lockedNote();
+        g.kind = "locked";
+        g.figure = undefined;
+        return;
+      }
+      g.kind = "figure";
+      dragFigure(g, g.figure, point);
+      return;
+    }
     if (g.kind === "press" && g.hit && g.at.ctrl) {
       // Story 5.2: Ctrl + drag copies the selection (a markup not selected is selected first).
       const selected = editorStore.getState().selection.ids;
@@ -470,7 +508,11 @@ export function selectGesture(phase: "start" | "move" | "end" | "cancel", point:
   // End.
   gesture = null;
   const index = indexOf(g.at.documentId, g.at.pageIndex, g.at.view.userUnit);
-  if (g.kind === "move") {
+  if (g.figure && g.moved) {
+    const to = dragFigure(g, g.figure, point);
+    setCaptionDrag(null);
+    keepFigure(g.figure, to, g.at.documentId);
+  } else if (g.kind === "move") {
     setMoveDrag({ ids: movingIds(g.at), documentId: g.at.documentId, delta: dragDelta(g, { x: point.x - g.start.x, y: point.y - g.start.y }) });
     commitMove();
   } else if (g.kind === "edit") {
@@ -579,7 +621,53 @@ export function selectionKey(key: SelectionKey, at: { documentId: string; pageIn
       if (gesture) return false;
       commitMove();
       return arrange(key, at);
+    case "line-up":
+      if (gesture) return false;
+      commitMove();
+      return lineUpHeads(key.line, at);
   }
+}
+
+/** The selected heads on the page in selection order, when nothing but heads is selected (their wall distances aside); else none. */
+function onlyHeads(at: { documentId: string; pageIndex: number }): HeadMarkup[] {
+  const selected = withoutWalls(at, selectedOnPage(at));
+  if (!selected.every(isHead)) return [];
+  const byId = new Map(selected.map((h) => [h.id, h]));
+  return editorStore.getState().selection.ids.flatMap((id) => byId.get(id) ?? []);
+}
+
+/** The heads' centres on the screen, how far each moves to line up, and whether that puts one on another. */
+function lineUpOf(heads: readonly HeadMarkup[], line: LineUp, view?: LayerView): { offsets: Point[]; stacks: boolean } {
+  const boxes = heads.map((h) => screenBox(boxOf([h]), view));
+  const centres = boxes.map((b) => ({ x: b.x + b.width / 2, y: b.y + b.height / 2 }));
+  const offsets = lineUpOffsets(centres, line, !!editorStore.getState().selection.picked, heads.map((h) => isLocked(h)));
+  return { offsets, stacks: wouldStack(centres, offsets, Math.min(...boxes.map((b) => b.width))) };
+}
+
+/**
+ * Founder 2026-12-30: what lining up the selected heads can do; null: not two heads or more, or
+ * something else is selected too. A line that would put a head on another is not offered.
+ */
+export function lineUpChoices(at: { documentId: string; pageIndex: number; view?: LayerView }): Record<LineUp, boolean> | null {
+  const heads = onlyHeads(at);
+  if (heads.length < 2) return null;
+  return { row: !lineUpOf(heads, "row", at.view).stacks, column: !lineUpOf(heads, "column", at.view).stacks };
+}
+
+/** Founder 2026-12-30: moves the selected heads into a straight row or column with the first of them, one undo step. */
+function lineUpHeads(line: LineUp, at: { documentId: string; pageIndex: number; view?: LayerView }): boolean {
+  const heads = onlyHeads(at);
+  if (heads.length < 2) return false;
+  if (heads.every((h) => isLocked(h))) {
+    lockedNote();
+    return true;
+  }
+  const { offsets, stacks } = lineUpOf(heads, line, at.view);
+  if (stacks) return false;
+  const moves = heads.map((h, i) => ({ h, d: userVector(offsets[i], at.view) })).filter(({ d }) => Math.hypot(d.x, d.y) > 1e-9);
+  if (moves.length === 0) return false;
+  executeOp({ kind: "markups.update", documentId: at.documentId, before: moves.map(({ h }) => h), after: moves.map(({ h, d }) => translateMarkup(h, d)) }, LINE_UP_HEADS);
+  return true;
 }
 
 type ArrangeKey = Extract<SelectionKey, { kind: "group" | "ungroup" | "lock" | "order" | "align" }>;

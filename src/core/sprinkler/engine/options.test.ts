@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { placeZone, type CeilingGrid, type PlaceInput, type Pt } from "../placer";
-import { NZS4541_V1 } from "../rules/rules";
+import { NZS4541_V1, ruleFor } from "../rules/rules";
 import { inputOf, samples } from "../testing/zone-fixtures";
 import { irregularZone } from "../testing/zone-generators";
 
@@ -12,7 +12,7 @@ import { checkPlacement, placeSite, type EngineZone, type ZoneOutcome } from "./
 // hard constraints (the oracle finds no error), unmet preferences are reported, and manually edited
 // heads are fixed inputs on a re-run.
 
-const fig = (z: EngineZone) => NZS4541_V1.hazards[z.hazard];
+const fig = (z: EngineZone) => ruleFor(NZS4541_V1, z.hazard);
 const errorsOf = (r: ZoneOutcome) => r.report?.flags.filter((f) => f.severity === "error").map((f) => f.code) ?? ["NO_REPORT"];
 const rect = (w: number, h: number): Pt[] => [
   { x: 0, y: 0 },
@@ -89,7 +89,7 @@ describe("placer: the preference report (FR74)", () => {
 
   it("reports the extra head a staggered layout costs (spike weak case 2)", () => {
     const s = samples().find((x) => x.id === "STAG")!;
-    const r = placeZone(inputOf(s.zones[0].zone), NZS4541_V1.hazards.OH2);
+    const r = placeZone(inputOf(s.zones[0].zone), NZS4541_V1.hazards.OH);
     const p = r.ok ? r.notes.preferences : null;
     expect(p?.pattern).toEqual({ requested: "staggered", extraHeadsVsRectangular: 1 });
     expect(p?.unmet).toContain("Staggered layout uses 1 more head(s) than rectangular.");
@@ -117,7 +117,7 @@ describe("placer: the preference report (FR74)", () => {
 
 describe("engine: manually edited heads are fixed inputs on a re-run", () => {
   it("keeps moved heads where the user put them and re-places the rest, oracle-clean", { timeout: 30_000 }, () => {
-    const z = irregularZone(6); // an L-shaped OH1 room
+    const z = irregularZone(6); // an L-shaped OH room
     const first = placeZone(z, fig(z));
     expect(first.ok).toBe(true);
     // the user nudges two heads 300 mm (e.g. clear of a light) and locks them
@@ -132,8 +132,8 @@ describe("engine: manually edited heads are fixed inputs on a re-run", () => {
   });
 
   it("a locked head the rules reject is kept and flagged by the oracle, not moved", () => {
-    const z = room(10_000, 6_000, { hazard: "OH1", locked: [{ id: "U1", x: 20, y: 3_000 }] }); // 20 mm from a wall (< Wmin)
-    const r = placeZone(z, NZS4541_V1.hazards.OH1);
+    const z = room(10_000, 6_000, { hazard: "OH", locked: [{ id: "U1", x: 20, y: 3_000 }] }); // 20 mm from a wall (< Wmin)
+    const r = placeZone(z, NZS4541_V1.hazards.OH);
     expect(r.heads.find((h) => h.id === "U1")).toEqual({ id: "U1", x: 20, y: 3_000, kind: "locked" });
     const report = checkPlacement(z, r.heads, [], NZS4541_V1);
     expect(report.flags.some((f) => f.severity === "error" && f.headIds.includes("U1"))).toBe(true);

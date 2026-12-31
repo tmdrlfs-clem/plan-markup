@@ -22,6 +22,7 @@ import { areaCaption, areaCaptionText } from "@/core/measure/area";
 import { circleCaption, circleThrough } from "@/core/measure/circle";
 import { arcGeometry } from "@/core/markup/arc";
 import { dimensionFigure, lengthCaption } from "@/core/measure/length";
+import { siteArrow } from "@/core/sprinkler/dimension-layout";
 import { headLook, headSymbolOf, isHead } from "@/core/sprinkler/heads";
 import type { Layer as AppLayer } from "@/core/schema/layer";
 import type { Markup as AppMarkup, MarkupStyle } from "@/core/schema/markup";
@@ -207,7 +208,7 @@ export function exportMarkup(m: AppMarkup, ctx: ConvertContext): Markup | null {
       // /LL is positive counter-clockwise from the from→to direction (its left).
       const left = line.normal.x * -dy + line.normal.y * dx >= 0;
       const ends: [LineEndingStyle, LineEndingStyle] = [s.lineStart ?? "ClosedArrow", s.lineEnd ?? "ClosedArrow"];
-      return { ...measured, ends, type: "dimension", from: pt(m.points[0]), to: pt(m.points[1]), leader: left ? line.offset : -line.offset, leaderExtension: 4 / u };
+      return { ...measured, ends, ...(m.site || m.wall ? { endLength: siteArrow(s.fontSize) / u } : {}), type: "dimension", from: pt(m.points[0]), to: pt(m.points[1]), leader: left ? line.offset : -line.offset, leaderExtension: 4 / u };
     }
     // A line with end shapes is written as an arrow (a Line with /LE), its closed shapes filled in its colour.
     case "line":

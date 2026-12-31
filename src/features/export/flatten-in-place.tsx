@@ -1,13 +1,13 @@
 "use client";
 
-// Flatten in place and Unflatten (founder 2026-11-21). File → Flatten…
+// Flatten in place and Unflatten (founder 2026-11-21). Tools → Flatten…
 // (Ctrl+Shift+M) asks, then draws the drawing's markups into the PDF open in
 // the tab: the tab shows "<name> (flattened).pdf" and the flattened markups
 // can no longer be edited. Zones and guides are design data, never drawn: they
 // stay editable, with the layers and the pages' scales. Nothing is written to
 // the computer until Save as… (the close prompt asks).
 //
-// Unflatten (File → Unflatten, Ctrl+Z with no step left, the toast's Undo)
+// Unflatten (Tools → Unflatten, Ctrl+Z with no step left, the toast's Undo)
 // takes the drawing out again, from what the flatten kept inside the PDF
 // (core/export/flatten-record.ts), so it also works on a flattened PDF saved
 // and opened again: the markups come back editable, with whatever was added
@@ -22,7 +22,7 @@ import { Dialog, DialogFooter, DialogPrimary } from "@/components/ui/dialog";
 import { toast } from "@/components/ui/toast-store";
 import type { FlattenRecord } from "@/core/export/flatten-record";
 import type { Markup } from "@/core/schema/markup";
-import { editorStore, layersOf, markupsOf, registerFallbackUndo } from "@/features/editor";
+import { editorStore, fallbackStamp, layersOf, markupsOf, registerFallbackUndo } from "@/features/editor";
 import { tabsStore, viewerStore } from "@/features/viewer";
 
 import { carried, swapIn } from "./carry";
@@ -37,8 +37,8 @@ const FLATTENED_SUFFIX = " (flattened)";
 /** The confirm dialog (open) and a flatten or unflatten in progress (busy). */
 export const flattenStore = createStore<{ open: boolean; busy: boolean; count: number }>(() => ({ open: false, busy: false, count: 0 }));
 
-/** Tabs flattened in this page: Ctrl+Z with no step left unflattens them. */
-const flattenedTabs = new Set<string>();
+/** Tabs flattened in this page, and when: Ctrl+Z with no step left unflattens them. */
+const flattenedTabs = new Map<string, number>();
 
 /** Zones and guides are design data: never drawn in, they stay editable. */
 const stays = (m: Markup) => m.type === "zone" || m.guide === true;
@@ -49,7 +49,7 @@ export function flattenCount(): number {
   return documentId ? markupsOf(editorStore.getState(), documentId).filter((m) => !stays(m)).length : 0;
 }
 
-/** File → Flatten… / Ctrl+Shift+M: asks first (or says why not). */
+/** Tools → Flatten… / Ctrl+Shift+M: asks first (or says why not). */
 export function openFlatten(): void {
   const blocked = exportBlocked();
   if (blocked) return void toast({ title: "Cannot flatten", description: blocked, variant: "warning" });
@@ -82,7 +82,7 @@ export async function flattenInPlace(): Promise<{ ok: true; flattened: number } 
   if (tabsStore.getState().activeId !== tabId || viewerStore.getState().documentId !== documentId) return { ok: false, reason: FLATTEN_FAILED };
   const name = `${stemOf(ready.file.name).replace(/ \(flattened\)$/, "")}${FLATTENED_SUFFIX}.pdf`;
   swapIn(tabId, new File([bytes as Uint8Array<ArrayBuffer>], name, { type: "application/pdf" }), { markups: carried(documentId, stored.filter(stays)).markups, layers, calibrations });
-  flattenedTabs.add(tabId);
+  flattenedTabs.set(tabId, fallbackStamp());
   return { ok: true, flattened: drawn.length };
 }
 
@@ -128,7 +128,7 @@ async function run<T extends { ok: boolean }>(work: () => Promise<T>): Promise<T
   }
 }
 
-/** File → Unflatten / Ctrl+Z / the toast's Undo: unflattens and says what happened. */
+/** Tools → Unflatten / Ctrl+Z / the toast's Undo: unflattens and says what happened. */
 export async function unflatten(): Promise<void> {
   const out = await run(unflattenActive);
   if (!out) return;
@@ -146,6 +146,7 @@ export function FlattenDialog() {
     () =>
       registerFallbackUndo({
         label: (tabId) => (flattenedTabs.has(tabId) ? "Flatten" : null),
+        at: (tabId) => flattenedTabs.get(tabId) ?? 0,
         run: (tabId) => {
           if (!flattenedTabs.has(tabId)) return false;
           void unflatten();
@@ -175,7 +176,7 @@ export function FlattenDialog() {
       open
       onOpenChange={(o) => (o || busy ? undefined : close())}
       title="Flatten markups into the drawing?"
-      description={`${n} become part of the drawing and can no longer be edited. Unflatten (File menu) or Ctrl+Z brings them back. Rooms and guides stay editable. The PDF on your computer is not changed until you Save as….`}
+      description={`${n} become part of the drawing and can no longer be edited. Unflatten (Tools menu) or Ctrl+Z brings them back. Rooms and guides stay editable. The PDF on your computer is not changed until you Save as….`}
       size="sm"
       footer={
         <DialogFooter

@@ -62,13 +62,15 @@ export function lineEndingSize(width: number): number {
 /**
  * Path ops for a line ending at `tip`, pointing away from `from`. Returns
  * the ops and whether the shape is closed (closed endings are filled with
- * the interior colour), plus the points it touches (for bounds).
+ * the interior colour), plus the points it touches (for bounds). `size`: half an
+ * arrow's length (absent: by the line width).
  */
 export function lineEnding(
   style: string,
   tip: Pt,
   from: Pt,
   width: number,
+  size = lineEndingSize(width),
 ): { ops: string; closed: boolean; points: Pt[] } | undefined {
   const dx = tip[0] - from[0];
   const dy = tip[1] - from[1];
@@ -78,7 +80,6 @@ export function lineEnding(
   // Perpendicular.
   const px = -uy;
   const py = ux;
-  const size = lineEndingSize(width);
   const at = (along: number, across: number): Pt => [tip[0] + ux * along + px * across, tip[1] + uy * along + py * across];
   const p = (pt: Pt) => nums(pt[0], pt[1]);
   switch (style) {

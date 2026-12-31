@@ -130,8 +130,7 @@ test("white-out: Shift+W draws a white box into the drawing, Ctrl+Z takes it out
   await expect(canvas(page)).toHaveAttribute("data-state", "ready");
 
   // The Eraser from the slot's menu: a stroke along the top side.
-  await rail(page).getByRole("button", { name: "More white-out tools" }).click();
-  await page.getByRole("menuitemradio", { name: "Eraser" }).click();
+  await rail(page).getByRole("radio", { name: "Eraser" }).click();
   await expect(page.getByText(/^Eraser: drag over the drawing/)).toBeVisible();
   await stable(page);
   expect(clear(await pixel(page, markups(page), 200, 250))).toBe(true);

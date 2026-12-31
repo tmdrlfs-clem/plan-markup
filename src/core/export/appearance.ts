@@ -163,7 +163,7 @@ function paint(fill: boolean, stroke: boolean): string {
 }
 
 /** Draws the two line endings of an open path (solid even when the line is dashed). */
-function endings(ap: ApBuilder, pts: Pt[], styles: [LineEndingStyle, LineEndingStyle], s: Stroke, fill: Rgb | undefined): void {
+function endings(ap: ApBuilder, pts: Pt[], styles: [LineEndingStyle, LineEndingStyle], s: Stroke, fill: Rgb | undefined, length?: number): void {
   if (pts.length < 2 || !s.color) return;
   const ends: Array<[string, Pt, Pt]> = [
     [styles[0], pts[0]!, pts[1]!],
@@ -171,7 +171,7 @@ function endings(ap: ApBuilder, pts: Pt[], styles: [LineEndingStyle, LineEndingS
   ];
   let reset = false;
   for (const [style, tip, from] of ends) {
-    const e = lineEnding(style, tip, from, s.width);
+    const e = lineEnding(style, tip, from, s.width, length === undefined ? undefined : length / 2);
     if (!e) continue;
     if (s.dash && !reset) {
       ap.push("[] 0 d");
@@ -834,7 +834,7 @@ export function markupAppearance(m: Markup, cal: Calibration): MarkupAppearance 
       if (setStroke(ap, s)) {
         for (const [p, q] of leaders) ap.push(pathOps([p, q], false), "S");
         ap.push(pathOps([a, b], false), "S");
-        endings(ap, [a, b], m.ends ?? ["ClosedArrow", "ClosedArrow"], s, undefined);
+        endings(ap, [a, b], m.ends ?? ["ClosedArrow", "ClosedArrow"], s, undefined, m.endLength);
       }
       for (const [p, q] of leaders) includeAll(ap, [p, q], s.width / 2);
       includeAll(ap, [a, b], s.width / 2);

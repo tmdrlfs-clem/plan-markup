@@ -8,9 +8,12 @@ import type { Point } from "@/core/markup/geometry";
 
 /** The long side of an A3 sheet (points). */
 const A3_LONG_PT = 1190.55;
-/** A figure's size and line width on the A3 print (points): about 2.5 mm high, the usual smallest on a drawing. */
-export const SITE_FONT_PT = 7;
+/** A figure's size and line width on the A3 print (points). Founder 2026-12-30: smaller than the 7 it was, which stood over the plan. */
+export const SITE_FONT_PT = 5;
 const SITE_WIDTH_PT = 0.35;
+/** The length of a site dimension's arrow heads, in its figure's size: short of the rim of the head they point at. */
+const ARROW = 0.5;
+export const siteArrow = (fontSize: number): number => fontSize * ARROW;
 
 /** The size of site dimensions on a page of `width` by `height` points: on a sheet larger than A3 they are as much larger, so they read the same once it is printed on A3. */
 export function siteSize(page: { width: number; height: number } | null | undefined): { fontSize: number; width: number } {
@@ -18,8 +21,8 @@ export function siteSize(page: { width: number; height: number } | null | undefi
   return { fontSize: SITE_FONT_PT * f, width: SITE_WIDTH_PT * f };
 }
 
-/** A dimension to caption: its three points, and its figure with its size and line width. `toWall`: its second point is on a wall. */
-export type Captioned = { points: readonly [Point, Point, Point]; text: string; fontSize: number; width: number; toWall?: boolean };
+/** A dimension to caption: its three points, and its figure with its size and line width. `toWall`: its second point is on a wall. `fixed`: how far the designer moved its figure from the usual place. */
+export type Captioned = { points: readonly [Point, Point, Point]; text: string; fontSize: number; width: number; toWall?: boolean; fixed?: Point };
 type Box = { x0: number; y0: number; x1: number; y1: number };
 type Line = { a: Point; b: Point; own: number };
 
@@ -55,16 +58,44 @@ function frameOf(d: Captioned, upright: number): Frame | null {
   };
 }
 
-/** How far `p` is from the dimension: 0 on its figure (moved by `offset`), else the distance to its line. */
-export function distanceToDimension(d: Captioned, offset: Point | undefined, p: Point, upright = 0): number {
-  const f = frameOf(d, upright);
-  if (!f) return Infinity;
+const inFigure = (f: Frame, offset: Point | undefined, p: Point, slop: number): boolean => {
   const q = { x: p.x - f.base.x - (offset?.x ?? 0), y: p.y - f.base.y - (offset?.y ?? 0) };
-  if (Math.abs(q.x * f.along.x + q.y * f.along.y) <= f.hw && Math.abs(q.x * f.up.x + q.y * f.up.y) <= f.hh) return 0;
+  return Math.abs(q.x * f.along.x + q.y * f.along.y) <= f.hw + slop && Math.abs(q.x * f.up.x + q.y * f.up.y) <= f.hh + slop;
+};
+
+const toLine = (f: Frame, p: Point): number => {
   const dx = f.to.x - f.from.x;
   const dy = f.to.y - f.from.y;
   const t = Math.min(1, Math.max(0, ((p.x - f.from.x) * dx + (p.y - f.from.y) * dy) / (f.length * f.length || 1)));
   return Math.hypot(p.x - f.from.x - dx * t, p.y - f.from.y - dy * t);
+};
+
+/** Whether `p` is on the dimension's figure (moved by `offset`), or within `slop` of it and not of its line. */
+export function onFigure(d: Captioned, offset: Point | undefined, p: Point, upright = 0, slop = 0): boolean {
+  const f = frameOf(d, upright);
+  return f !== null && (inFigure(f, offset, p, 0) || (inFigure(f, offset, p, slop) && toLine(f, p) > slop));
+}
+
+/**
+ * A figure's offset kept with its line, so it stays with it when the line turns: `x` along it, the way
+ * it reads, `y` up off it. `offset`: in page units along the page's axes.
+ */
+export function offsetOnLine(d: Captioned, offset: Point, upright = 0): Point {
+  const f = frameOf(d, upright);
+  return f ? { x: offset.x * f.along.x + offset.y * f.along.y, y: offset.x * f.up.x + offset.y * f.up.y } : { x: 0, y: 0 };
+}
+
+/** The other way round: an offset kept with the line, along the page's axes. */
+export function offsetOnPage(d: Captioned, kept: Point, upright = 0): Point {
+  const f = frameOf(d, upright);
+  return f ? { x: f.along.x * kept.x + f.up.x * kept.y, y: f.along.y * kept.x + f.up.y * kept.y } : { x: 0, y: 0 };
+}
+
+/** How far `p` is from the dimension: 0 on its figure (moved by `offset`), else the distance to its line. */
+export function distanceToDimension(d: Captioned, offset: Point | undefined, p: Point, upright = 0): number {
+  const f = frameOf(d, upright);
+  if (!f) return Infinity;
+  return inFigure(f, offset, p, 0) ? 0 : toLine(f, p);
 }
 /** What a figure over one of these costs, and what leaving its usual place does (`past`: outside, through the wall: it reads as the next room's). */
 const COST = { figure: 10, head: 6, line: 2.5, slide: 0.3, below: 0.5, outside: 0.8, second: 0.9, past: 2 };
@@ -120,7 +151,8 @@ class Cells<T> {
 
 /**
  * How far each figure moves from its usual place (above the middle of its line, as the page reads) to
- * be clear of the others, of `heads` and of `lines` (pipes). `upright`: the page's turn (radians).
+ * be clear of the others, of `heads` and of `lines` (pipes). One the designer moved (`fixed`) stays
+ * where it was put, and the others keep clear of it. `upright`: the page's turn (radians).
  */
 export function placeFigures(dims: readonly Captioned[], heads: readonly Box[], lines: readonly { a: Point; b: Point }[] = [], upright = 0): Point[] {
   const out: Point[] = dims.map(() => ({ x: 0, y: 0 }));
@@ -152,6 +184,11 @@ export function placeFigures(dims: readonly Captioned[], heads: readonly Box[], 
     const places: Place[] = [];
     // `u` along the line from its middle, `v` up from the usual height.
     const put = (u: number, v: number, cost: number) => places.push({ at: { x: along.x * u + up.x * v, y: along.y * u + up.y * v }, cost });
+    const half = { x: Math.abs(along.x) * hw + Math.abs(up.x) * hh, y: Math.abs(along.y) * hw + Math.abs(up.y) * hh };
+    if (d.fixed) {
+      work.push({ i, room: -Infinity, places: [{ at: d.fixed, cost: 0 }], base, half });
+      return;
+    }
     const slide = Math.max(0, length / 2 - hw - size * 0.6);
     for (const [v, cost] of [[0, 0], [-2 * lift, COST.below], [size * 1.1, COST.second], [-2 * lift - size * 1.1, COST.below + COST.second]]) {
       put(0, v, cost);
@@ -161,11 +198,11 @@ export function placeFigures(dims: readonly Captioned[], heads: readonly Box[], 
     // Which of the ends is at the wall: the line runs from the first point to the second.
     const wallEnd = d.toWall ? Math.sign((f.to.x - f.from.x) * along.x + (f.to.y - f.from.y) * along.y) : 0;
     for (const side of [1, -1]) put(side * end, -lift, side === wallEnd ? COST.past : COST.outside);
-    work.push({ i, room: length - 2 * hw, places, base, half: { x: Math.abs(along.x) * hw + Math.abs(up.x) * hh, y: Math.abs(along.y) * hw + Math.abs(up.y) * hh } });
+    work.push({ i, room: length - 2 * hw, places, base, half });
   });
 
   // The ones with the least room choose first; then each looks again with all the others in place.
-  work.sort((a, b) => a.room - b.room || a.i - b.i);
+  work.sort((a, b) => (a.room === b.room ? a.i - b.i : a.room - b.room));
   const figures = new Cells<Box>(cell);
   const placed = new Map<number, Box>();
   for (let pass = 0; pass < 2; pass++)

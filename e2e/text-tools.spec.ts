@@ -97,8 +97,7 @@ async function typeText(page: Page, text: string) {
 }
 
 async function fromRail(page: Page, tool: string, hint: RegExp) {
-  await page.getByRole("toolbar", { name: "Drawing tools" }).getByRole("button", { name: "More text tools" }).click();
-  await page.getByRole("menuitemradio", { name: tool }).click();
+  await page.getByRole("toolbar", { name: "Drawing tools" }).getByRole("radio", { name: tool, exact: true }).click();
   await expect(page.getByText(hint)).toBeVisible();
   await stable(page);
 }
@@ -121,7 +120,7 @@ test("text tools: T, Q, K, Typewriter and Note place a markup and its typed text
   await page.keyboard.press("Escape");
   await expect(markups(page)).toHaveAttribute("data-captions", "Text box: Revised layout");
   await expect(field(page)).toBeHidden();
-  await expect(page.getByRole("toolbar", { name: "Drawing tools" }).getByRole("radio", { name: "Text box" })).toBeChecked();
+  await expect(page.getByRole("toolbar", { name: "Drawing tools" }).getByRole("radio", { name: "Text box", exact: true })).toBeChecked();
   await expectUndo(page, "Undo Add text box");
 
   // Q: the tip, then where the text goes; a click on the canvas ends it (and places nothing).

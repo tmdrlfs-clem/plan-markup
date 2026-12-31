@@ -1,6 +1,6 @@
 // Public surface of the editor feature (Story 4.3: undo; Story 4.5: the editor store, op commands, the session).
 export { activeLayerOf, editorStore, gestureMarkups, isShown, layersOf, markupsOf, pageMarkups, resetEditor, setDocLayers, setDocMarkups, type CaptionDrag, type Drawing, type EditorState, type MoveDrag } from "./editor-store";
-export { activeUndoLabels, clearUndo, executeCommand, executeOp, markTabSaved, markTabUnsaved, recordAppliedOp, redoActive, registerFallbackUndo, tabChangedSinceSaved, undoActive } from "./undo-store";
+export { activeUndoLabels, clearUndo, executeCommand, executeOp, fallbackStamp, markTabSaved, markTabUnsaved, recordAppliedOp, redoActive, registerFallbackUndo, tabChangedSinceSaved, undoActive } from "./undo-store";
 export { applyOp } from "./commands";
 export { subscribeAppliedOps } from "./commands";
 export { useEditorSession } from "./session";
@@ -44,7 +44,7 @@ export { ADD_WALL_DISTANCES, measureToWalls, wallLook } from "./wall-dimensions"
 export { scaleOfPage } from "./page-scale";
 export { ADD_HEAD_LINE, armGuideDraw, endGuideDraw, guideDrawStore } from "./guide-draw";
 export { SPRINKLER_WAYS, listSprinklerWays, setSprinklerWay, sprinklerWayStore, type SprinklerWay } from "./sprinkler-way";
-export { ADD_HEAD, CALIBRATE_FOR_HEADS, CHANGE_HEAD_HAZARD, CHANGE_ROOM_HAZARD, armHeadPlace, chooseHeadHazard, endHeadPlace, headHazardStore, headPlaceStore, placeHeadAt, setNewHeadHazard } from "./head-place";
+export { ADD_HEAD, CALIBRATE_FOR_HEADS, CHANGE_HEAD_HAZARD, CHANGE_ROOM_HAZARD, armHeadPlace, chooseHeadHazard, endHeadPlace, headHazardStore, headPlaceStore, placeHeadAt, rememberedCustom, setNewHeadHazard } from "./head-place";
 // Story 9.11: rule-break markers.
 export { revealFlag } from "./rule-markers";
 export { TextFormatBar } from "./text-format-bar";

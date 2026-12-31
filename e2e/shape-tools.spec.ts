@@ -14,7 +14,7 @@ const A4_HEIGHT = 595;
 
 const canvas = (page: Page) => page.getByTestId("drawing-canvas");
 const markups = (page: Page) => page.getByTestId("markups-canvas");
-const selectTool = (page: Page) => page.getByRole("toolbar", { name: "Drawing tools" }).getByRole("radio", { name: "Select", exact: true });
+const selectTool = (page: Page) => page.getByRole("toolbar", { name: "Document" }).getByRole("radio", { name: "Select", exact: true });
 
 async function open(page: Page) {
   const chooser = page.waitForEvent("filechooser");

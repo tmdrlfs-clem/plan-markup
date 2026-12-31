@@ -36,11 +36,12 @@ import { markupBounds } from "@/core/markup/geometry";
 import { HOLE_TAGS, type HoleTag, type ZoneMarkup } from "@/core/schema/markup";
 import type { OracleReport } from "@/core/sprinkler/oracle";
 import { ADVISORY_NOTICE, reportRows, ruleBreaks, zoneStatus, type ZoneStatus } from "@/core/sprinkler/report";
-import { HAZARDS, rowSpacingLimit, rulesetLabel, type Hazard, type HazardRule, type RuleSet, type RuleSetRef, type UseHazardMap } from "@/core/sprinkler/rules/rules";
+import { CUSTOM, hazardName, isCustom } from "@/core/sprinkler/rules/hazard";
+import { HAZARDS, rowSpacingLimit, ruleFor, rulesetLabel, type Hazard, type HazardClass, type HazardRule, type RuleSet, type RuleSetRef, type UseHazardMap } from "@/core/sprinkler/rules/rules";
 import { MAPPING_SOURCE_LABELS, figureRows, figuresOf, useOptions, type MappingSource } from "@/core/sprinkler/use-map";
 import { HOLE_TAG_LABELS, ZONE_COLOR, formatZoneArea, holeTagOf, isZone, mappingChange, withHoleTag, withUse, zoneAreaM2, zoneChecklist, zoneHazard } from "@/core/sprinkler/zone";
 import { openCalibrate } from "@/features/calibration";
-import { MAX_REACH_MM, MAX_SPACING_MM, MIN_REACH_MM, MIN_SPACING_MM, armPipeDraw, choosePipeJoin, measureToWalls, pipeDrawStore, pipeSettingsStore, setPipeSettings, chooseHeadHazard, setNewHeadHazard, headHazardStore, revealFlag, armGuideDraw, guideDrawStore, DIMENSION_KINDS, armDimensionPick, dimensionPickStore, headDimensionsStore, setDimensionKind, setHeadDimensionsOn, showHeadDimensions, switchDimensions, armHeadPlace, coverageStore, editorStore, executeOp, headPlaceStore, markupsOf, armZoneDraw, setCoverageOn, setCoverageShape, setSelection, zoneDrawStore, setSprinklerWay, listSprinklerWays, sprinklerWayStore, type PipeJoin, type SprinklerWay } from "@/features/editor";
+import { MAX_REACH_MM, MAX_SPACING_MM, MIN_REACH_MM, MIN_SPACING_MM, armPipeDraw, choosePipeJoin, measureToWalls, pipeDrawStore, pipeSettingsStore, setPipeSettings, chooseHeadHazard, setNewHeadHazard, headHazardStore, rememberedCustom, revealFlag, armGuideDraw, guideDrawStore, DIMENSION_KINDS, armDimensionPick, dimensionPickStore, headDimensionsStore, setDimensionKind, setHeadDimensionsOn, showHeadDimensions, switchDimensions, armHeadPlace, coverageStore, editorStore, executeOp, headPlaceStore, markupsOf, armZoneDraw, setCoverageOn, setCoverageShape, setSelection, zoneDrawStore, setSprinklerWay, listSprinklerWays, sprinklerWayStore, type PipeJoin, type SprinklerWay } from "@/features/editor";
 import { FirstUseTip } from "@/features/tips";
 import { hasDocument, setTool, viewerCommands, viewerStore } from "@/features/viewer";
 
@@ -53,6 +54,7 @@ import { isWallDimension } from "@/core/sprinkler/wall-dimensions";
 import { getRuleSetInUse, getUseHazardMap } from "./actions";
 import { autoPlaceShown } from "./auto-place";
 import type { FlagRef } from "./check-store";
+import { CUSTOM_NOTE, CustomFigures } from "./custom-figures";
 import { startLiveCheck, zoneCheckStore } from "./live-check";
 import { cancelPlaceHeads, placeHeads, placeRunStore, placeScope, setRunSinks, type PlaceScope, type ZoneErrorCard } from "./place-run";
 import { loadRules, rulesStore } from "./rules-store";
@@ -133,9 +135,14 @@ const INFEASIBLE_CODES: ReadonlySet<ZoneErrorCard["code"]> = new Set(["NO_ADMISS
 
 const metres = (m: number) => `${Number(m.toFixed(2))} m`;
 
+/** The hazard classes the designer chooses from; Custom: with figures of their own (founder 2026-12-30). */
+const HAZARD_OPTIONS = [...HAZARDS, CUSTOM].map((h) => ({ value: h, label: h }));
+
+const circleText = (rule: HazardRule) => `Circle ${metres(circleRadiusMm(rule) / 1000)} radius`;
+
 /** The figures a head is laid out by, under the hazard class: "Circle 2 m radius · max spacing 4 m · max 2 m to walls · max 12 m² per head". */
 export function headFiguresText(rule: HazardRule): string {
-  return `Circle ${metres(circleRadiusMm(rule) / 1000)} radius · max spacing ${metres(rule.Smax)} · max ${metres(rule.Wmax)} to walls · max ${Number(rule.Amax.toFixed(2))} m² per head`;
+  return `${circleText(rule)} · max spacing ${metres(rule.Smax)} · max ${metres(rule.Wmax)} to walls · max ${Number(rule.Amax.toFixed(2))} m² per head`;
 }
 
 /**
@@ -314,9 +321,9 @@ export function SprinklerPanel({ emptyText }: { emptyText: string }) {
       .map((h) => h.head.hazard),
     ...zones.filter((z) => selected.includes(z.id)).flatMap((z) => zoneHazard(z, map) ?? []),
   ]);
-  const shownHazard: Hazard | "" = chosen.size === 0 ? newHazard : chosen.size === 1 ? [...chosen][0] : "";
+  const shownHazard: HazardClass | "" = chosen.size === 0 ? newHazard : chosen.size === 1 ? [...chosen][0] : "";
   // The spacing heads come up at along a pipe drawn now (the class's maximum unless one was set).
-  const pipeRule = rules.hazards[shownHazard || newHazard];
+  const pipeRule = ruleFor(rules, shownHazard || newHazard);
   // Founder's review 2026-12-30: with a head of another class selected, what is added next takes the class shown here.
   const withShownClass = (start: () => void) => () => {
     if (shownHazard) setNewHeadHazard(shownHazard);
@@ -414,14 +421,15 @@ export function SprinklerPanel({ emptyText }: { emptyText: string }) {
           <p className="text-ws-sm font-semibold">Settings</p>
           <Select
             label="Hazard class"
-            value={shownHazard}
+            value={shownHazard && hazardName(shownHazard)}
             placeholder="Mixed"
-            onValueChange={(v) => chooseHeadHazard(v as Hazard, documentId)}
-            options={HAZARDS.map((h) => ({ value: h, label: h }))}
+            onValueChange={(v) => chooseHeadHazard(v === CUSTOM ? rememberedCustom() : (v as Hazard), documentId)}
+            options={HAZARD_OPTIONS}
           />
+          {shownHazard && isCustom(shownHazard) ? <CustomFigures hazard={shownHazard} onChange={(h) => chooseHeadHazard(h, documentId)} /> : null}
           {shownHazard ? (
             <p className="text-ws-sm text-muted" data-testid="head-figures">
-              {headFiguresText(rules.hazards[shownHazard])}
+              {isCustom(shownHazard) ? `${circleText(pipeRule)}. ${CUSTOM_NOTE}` : headFiguresText(pipeRule)}
             </p>
           ) : null}
           {way === "auto" ? (
@@ -596,7 +604,7 @@ export function SprinklerPanel({ emptyText }: { emptyText: string }) {
           </ul>
         )}
         {announcer}
-        {current && checks[current.id] ? <ZoneReport zone={current} report={checks[current.id]} hazard={zoneHazard(current, map) ?? "?"} focus={focus} /> : null}
+        {current && checks[current.id] ? <ZoneReport zone={current} report={checks[current.id]} hazard={zoneHazard(current, map)} focus={focus} /> : null}
         {current ? (
           <ZoneFiguresPanel zone={current} map={map} source={mapSource} documentId={documentId} rules={rules} placed={placedWith(headsOfZone(markups, current.id))} />
         ) : null}
@@ -756,12 +764,12 @@ const ZoneRow = memo(function ZoneRow({
             labelHidden
             value={zone.zone.use}
             onValueChange={onUse}
-            options={useOptions(map, zone.zone.use, zone.zone.hazard ?? null).map((o) => ({ value: o.use, label: o.hazard ? `${o.use} (${o.hazard})` : `${o.use} (not mapped)` }))}
+            options={useOptions(map, zone.zone.use, zone.zone.hazard ?? null).map((o) => ({ value: o.use, label: o.hazard ? `${o.use} (${hazardName(o.hazard)})` : `${o.use} (not mapped)` }))}
           />
         </div>
-        <Tooltip content={hazard ? `Hazard class ${hazard}` : "Use not in the mapping"}>
+        <Tooltip content={hazard ? `Hazard class ${hazardName(hazard)}` : "Use not in the mapping"}>
           <span className={cx("shrink-0 rounded-sm border px-1 text-ws-sm font-semibold", hazard ? "border-border" : "border-warning text-warning-text")} data-testid="hazard-chip">
-            {hazard ?? "?"}
+            {hazard ? hazardName(hazard) : "?"}
           </span>
         </Tooltip>
       </div>
@@ -804,7 +812,7 @@ function StatusBadge({ status, detail }: { status: ZoneStatus; detail: string })
 }
 
 /** Story 9.11 (FR77): the selected zone's report: its figures against the limits and its rule breaks; nothing here blocks anything. */
-function ZoneReport({ zone, report, hazard, focus }: { zone: ZoneMarkup; report: OracleReport; hazard: string; focus: FlagRef | null }) {
+function ZoneReport({ zone, report, hazard, focus }: { zone: ZoneMarkup; report: OracleReport; hazard: HazardClass | null; focus: FlagRef | null }) {
   const rows = reportRows(report, hazard);
   const breaks = ruleBreaks(report);
   // What the check calls covered, said where something is not.
@@ -947,7 +955,7 @@ function ZoneFiguresPanel({
       {figures ? (
         <>
           <p className="font-semibold">
-            {figures.hazard} · {figures.ruleset}
+            {hazardName(figures.hazard)} · {figures.ruleset}
           </p>
           <dl className="grid grid-cols-[1fr_auto] gap-x-3 gap-y-0.5">
             {figureRows(figures.rule).map((r) => (
@@ -967,12 +975,12 @@ function ZoneFiguresPanel({
         <div className="flex flex-col items-start gap-1" data-testid="zone-kept-class">
           <p>
             {change.now
-              ? `This room keeps ${change.kept}, the class ${zone.zone.use} had when it was chosen. The mapping now gives ${zone.zone.use} ${change.now}.`
-              : `This room keeps ${change.kept}, the class ${zone.zone.use} had when it was chosen. ${zone.zone.use} is no longer in the mapping.`}
+              ? `This room keeps ${hazardName(change.kept)}, the class ${zone.zone.use} had when it was chosen. The mapping now gives ${zone.zone.use} ${hazardName(change.now)}.`
+              : `This room keeps ${hazardName(change.kept)}, the class ${zone.zone.use} had when it was chosen. ${zone.zone.use} is no longer in the mapping.`}
           </p>
           {change.now ? (
             <Button variant="secondary" size="sm" onClick={() => setUse(documentId, zone, zone.zone.use, map)}>
-              Change to {change.now}
+              Change to {hazardName(change.now)}
             </Button>
           ) : null}
         </div>

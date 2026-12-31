@@ -30,10 +30,11 @@ import type { ReactNode } from "react";
 import { useStore } from "zustand";
 
 import type { IconButtonSize } from "@/components/ui/icon-button";
+import { FlattenIcon, RemoveColourIcon, UnflattenIcon } from "@/components/ui/extra-icons";
 import { ToggleButton } from "@/components/ui/toggle-button";
 import { ToolbarButton } from "@/components/ui/toolbar";
 import { downloadMarkupSummary, copyFormat, dropFormat, formatPainter, markupsOf, activeUndoLabels, editorStore, hasClipboard, redoActive, undoActive, useSelectionState } from "@/features/editor";
-import { openPrint } from "@/features/export";
+import { changeDrawingColour, openFlatten, openPrint, unflatten } from "@/features/export";
 import { saveDrawing } from "@/features/export/file-save";
 import { hasDocument, viewerCommands, viewerStore, type SelectionCommand, type ViewerCommand } from "@/features/viewer";
 
@@ -68,6 +69,13 @@ function PrintButton({ size }: Props) {
   const open = useStore(viewerStore, hasDocument);
   if (!open) return <Needs label="Print…" icon={Printer} shortcut="Ctrl+P" size={size} />;
   return <ToolbarButton label="Print…" icon={Printer} shortcut="Ctrl+P" size={size} onClick={openPrint} />;
+}
+
+/** A command on the whole drawing (Flatten, Unflatten, Remove colour): enabled while one is shown. */
+function DrawingButton({ size, label, icon, shortcut, tooltip, run }: { size: IconButtonSize; label: string; icon: LucideIcon; shortcut?: string; tooltip?: string; run: () => void }) {
+  const open = useStore(viewerStore, hasDocument);
+  if (!open) return <Needs label={label} icon={icon} shortcut={shortcut} size={size} />;
+  return <ToolbarButton label={label} tooltip={tooltip} icon={icon} shortcut={shortcut} size={size} onClick={run} />;
 }
 
 /** Undo / Redo: the active drawing's next step, named in the tooltip. */
@@ -192,6 +200,14 @@ export const COMMAND_ITEMS: Readonly<Record<string, CommandItem>> = {
   paste: clip("Paste", ClipboardPaste, "Ctrl+V", "paste"),
   delete: clip("Delete", Trash2, "Del", "delete"),
   "format-painter": { label: "Format painter", icon: Paintbrush, render: (props) => <FormatPainterButton {...props} /> },
+  // Founder 2026-12-30: on the toolbar too.
+  flatten: { label: "Flatten…", icon: FlattenIcon, render: ({ size }) => <DrawingButton label="Flatten…" tooltip="Flatten: draw the markups into the drawing" icon={FlattenIcon} shortcut="Ctrl+Shift+M" size={size} run={openFlatten} /> },
+  unflatten: { label: "Unflatten", icon: UnflattenIcon, render: ({ size }) => <DrawingButton label="Unflatten" tooltip="Unflatten: make the flattened markups editable again" icon={UnflattenIcon} size={size} run={() => void unflatten()} /> },
+  "remove-colour": {
+    label: "Remove colour",
+    icon: RemoveColourIcon,
+    render: ({ size }) => <DrawingButton label="Remove colour" tooltip="Remove colour: the whole drawing in black and grey. Again: the colour is back" icon={RemoveColourIcon} size={size} run={() => void changeDrawingColour("toggle")} />,
+  },
   summary: { label: "Markup summary (CSV)", icon: FileSpreadsheet, render: (props) => <SummaryButton {...props} /> },
   "zoom-out": view("Zoom out", ZoomOut, "zoomOut", "-"),
   "zoom-in": view("Zoom in", ZoomIn, "zoomIn", "+"),

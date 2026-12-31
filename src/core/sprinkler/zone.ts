@@ -8,7 +8,7 @@ import { areaMm2 } from "@/core/measure/area";
 import type { Point } from "@/core/markup/geometry";
 import type { HoleTag, Markup, MarkupStyle, ZoneMarkup } from "@/core/schema/markup";
 
-import { hazardOf, type Hazard, USE_HAZARD_V1, type UseHazardMap } from "./rules/rules";
+import { hazardOf, type HazardClass, USE_HAZARD_V1, type UseHazardMap } from "./rules/rules";
 
 /** A zone's look: a muted violet outline over a faint fill (UX: zones never shout over the drawing). */
 export const ZONE_COLOR = "#7a68b3";
@@ -58,7 +58,7 @@ export function defaultUse(map: UseHazardMap = USE_HAZARD_V1): string {
  * its use's under `map` (a zone drawn before classes were kept; null: a use the
  * map lacks).
  */
-export function zoneHazard(z: ZoneMarkup, map: UseHazardMap = USE_HAZARD_V1): Hazard | null {
+export function zoneHazard(z: ZoneMarkup, map: UseHazardMap = USE_HAZARD_V1): HazardClass | null {
   return z.zone.hazard ?? hazardOf(map, z.zone.use);
 }
 
@@ -73,7 +73,7 @@ export function withUse(z: ZoneMarkup, use: string, map: UseHazardMap = USE_HAZA
 export const NO_USE = "Use not set";
 
 /** The zone with the hazard class the designer chose; its use stays when the map gives it that class (else it is not set). */
-export function withHazard(z: ZoneMarkup, hazard: Hazard, map: UseHazardMap = USE_HAZARD_V1): ZoneMarkup {
+export function withHazard(z: ZoneMarkup, hazard: HazardClass, map: UseHazardMap = USE_HAZARD_V1): ZoneMarkup {
   if (zoneHazard(z, map) === hazard) return z;
   return { ...z, zone: { ...z.zone, use: hazardOf(map, z.zone.use) === hazard ? z.zone.use : NO_USE, hazard } };
 }
@@ -83,7 +83,7 @@ export function withHazard(z: ZoneMarkup, hazard: Hazard, map: UseHazardMap = US
  * the zone keeps no class); else the class the map gives its use today (null:
  * the map no longer names the use).
  */
-export function mappingChange(z: ZoneMarkup, map: UseHazardMap = USE_HAZARD_V1): { kept: Hazard; now: Hazard | null } | null {
+export function mappingChange(z: ZoneMarkup, map: UseHazardMap = USE_HAZARD_V1): { kept: HazardClass; now: HazardClass | null } | null {
   const kept = z.zone.hazard;
   if (!kept || z.zone.use === NO_USE) return null;
   const now = hazardOf(map, z.zone.use);

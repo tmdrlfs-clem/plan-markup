@@ -19,10 +19,10 @@ import {
 } from "@/features/viewer";
 
 import { storageKey } from "./layout-persistence";
-import { DEFAULT_LAYOUT, SLOT_MEMBERS, defaultLayout, moveItem, setHidden } from "./tool-layout";
+import { DEFAULT_LAYOUT, defaultLayout, moveItem, setHidden } from "./tool-layout";
 import { toolLayoutKey, toolLayoutStore } from "./tool-layout-store";
 import { hiddenToolHints } from "./tool-hint";
-import { SLOTS, layoutItemInfo } from "./tool-rail";
+import { layoutItemInfo } from "./tool-rail";
 import { BANNER_DISMISSED_KEY } from "./narrow-banner";
 import { WorkspaceShell } from "./workspace-shell";
 
@@ -133,36 +133,21 @@ describe("Length snapping preview (Story 4.1)", () => {
     expect(screen.getByRole("complementary", { name: "Sprinkler" })).toBeInTheDocument();
   });
 
-  it("the measuring tools share one slot: the menu arms any of them and the slot shows the last armed", async () => {
+  it("founder 2026-12-30: every measuring tool has its own button, which shows the tool in use", async () => {
     const { user } = setup();
     act(() => {
       openDocument(new File(["%PDF"], "a.pdf", { type: "application/pdf" }));
       viewerStore.setState({ status: "ready", pageCount: 1, zoom: 64 });
     });
     const rail = screen.getByRole("toolbar", { name: "Drawing tools" });
-    expect(within(rail).getByRole("radio", { name: "Length" })).not.toBeChecked();
-    await user.click(within(rail).getByRole("button", { name: "More measure tools" }));
-    const items = await screen.findAllByRole("menuitemradio");
-    expect(items.map((i) => i.textContent)).toEqual([
-      expect.stringContaining("Length"),
-      expect.stringContaining("Polylength"),
-      expect.stringContaining("Area"),
-      expect.stringContaining("Count"),
-      "Angle",
-      "Radius",
-      "Diameter",
-      expect.stringContaining("Dynamic fill"),
-    ]);
-    await user.click(screen.getByRole("menuitemradio", { name: "Radius" }));
-    expect(viewerStore.getState().tool).toBe("radius");
-    expect(within(rail).getByRole("radio", { name: "Radius" })).toBeChecked();
-    expect(within(rail).queryByRole("radio", { name: "Length" })).toBeNull();
-    // Another tool: the slot keeps Radius, unchecked; clicking it arms Radius again.
-    await user.click(within(rail).getByRole("radio", { name: "Select" }));
-    expect(within(rail).getByRole("radio", { name: "Radius" })).not.toBeChecked();
+    for (const name of ["Length", "Polylength", "Area", "Count", "Angle", "Radius", "Diameter", "Dynamic fill"]) expect(within(rail).getByRole("radio", { name })).not.toBeChecked();
+    expect(within(rail).queryAllByRole("button")).toEqual([]);
     await user.click(within(rail).getByRole("radio", { name: "Radius" }));
     expect(viewerStore.getState().tool).toBe("radius");
-    // A shortcut-armed tool takes the slot too.
+    expect(within(rail).getByRole("radio", { name: "Radius" })).toBeChecked();
+    // Another tool, on the toolbar: Radius is not in use any more.
+    await user.click(within(screen.getByRole("toolbar", { name: "Document" })).getByRole("radio", { name: "Select" }));
+    expect(within(rail).getByRole("radio", { name: "Radius" })).not.toBeChecked();
     act(() => setTool("area"));
     expect(within(rail).getByRole("radio", { name: "Area" })).toBeChecked();
   });
@@ -243,12 +228,12 @@ describe("WorkspaceShell layout", () => {
     setup();
     const rail = screen.getByRole("toolbar", { name: "Drawing tools" });
     const tools = within(rail).getAllByRole("radio");
-    // The measuring tools share one slot and a menu (Story 5.4: the line tools too; 5.8: Image has its own button; 5.9: a text markup slot).
-    // Story 7.7: Revision stamp has its own button; 7.8: Legend too; Zoom (Bluebeam toolbar set); Capture (2026-11-24); Select Area (2026-11-25).
-    expect(tools.length).toBe(22);
-    for (const tool of tools) expect(tool).toHaveAttribute("aria-disabled", "true");
-    expect(within(rail).getByRole("button", { name: "More measure tools" })).toHaveAttribute("aria-disabled", "true");
-    expect(within(rail).getByRole("button", { name: "More line tools" })).toHaveAttribute("aria-disabled", "true");
+    // Founder 2026-12-30: one button for each tool; the six pointer tools are on the toolbar.
+    expect(tools.length).toBe(43);
+    const pointer = within(screen.getByRole("toolbar", { name: "Document" })).getAllByRole("radio");
+    expect(pointer.length).toBe(6);
+    for (const tool of [...tools, ...pointer]) expect(tool).toHaveAttribute("aria-disabled", "true");
+    for (const name of ["Flatten…", "Unflatten", "Remove colour"]) expect(screen.getByRole("button", { name })).toHaveAttribute("aria-disabled", "true");
     expect(screen.getByText("Select a tool to see its options")).toBeInTheDocument();
   });
 
@@ -575,12 +560,13 @@ describe("view navigation (Story 3.2)", () => {
     expect(fitWidth).toHaveBeenCalledTimes(1);
   });
 
-  it("the ToolRail enables Select and Pan, shows the active tool and switches it", async () => {
+  it("the toolbar's Select and Pan are enabled, show the active tool and switch it; so do the rail's tools", async () => {
     const { user } = setup();
     openDrawing();
     const rail = screen.getByRole("toolbar", { name: "Drawing tools" });
-    const select = within(rail).getByRole("radio", { name: "Select" });
-    const pan = within(rail).getByRole("radio", { name: "Pan" });
+    const top = screen.getByRole("toolbar", { name: "Document" });
+    const select = within(top).getByRole("radio", { name: "Select" });
+    const pan = within(top).getByRole("radio", { name: "Pan" });
     expect(select).not.toHaveAttribute("aria-disabled");
     expect(select).toHaveAttribute("aria-checked", "true");
     await user.click(pan);
@@ -592,7 +578,6 @@ describe("view navigation (Story 3.2)", () => {
     expect(within(rail).getByRole("radio", { name: "Line" })).not.toHaveAttribute("aria-disabled");
     for (const name of ["Rectangle", "Ellipse", "Cloud"]) expect(within(rail).getByRole("radio", { name })).not.toHaveAttribute("aria-disabled");
     expect(within(rail).getByRole("radio", { name: "Text box" })).not.toHaveAttribute("aria-disabled");
-    expect(within(rail).getByRole("button", { name: "More text tools" })).not.toHaveAttribute("aria-disabled");
     for (const name of ["Pen", "Highlight", "Image", "Underline", "White-out"]) expect(within(rail).getByRole("radio", { name })).not.toHaveAttribute("aria-disabled");
     expect(within(rail).getByRole("radio", { name: "Stamp" })).toHaveAttribute("aria-disabled", "true");
   });
@@ -729,14 +714,12 @@ describe("narrow banner", () => {
   });
 });
 
-describe("customizable tools (founder 2026-11-24)", () => {
+describe("tools shown and hidden (founder 2026-11-24, 2026-12-30)", () => {
   const doc = () => screen.getByRole("toolbar", { name: "Document" });
   const rail = () => screen.getByRole("toolbar", { name: "Drawing tools" });
 
-  it("names every item of the default layout, and each slot lists the rail flyout's tools", () => {
+  it("names every item of the default layout", () => {
     for (const id of [...DEFAULT_LAYOUT.toolbar, ...DEFAULT_LAYOUT.rail]) if (!id.startsWith("sep:")) expect(layoutItemInfo(id), id).not.toBeNull();
-    expect(Object.keys(SLOTS).sort()).toEqual(Object.keys(SLOT_MEMBERS).sort());
-    for (const [slot, members] of Object.entries(SLOT_MEMBERS)) expect(SLOTS[slot].tools.map((t) => t.id)).toEqual(members);
   });
 
   it("shows the profile's layout: a rail tool on the toolbar, a hidden command gone", () => {
@@ -753,30 +736,64 @@ describe("customizable tools (founder 2026-11-24)", () => {
     expect(within(rail()).queryByRole("radio", { name: "Legend" })).not.toBeInTheDocument();
   });
 
-  it("Customize tools hides a tool, a tool inside a slot, and moves one to the toolbar; the profile gets it", async () => {
+  it("Manage tools hides a tool, or a whole group; the profile gets it", async () => {
     const { user } = setup();
     act(() => {
       openDocument(new File(["%PDF"], "a.pdf", { type: "application/pdf" }));
       viewerStore.setState({ status: "ready", pageCount: 1, zoom: 64 });
     });
     await user.click(screen.getByRole("menuitem", { name: "View" }));
-    await user.click(await screen.findByRole("menuitem", { name: "Customize tools…" }));
-    const dialog = await screen.findByRole("dialog", { name: "Customize tools" });
+    await user.click(await screen.findByRole("menuitem", { name: "Manage tools…" }));
+    let dialog = await screen.findByRole("dialog", { name: "Manage tools" });
     await user.click(within(dialog).getByRole("checkbox", { name: "Rectangle" }));
-    await user.click(within(dialog).getByRole("checkbox", { name: "Area" }));
-    await user.click(within(dialog).getByRole("button", { name: "Move to toolbar: Pen" }));
+    const shapes = within(dialog).getByRole("checkbox", { name: "All of Shapes" });
+    expect(shapes).toHaveAttribute("aria-checked", "mixed");
+    const measure = within(dialog).getByRole("checkbox", { name: "All of Measure" });
+    expect(measure).toBeChecked();
+    await user.click(measure);
+    expect(measure).not.toBeChecked();
+    expect(within(dialog).getByRole("checkbox", { name: "Area" })).not.toBeChecked();
     expect(within(dialog).getByRole("checkbox", { name: "Select" })).toBeDisabled();
     await user.click(within(dialog).getByRole("button", { name: "Done" }));
-    expect(within(doc()).getByRole("radio", { name: "Pen" })).toBeInTheDocument();
-    expect(within(rail()).queryByRole("radio", { name: "Rectangle" })).not.toBeInTheDocument();
-    await user.click(within(rail()).getByRole("button", { name: "More measure tools" }));
-    const items = await screen.findAllByRole("menuitemradio");
-    expect(items.map((i) => i.textContent)).not.toContainEqual(expect.stringContaining("Area"));
-    await waitFor(() => expect(saveToolLayout).toHaveBeenCalled(), { timeout: 3000 });
-    const saved = saveToolLayout.mock.calls.at(-1)![0] as { hidden: string[]; toolbar: string[] };
-    expect(saved.hidden).toEqual(expect.arrayContaining(["rectangle", "area"]));
-    expect(saved.toolbar).toContain("pen");
-    expect(JSON.parse(localStorage.getItem(toolLayoutKey(USER.id))!).toolbar).toContain("pen");
+    for (const name of ["Rectangle", "Area", "Length"]) expect(within(rail()).queryByRole("radio", { name })).not.toBeInTheDocument();
+    expect(within(rail()).getByRole("radio", { name: "Ellipse" })).toBeInTheDocument();
+    // The button at the rail's foot opens it too; a mixed group's box shows all of its tools again.
+    await user.click(screen.getByRole("button", { name: "Manage tools" }));
+    dialog = await screen.findByRole("dialog", { name: "Manage tools" });
+    await user.click(within(dialog).getByRole("checkbox", { name: "All of Shapes" }));
+    await user.click(within(dialog).getByRole("button", { name: "Done" }));
+    expect(within(rail()).getByRole("radio", { name: "Rectangle" })).toBeInTheDocument();
+    // (Saved a moment after each change: the last one counts.)
+    await waitFor(
+      () => {
+        const saved = saveToolLayout.mock.calls.at(-1)?.[0] as { hidden: string[] };
+        expect(saved.hidden).toEqual(expect.arrayContaining(["length", "area"]));
+        expect(saved.hidden).not.toContain("rectangle");
+      },
+      { timeout: 5000 },
+    );
+    expect(JSON.parse(localStorage.getItem(toolLayoutKey(USER.id))!).hidden).toContain("area");
+  });
+
+  it("right-click moves a tool to the toolbar, and back", async () => {
+    setup();
+    fireEvent.contextMenu(within(rail()).getByRole("radio", { name: "Pen" }));
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Move to the toolbar" }));
+    await waitFor(() => expect(within(doc()).getByRole("radio", { name: "Pen" })).toBeInTheDocument());
+    expect(within(rail()).queryByRole("radio", { name: "Pen" })).not.toBeInTheDocument();
+    fireEvent.contextMenu(within(doc()).getByRole("radio", { name: "Pen" }));
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Move to the tools on the right" }));
+    await waitFor(() => expect(within(rail()).getByRole("radio", { name: "Pen" })).toBeInTheDocument());
+  });
+
+  it("Tools holds Flatten, Unflatten and the colour of the drawing; File does not", async () => {
+    const { user } = setup();
+    await user.click(screen.getByRole("menuitem", { name: "Tools" }));
+    for (const name of [/^Flatten…/, /^Unflatten/, /^Remove colour/, /^Bring colour back/]) expect(await screen.findByRole("menuitem", { name })).toHaveAttribute("aria-disabled", "true");
+    await user.keyboard("{Escape}");
+    await user.click(screen.getByRole("menuitem", { name: "File" }));
+    expect(await screen.findByRole("menuitem", { name: /^Print/ })).toBeInTheDocument();
+    expect(screen.queryByRole("menuitem", { name: /latten/ })).not.toBeInTheDocument();
   });
 
   it("right-click on a rail button hides it; the toast's Undo brings it back", async () => {

@@ -60,6 +60,21 @@ async function drag(page: Page, from: [number, number], to: [number, number]) {
   await page.mouse.up();
 }
 
+/** How far from grey the drawing's most coloured point is, 0 to 255 (the drawing itself, not the markups on it). */
+const mostColour = (page: Page) =>
+  page.getByTestId("tiles-canvas").evaluate((el) => {
+    const c = el as HTMLCanvasElement;
+    const { data } = c.getContext("2d")!.getImageData(0, 0, c.width, c.height);
+    // (The backdrop round the sheet is all but grey.)
+    let most = 0;
+    for (let i = 0; i < data.length; i += 4) most = Math.max(most, Math.max(data[i], data[i + 1], data[i + 2]) - Math.min(data[i], data[i + 1], data[i + 2]));
+    return most;
+  });
+
+const shot = async (page: Page, name: string) => {
+  if (process.env.SHOTS_DIR) await page.screenshot({ path: `${process.env.SHOTS_DIR}/${name}.png` });
+};
+
 const text = (d: PDFDict, key: string) => (d.lookup(PDFName.of(key)) as PDFString | PDFHexString | undefined)?.decodeText();
 
 test("export an editable PDF: native annotations, the caption as shown, white-out burned in", async ({ page }) => {
@@ -115,7 +130,8 @@ test("export an editable PDF: native annotations, the caption as shown, white-ou
 });
 
 // Story 8.2: File → Export → Flattened PDF… writes a new PDF with the markups drawn into the pages.
-// 2026-11-21: Flatten… (Ctrl+Shift+M) draws them into the open drawing; Ctrl+Z and File → Unflatten take them out.
+// 2026-11-21: Flatten… (Ctrl+Shift+M) draws them into the open drawing; Ctrl+Z and Tools → Unflatten take them out.
+// 2026-12-30: Remove colour makes the drawing grey, with what was flattened into it; Ctrl+Z brings the colour back first.
 test("flatten: a flattened copy downloads; Ctrl+Shift+M flattens in place, Ctrl+Z and Unflatten bring the markups back", async ({ page }) => {
   await page.setViewportSize({ width: 1600, height: 900 });
   await page.goto("/sign-in");
@@ -129,10 +145,11 @@ test("flatten: a flattened copy downloads; Ctrl+Shift+M flattens in place, Ctrl+
   await drag(page, [700, 300], [760, 360]);
   await expect(markups(page)).toHaveAttribute("data-captions", "Rectangle | Rectangle");
 
-  // File → Flatten… shows the key; Unflatten is next to it.
-  await page.getByRole("menubar").getByRole("menuitem", { name: "File" }).click();
+  // Tools → Flatten… shows the key; Unflatten is next to it (both on the toolbar too).
+  await page.getByRole("menubar").getByRole("menuitem", { name: "Tools" }).click();
   await expect(page.getByRole("menuitem", { name: /^Flatten…/ })).toBeEnabled();
   await expect(page.getByRole("menuitem", { name: "Unflatten" })).toBeEnabled();
+  for (const name of ["Flatten…", "Unflatten", "Remove colour"]) await expect(page.getByRole("toolbar", { name: "Document" }).getByRole("button", { name, exact: true })).toBeEnabled();
   await page.keyboard.press("Escape");
 
   await page.getByRole("menubar").getByRole("menuitem", { name: "File" }).click();
@@ -170,13 +187,33 @@ test("flatten: a flattened copy downloads; Ctrl+Shift+M flattens in place, Ctrl+
   await expect(tabs.getByRole("tab", { name: "snap.pdf" })).toBeVisible();
   await expect(markups(page)).toHaveAttribute("data-captions", "Rectangle | Rectangle");
 
-  // So does File → Unflatten, after flattening again.
+  // So does Tools → Unflatten, after flattening again.
   await press(page, "Control+Shift+M");
   await page.getByRole("dialog", { name: "Flatten markups into the drawing?" }).getByRole("button", { name: "Flatten", exact: true }).click();
   await expect(tabs.getByRole("tab", { name: "snap (flattened).pdf" })).toBeVisible();
   await expect(canvas(page)).toHaveAttribute("data-state", "ready");
-  await page.getByRole("menubar").getByRole("menuitem", { name: "File" }).click();
+
+  // Remove colour: the red flattened rectangles go grey too. Ctrl+Z brings the colour back, and only then unflattens.
+  await expect.poll(() => mostColour(page)).toBeGreaterThan(100);
+  const colour = page.getByRole("toolbar", { name: "Document" }).getByRole("button", { name: "Remove colour" });
+  await colour.click();
+  await expect(page.getByText("Colour removed", { exact: true })).toBeVisible();
+  await expect.poll(() => mostColour(page)).toBeLessThan(8);
+  await shot(page, "remove-colour");
+  await press(page, "Control+z");
+  await expect(page.getByText("The colour is back", { exact: true })).toBeVisible();
+  await expect.poll(() => mostColour(page)).toBeGreaterThan(100);
+  await expect(tabs.getByRole("tab", { name: "snap (flattened).pdf" })).toBeVisible();
+  // The button again does as well, and Unflatten works on a grey drawing: the markups in their colours, the drawing grey.
+  await colour.click();
+  await expect.poll(() => mostColour(page)).toBeLessThan(8);
+
+  await page.getByRole("menubar").getByRole("menuitem", { name: "Tools" }).click();
   await page.getByRole("menuitem", { name: "Unflatten" }).click();
   await expect(tabs.getByRole("tab", { name: "snap.pdf" })).toBeVisible();
+  await expect(markups(page)).toHaveAttribute("data-captions", "Rectangle | Rectangle");
+  await page.getByRole("menubar").getByRole("menuitem", { name: "Tools" }).click();
+  await page.getByRole("menuitem", { name: "Bring colour back" }).click();
+  await expect(page.getByText("The colour is back", { exact: true }).last()).toBeVisible();
   await expect(markups(page)).toHaveAttribute("data-captions", "Rectangle | Rectangle");
 });

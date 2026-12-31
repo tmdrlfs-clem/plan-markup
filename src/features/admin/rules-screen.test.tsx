@@ -22,7 +22,7 @@ vi.mock("@/features/company/use-map-actions", () => ({ saveCompanyUseMap: vi.fn(
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: m.refresh }) }));
 vi.mock("@/components/ui/toast-store", () => ({ toast: m.toast }));
 
-import { NZS4541_V1, USE_HAZARD_V1, type RuleFiguresRow } from "@/core/sprinkler/rules/rules";
+import { NZS4541_V1, USE_HAZARD_V1, storedHazards, type RuleFiguresRow } from "@/core/sprinkler/rules/rules";
 import type { ResolvedUseMap } from "@/core/sprinkler/use-map";
 
 import { parseFigure } from "./rule-figures-form";
@@ -33,7 +33,7 @@ const row = (version: string, verified: boolean, change: object = {}, source = `
   version,
   verified,
   source,
-  hazards: { ...NZS4541_V1.hazards, ELH: { ...NZS4541_V1.hazards.ELH, ...change } },
+  hazards: storedHazards({ ...NZS4541_V1.hazards, ELH: { ...NZS4541_V1.hazards.ELH, ...change } }),
   tables: NZS4541_V1.tables,
   created_at: `2026-11-${10 + Number(version)}T00:00:00Z`,
   verified_at: verified ? `2026-11-${10 + Number(version)}T01:00:00Z` : null,
@@ -80,7 +80,7 @@ describe("RulesScreen (Story 10.13)", () => {
     expect(screen.getByTestId("rules-in-use")).toHaveTextContent("NZS 4541 v1 is in use.");
     expect(screen.queryByTestId("rules-draft")).toBeNull();
     expect(cell("Max area per head of ELH, in square metres")).toHaveValue("21");
-    expect(cell("Max spacing of OH2, in metres")).toHaveValue("4");
+    expect(cell("Max spacing of OH, in metres")).toHaveValue("4");
     const versions = screen.getAllByTestId("rule-version-row");
     expect(versions).toHaveLength(1);
     expect(versions[0]).toHaveTextContent("v1");
@@ -108,16 +108,16 @@ describe("RulesScreen (Story 10.13)", () => {
   it("refuses figures that are not numbers in range, a minimum above its maximum and a missing source, without saving", async () => {
     const user = userEvent.setup();
     show([V1]);
-    const smin = cell("Min spacing of OH1, in metres");
+    const smin = cell("Min spacing of OH, in metres");
     await user.clear(smin);
     await user.type(smin, "5");
-    const wmax = cell("Max to wall of OH3, in metres");
+    const wmax = cell("Max to wall of ELH, in metres");
     await user.clear(wmax);
     await user.type(wmax, "two");
     await user.click(screen.getByRole("button", { name: "Save as a new version" }));
     const alerts = screen.getByRole("alert");
-    expect(alerts).toHaveTextContent("OH1 min spacing: Min spacing must be below max spacing.");
-    expect(alerts).toHaveTextContent("OH3 max to wall: Enter a number.");
+    expect(alerts).toHaveTextContent("OH min spacing: Min spacing must be below max spacing.");
+    expect(alerts).toHaveTextContent("ELH max to wall: Enter a number.");
     expect(smin).toHaveAttribute("aria-invalid", "true");
     expect(screen.getByText("Say where the figures come from.")).toBeInTheDocument();
     expect(m.saveRuleFigures).not.toHaveBeenCalled();
@@ -178,10 +178,10 @@ describe("RulesScreen (Story 10.13)", () => {
     show([V1]);
     expect(screen.getByTestId("default-map-status")).toHaveTextContent("Mapping v1 is a draft, not yet verified.");
     expect(screen.queryByRole("button", { name: "Use the platform default" })).toBeNull();
-    await user.selectOptions(screen.getByRole("combobox", { name: "Hazard class of Kitchen" }), "OH2");
+    await user.selectOptions(screen.getByRole("combobox", { name: "Hazard class of Kitchen" }), "ELH");
     await user.click(screen.getByRole("button", { name: "Save mapping" }));
     await waitFor(() => expect(m.saveDefaultUseMap).toHaveBeenCalledTimes(1));
-    expect(m.saveDefaultUseMap.mock.calls[0][0]).toMatchObject({ defaultUse: "Office", uses: expect.arrayContaining([{ use: "Kitchen", hazard: "OH2" }]) });
+    expect(m.saveDefaultUseMap.mock.calls[0][0]).toMatchObject({ defaultUse: "Office", uses: expect.arrayContaining([{ use: "Kitchen", hazard: "ELH" }]) });
     await waitFor(() => expect(m.toast).toHaveBeenCalledWith(expect.objectContaining({ variant: "success", title: "Default mapping saved (v2)." })));
 
     await user.click(screen.getByRole("button", { name: "Confirm mapping v1" }));

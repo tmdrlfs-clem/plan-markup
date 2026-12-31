@@ -9,7 +9,7 @@
 import { toast } from "@/components/ui/toast-store";
 import { exportJob } from "@/core/export/from-app";
 import type { Markup } from "@/core/schema/markup";
-import { editorStore, layersOf, markupsOf, registerFallbackUndo, setCoverFlattener } from "@/features/editor";
+import { editorStore, fallbackStamp, layersOf, markupsOf, registerFallbackUndo, setCoverFlattener } from "@/features/editor";
 import { tabsStore, viewerStore } from "@/features/viewer";
 import { pageIdOf } from "@/core/calibration/calibration";
 
@@ -21,12 +21,12 @@ export const WHITE_OUT_FAILED = "The white-out could not be drawn into the drawi
 export const UNDO_WHITE_OUT = "White-out";
 
 /** Each tab's drawings before its white-outs, the last on top. */
-const before = new Map<string, File[]>();
+const before = new Map<string, { file: File; at: number }[]>();
 /** Each tab's white-outs still being drawn in, in order. */
 const queue = new Map<string, Promise<unknown>>();
 
 /** The shown drawing's markups, scales and layers, as they move to a new PDF of the same pages. */
-function seedOf(documentId: string): PageSeed {
+export function seedOf(documentId: string): PageSeed {
   const state = editorStore.getState();
   return { ...carried(documentId, markupsOf(state, documentId)), layers: [...layersOf(state, documentId)] };
 }
@@ -62,7 +62,7 @@ async function burn(tabId: string, cover: Markup, pageIndex: number): Promise<bo
   // Save writes over the file the drawing was opened from.
   const handle = handleOf(file);
   if (handle) rememberHandle(next, handle);
-  before.set(tabId, [...(before.get(tabId) ?? []), file]);
+  before.set(tabId, [...(before.get(tabId) ?? []), { file, at: fallbackStamp() }]);
   // Founder 2026-12-10: the view does not move; only what was whited out changes.
   return swapIn(tabId, next, seedOf(documentId), { keepView: true });
 }
@@ -94,7 +94,7 @@ export async function undoWhiteOut(tabId: string): Promise<boolean> {
   if (stack!.length === 0) before.delete(tabId);
   const documentId = viewerStore.getState().documentId;
   // The original File object: Save still writes to where it was opened from.
-  return swapIn(tabId, prior, documentId ? seedOf(documentId) : { markups: [], layers: [], calibrations: [] }, { keepView: true });
+  return swapIn(tabId, prior.file, documentId ? seedOf(documentId) : { markups: [], layers: [], calibrations: [] }, { keepView: true });
 }
 
 /** Mounted once in the workspace: White-out draws into the drawing, and Ctrl+Z takes the last one out. */
@@ -102,6 +102,7 @@ export function installWhiteOut(): () => void {
   const offFlatten = setCoverFlattener(flattenCover);
   const offUndo = registerFallbackUndo({
     label: (tabId) => whiteOutLabel(tabId),
+    at: (tabId) => before.get(tabId)?.at(-1)?.at ?? 0,
     run: (tabId) => {
       if (!whiteOutLabel(tabId)) return false;
       void undoWhiteOut(tabId);

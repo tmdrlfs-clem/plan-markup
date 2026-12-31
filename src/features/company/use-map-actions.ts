@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 
+import { storedHazard } from "@/core/sprinkler/rules/rules";
 import { companyUseMapSchema } from "@/core/sprinkler/use-map";
 import { fail, internalError, type Result } from "@/lib/result";
 import { createAdminSupabase } from "@/lib/supabase/admin";
@@ -51,7 +52,7 @@ export async function saveCompanyUseMap(input: unknown): Promise<UseMapResult> {
   try {
     return await write(
       admin.user.id,
-      uses.map((u) => ({ use: u.use, hazard: u.hazard, is_default: u.use === defaultUse })),
+      uses.map((u) => ({ use: u.use, hazard: storedHazard(u.hazard), is_default: u.use === defaultUse })),
     );
   } catch (error) {
     return internalError("company.use_map_failed", error);

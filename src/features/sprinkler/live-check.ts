@@ -15,7 +15,7 @@ import { coverageRadiusMm } from "@/core/sprinkler/coverage";
 import type { EngineReply, EngineRequest } from "@/core/sprinkler/engine/protocol";
 import type { EngineZone } from "@/core/sprinkler/engine/site";
 import { engineZoneOf, headCentre, isHead, pageScaleOf, toMm, type HeadMarkup } from "@/core/sprinkler/heads";
-import type { RuleSet } from "@/core/sprinkler/rules/rules";
+import { ruleFor, type RuleSet } from "@/core/sprinkler/rules/rules";
 import { isZone, zoneHazard } from "@/core/sprinkler/zone";
 import { editorStore, gestureMarkups, pageMarkups } from "@/features/editor";
 import { viewerStore } from "@/features/viewer";
@@ -201,7 +201,7 @@ export function checksOf(markups: readonly Markup[], calibration: Pick<Calibrati
     const ez = engineZoneOf(z, hazard, calibration, userUnit);
     const heads = list.map((h) => ({ id: h.id, ...toMm(headCentre(h), scale) }));
     const headKey = `${versionOf(z)}|${hazard}|${heads.map((h) => `${h.id}@${Math.round(h.x)},${Math.round(h.y)}`).join(";")}`;
-    zones.push({ z, ez, heads, headKey, box: boxOf(ez.barriers[0].ring), reach: coverageRadiusMm(rules.hazards[hazard]) });
+    zones.push({ z, ez, heads, headKey, box: boxOf(ez.barriers[0].ring), reach: coverageRadiusMm(ruleFor(rules, hazard)) });
   }
   const out = new Map<string, Wanted>();
   for (const a of zones) {

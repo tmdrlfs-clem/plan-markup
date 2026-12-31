@@ -7,7 +7,7 @@ import { markupSchema } from "@/core/schema/markup";
 import { BAD_DIMENSION_STYLE, HEAD_DIMENSION_STYLE, headDimensionSegments, headDimensions, openDimensionMarkups, openDimensions } from "./dimensions";
 import { headMarkup, isHead, manualHead, pageScaleOf, type HeadMarkup } from "./heads";
 import { isPipe, pipeWithHeads } from "./pipes";
-import { NZS4541_V1 } from "./rules/rules";
+import { NZS4541_V1, ruleFor } from "./rules/rules";
 import { newZone } from "./zone";
 
 const rect = (w: number, h: number, x = 0, y = 0) => [
@@ -75,10 +75,10 @@ describe("dimensions of heads laid out by hand (founder 2026-12-22)", () => {
   const PAGE = "doc:0";
   let n = 0;
   const newId = () => `00000000-0000-7000-8000-${(++n).toString(16).padStart(12, "0")}`;
-  const ruleOf = (h: HeadMarkup) => (h.head.hazard ? NZS4541_V1.hazards[h.head.hazard] : null); // OH1: at most 4 m apart, 12 m² a head
+  const ruleOf = (h: HeadMarkup) => (h.head.hazard ? ruleFor(NZS4541_V1, h.head.hazard) : null); // OH: at most 4 m apart, 12 m² a head
   const pipe = (x0: number, y0: number, x1: number, y1: number, spacing = 4000, first = 0) =>
-    pipeWithHeads({ x: x0 / 50, y: y0 / 50 }, { x: x1 / 50, y: y1 / 50 }, PAGE, { spacing, first }, "OH1", S, "t", [], newId);
-  const head = (x: number, y: number, zoneId: string | null = null) => manualHead({ x, y }, PAGE, zoneId, "OH1", S, newId(), "t");
+    pipeWithHeads({ x: x0 / 50, y: y0 / 50 }, { x: x1 / 50, y: y1 / 50 }, PAGE, { spacing, first }, "OH", S, "t", [], newId);
+  const head = (x: number, y: number, zoneId: string | null = null) => manualHead({ x, y }, PAGE, zoneId, "OH", S, newId(), "t");
   const dims = (all: ReturnType<typeof pipe>[number][], zones?: Set<string>) => openDimensions(all.filter(isPipe), all.filter(isHead), ruleOf, S, zones);
   const figures = (d: ReturnType<typeof dims>) => d.map((k) => `${Math.round(Math.hypot(k.b.x - k.a.x, k.b.y - k.a.y))}${k.bad ? "!" : ""}`);
 

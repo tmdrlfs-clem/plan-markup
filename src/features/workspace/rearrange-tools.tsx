@@ -3,7 +3,7 @@
 // Rearranging the toolbar and the rail in place (customizable tools, founder
 // 2026-11-24): drag a button to another spot or to the other surface; the
 // keyboard picks one up with Space or Enter and moves it with the arrows.
-// The same drag rules serve the Customize tools dialog's lists.
+// The same drag rules serve the Manage tools dialog's lists.
 
 import {
   DndContext,
@@ -29,8 +29,8 @@ import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuSeparator,
 import { cx } from "@/components/ui/cx";
 import { toast } from "@/components/ui/toast-store";
 
-import { ALWAYS_SHOWN, isSeparator, removeSeparator, setHidden, surfaceOf, type Surface, type ToolLayout } from "./tool-layout";
-import { openCustomizeTools, resetToolLayout, startRearranging, stopRearranging, toolLayoutStore, updateToolLayout } from "./tool-layout-store";
+import { ALWAYS_SHOWN, isSeparator, removeSeparator, setHidden, surfaceOf, switchSurface, type Surface, type ToolLayout } from "./tool-layout";
+import { openManageTools, resetToolLayout, startRearranging, stopRearranging, toolLayoutStore, updateToolLayout } from "./tool-layout-store";
 
 const SURFACE_PREFIX = "surface:";
 /** The droppable id of a surface (its empty space, or all of it when it is empty). */
@@ -121,7 +121,7 @@ export function SortableSurface({ surface, ids, children }: { surface: Surface; 
         className={cx(
           "flex-1 items-center gap-1 rounded-sm",
           // The rail's two columns, as it shows them (founder 2026-12-30).
-          vertical ? "grid min-h-24 w-full grid-cols-1 content-start justify-items-center py-1 md:col-span-2 md:grid-cols-2 md:gap-x-0" : "flex h-full min-w-24 flex-row px-1",
+          vertical ? "grid min-h-24 w-full grid-cols-1 content-start justify-items-center py-1 md:col-span-2 md:grid-cols-2 low:col-span-3 low:grid-cols-3" : "flex h-full min-w-24 flex-row px-1",
           isOver && "bg-surface-3",
         )}
       >
@@ -139,7 +139,7 @@ export function hideLayoutItem(id: string, label: string): void {
   if (toolLayoutStore.getState().layout === before) return;
   toast({
     title: isSeparator(id) ? "Separator removed" : `${label} hidden`,
-    description: isSeparator(id) ? undefined : "Show it again in Customize tools.",
+    description: isSeparator(id) ? undefined : "Show it again in Manage tools.",
     action: { label: "Undo", onAction: () => toolLayoutStore.setState({ layout: before }) },
   });
 }
@@ -154,7 +154,7 @@ export function SortableTool({ id, label, orientation, children }: { id: string;
       ref={setNodeRef}
       data-layout-id={id}
       style={{ transform: CSS.Translate.toString(transform), transition }}
-      className={cx("group/arrange relative shrink-0", vertical && separator && "md:col-span-2", isDragging && "z-10 opacity-70")}
+      className={cx("group/arrange relative shrink-0", vertical && separator && "md:col-span-2 low:col-span-3", isDragging && "z-10 opacity-70")}
     >
       <div
         {...attributes}
@@ -217,8 +217,8 @@ export function RearrangeBar() {
   return (
     <div role="region" aria-label="Rearranging tools" className="flex items-center gap-2 border-b border-border bg-surface-3 px-3 py-1 text-ws-sm text-text">
       <span className="min-w-0 flex-1">Drag buttons to reorder them or to move them between the toolbar and the tool rail. Hover a button for × to hide it.</span>
-      <Button size="sm" variant="ghost" onClick={openCustomizeTools}>
-        Customize…
+      <Button size="sm" variant="ghost" onClick={openManageTools}>
+        Manage…
       </Button>
       <Button size="sm" variant="ghost" onClick={resetWithUndo}>
         Reset to default
@@ -258,11 +258,14 @@ export function ToolsContextMenu({ children, className, describe }: { children: 
         {target ? (
           <>
             <ContextMenuItem onSelect={() => hideLayoutItem(target.id, target.label)}>Hide {target.label}</ContextMenuItem>
+            <ContextMenuItem onSelect={() => updateToolLayout((l) => switchSurface(l, target.id))}>
+              {surfaceOf(toolLayoutStore.getState().layout, target.id) === "rail" ? "Move to the toolbar" : "Move to the tools on the right"}
+            </ContextMenuItem>
             <ContextMenuSeparator />
           </>
         ) : null}
         <ContextMenuItem onSelect={startRearranging}>Rearrange tools</ContextMenuItem>
-        <ContextMenuItem onSelect={openCustomizeTools}>Customize tools…</ContextMenuItem>
+        <ContextMenuItem onSelect={openManageTools}>Manage tools…</ContextMenuItem>
         <ContextMenuSeparator />
         <ContextMenuItem onSelect={resetWithUndo}>Reset tools to default</ContextMenuItem>
       </ContextMenuContent>

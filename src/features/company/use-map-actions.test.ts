@@ -15,8 +15,8 @@ const ADMIN = { user: { id: ADMIN_ID, email: "boss@acme.test", name: "Bo Boss" }
 const INPUT = {
   defaultUse: "Lab",
   uses: [
-    { use: " Office ", hazard: "OH1" },
-    { use: "Lab", hazard: "OH3" },
+    { use: " Office ", hazard: "OH" },
+    { use: "Lab", hazard: "ELH" },
   ],
 };
 
@@ -33,7 +33,7 @@ describe("saveCompanyUseMap (Story 10.12)", () => {
       p_actor_id: ADMIN_ID,
       p_uses: [
         { use: "Office", hazard: "OH1", is_default: false },
-        { use: "Lab", hazard: "OH3", is_default: true },
+        { use: "Lab", hazard: "ELH", is_default: true },
       ],
     });
     expect(m.revalidatePath).toHaveBeenCalledWith("/company/4541");
@@ -50,12 +50,12 @@ describe("saveCompanyUseMap (Story 10.12)", () => {
     expect(await saveCompanyUseMap({ ...INPUT, companyId: "c2" })).toMatchObject({ ok: false, code: "INVALID_INPUT" });
     expect(await saveCompanyUseMap({ defaultUse: "Lab", uses: [] })).toMatchObject({ ok: false, code: "INVALID_INPUT" });
     expect(await saveCompanyUseMap({ defaultUse: "Shop", uses: INPUT.uses })).toMatchObject({ ok: false, code: "INVALID_INPUT", field: "defaultUse" });
-    expect(await saveCompanyUseMap({ defaultUse: "Lab", uses: [{ use: "Lab", hazard: "OH3" }, { use: "<b>", hazard: "OH1" }] })).toMatchObject({
+    expect(await saveCompanyUseMap({ defaultUse: "Lab", uses: [{ use: "Lab", hazard: "OH" }, { use: "<b>", hazard: "OH" }] })).toMatchObject({
       ok: false,
       code: "INVALID_INPUT",
       field: "uses.1.use",
     });
-    expect(await saveCompanyUseMap({ defaultUse: "Lab", uses: [{ use: "Lab", hazard: "OH3" }, { use: "LAB", hazard: "OH1" }] })).toMatchObject({
+    expect(await saveCompanyUseMap({ defaultUse: "Lab", uses: [{ use: "Lab", hazard: "OH" }, { use: "LAB", hazard: "OH" }] })).toMatchObject({
       ok: false,
       code: "INVALID_INPUT",
       field: "uses.1.use",

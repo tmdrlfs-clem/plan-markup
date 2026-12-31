@@ -123,13 +123,13 @@ describe("aligned rows (the default)", () => {
   });
 
   it("rows of unequal count (5-4-4-5) become a regular grid", () => {
-    const room: EngineZone = { zoneId: "z", hazard: "OH1", barriers: [{ kind: "wall", ring: rect(14000, 14000) }] };
+    const room: EngineZone = { zoneId: "z", hazard: "OH", barriers: [{ kind: "wall", ring: rect(14000, 14000) }] };
     const o = run(room);
     expect(o.report?.pass).toBe(true);
     expect(o.result.heads.length).toBe(20);
     expect(distinct(o.result.heads.map((h) => h.x)) + distinct(o.result.heads.map((h) => h.y))).toBe(9);
     expect(o.result.notes?.aligned).toEqual({ extraHeads: 2 });
-    const fewest = placeZone(room, NZS4541_V1.hazards.OH1, { alignRows: false });
+    const fewest = placeZone(room, NZS4541_V1.hazards.OH, { alignRows: false });
     expect(fewest.heads.length).toBe(18);
   });
 

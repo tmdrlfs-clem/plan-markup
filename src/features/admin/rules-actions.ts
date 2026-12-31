@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 
-import { RULESET_ID, ruleFiguresInputSchema } from "@/core/sprinkler/rules/rules";
+import { RULESET_ID, ruleFiguresInputSchema, storedHazard, storedHazards } from "@/core/sprinkler/rules/rules";
 import { companyUseMapSchema } from "@/core/sprinkler/use-map";
 import type { UseMapResult } from "@/features/company/use-map-actions";
 import { getPlatformAdmin } from "@/lib/auth";
@@ -45,7 +45,7 @@ export async function saveRuleFigures(input: unknown): Promise<RuleFiguresResult
     const { data, error } = await createAdminSupabase().rpc("admin_create_rule_figures", {
       p_actor_id: admin.id,
       p_ruleset_id: RULESET_ID,
-      p_hazards: parsed.data.hazards,
+      p_hazards: storedHazards(parsed.data.hazards),
       p_source: parsed.data.source,
     });
     if (error) {
@@ -105,7 +105,7 @@ export async function saveDefaultUseMap(input: unknown): Promise<UseMapResult> {
   try {
     const { data, error } = await createAdminSupabase().rpc("admin_set_default_use_hazard_map", {
       p_actor_id: admin.id,
-      p_uses: uses.map((u) => ({ use: u.use, hazard: u.hazard, is_default: u.use === defaultUse })),
+      p_uses: uses.map((u) => ({ use: u.use, hazard: storedHazard(u.hazard), is_default: u.use === defaultUse })),
     });
     if (error) {
       revalidatePath(PATH);

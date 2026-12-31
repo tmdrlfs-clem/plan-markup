@@ -6,7 +6,7 @@ import { DEFAULT_MEASURE_STYLE, type Markup, type MeasureMarkup } from "@/core/s
 import { setTool, viewerStore, type LayerView, type SelectContext } from "@/features/viewer";
 
 import { editorStore, markupsOf, resetEditor, setDocMarkups, setSelection } from "./editor-store";
-import { manualHead } from "@/core/sprinkler/heads";
+import { headCentre, isHead, manualHead } from "@/core/sprinkler/heads";
 import { installMeasureTools, measurePainter } from "./measure-tool";
 import {
   ALIGN_MARKUPS,
@@ -14,6 +14,7 @@ import {
   CROSSING_AREA,
   DELETE_MARKUPS,
   GROUP_MARKUPS,
+  LINE_UP_HEADS,
   LOCK_MARKUP,
   LOCKED_NOTE,
   MOVE_MARKUP,
@@ -27,6 +28,7 @@ import {
   ROTATE_MARKUP,
   UNGROUP_MARKUPS,
   UNLOCK_MARKUP,
+  lineUpChoices,
   resetSelectTool,
 } from "./select-tool";
 import { activeUndoLabels, clearUndo, redoActive, undoActive } from "./undo-store";
@@ -462,6 +464,102 @@ describe("Group, align, reorder and lock (Story 5.3)", () => {
     // Another tool closes it.
     setTool("pan");
     expect(editorStore.getState().tools.menu).toBeNull();
+  });
+});
+
+describe("lining heads up with the first (founder 2026-12-30)", () => {
+  const where = { documentId: SHA, pageIndex: 0, view };
+  const lineUp = (line: "row" | "column", on = view) => measurePainter.selectionKey!({ kind: "line-up", line }, { ...where, view: on });
+  // 1 pt = 25 mm: a head is 12 pt across. Page coordinates (y up).
+  const head = (i: number, x: number, y: number) =>
+    manualHead({ x: x * 25, y: y * 25 }, PAGE, null, "ELH", { x: 25, y: 25 }, `00000000-0000-7000-9000-0000000001${String(i).padStart(2, "0")}`, "2026-12-30T00:00:00.000Z");
+  const centres = () =>
+    markupsOf(editorStore.getState(), SHA)
+      .filter(isHead)
+      .map((h) => [headCentre(h).x, headCentre(h).y].map((v) => Math.round(v * 1e6) / 1e6));
+  const row = [head(1, 200, 104), head(2, 100, 100), head(3, 300, 97)];
+  const marquee = () => drag({ x: 50, y: 50 }, { x: 350, y: 150 });
+
+  beforeEach(() => setDocMarkups(SHA, row));
+
+  it("a marquee's heads go level with the leftmost, in one undo step", () => {
+    marquee();
+    expect(ids()).toHaveLength(3);
+    expect(lineUp("row")).toBe(true);
+    expect(centres()).toEqual([[200, 100], [100, 100], [300, 100]]);
+    expect(activeUndoLabels(editorStore.getState(), "t1").undo).toBe(LINE_UP_HEADS);
+    // In line already: nothing more, no step. The heads stay selected.
+    expect(lineUp("row")).toBe(false);
+    expect(ids()).toHaveLength(3);
+    undoActive();
+    expect(centres()).toEqual([[200, 104], [100, 100], [300, 97]]);
+  });
+
+  it("picked one by one: the first one clicked; taking it out makes the next one the first", () => {
+    click(300, 97);
+    click(100, 100, { shift: true });
+    click(200, 104, { shift: true });
+    expect(lineUp("row")).toBe(true);
+    expect(centres()).toEqual([[200, 97], [100, 97], [300, 97]]);
+    undoActive();
+    click(100, 100);
+    click(200, 104, { shift: true });
+    click(300, 97, { shift: true });
+    click(100, 100, { shift: true });
+    expect(lineUp("row")).toBe(true);
+    expect(centres()).toEqual([[200, 104], [100, 100], [300, 104]]);
+    // A marquee afterwards starts afresh: the leftmost.
+    undoActive();
+    marquee();
+    lineUp("row");
+    expect(centres()).toEqual([[200, 100], [100, 100], [300, 100]]);
+  });
+
+  it("a column goes by the topmost; as the screen shows it on a turned page", () => {
+    setDocMarkups(SHA, [head(1, 100, 100), head(2, 103, 300), head(3, 96, 200)]);
+    drag({ x: 50, y: 50 }, { x: 150, y: 350 });
+    expect(lineUp("column")).toBe(true);
+    expect(centres()).toEqual([[103, 100], [103, 300], [103, 200]]);
+    undoActive();
+    // Turned a quarter: up the page runs across the screen, so the same heads are a row there.
+    const turned: LayerView = { ...view, toDevice: (p) => ({ x: p.y, y: p.x }) };
+    expect(lineUpChoices({ ...where, view: turned })).toEqual({ row: true, column: false });
+    expect(lineUp("row", turned)).toBe(true);
+    expect(centres()).toEqual([[100, 100], [100, 300], [100, 200]]);
+  });
+
+  it("is offered for two heads or more and nothing else; never where it would put one head on another", () => {
+    setSelection([row[0].id]);
+    expect(lineUpChoices(where)).toBeNull();
+    // A row made a column would be all on one spot; a staircase can be either.
+    marquee();
+    expect(lineUpChoices(where)).toEqual({ row: true, column: false });
+    expect(lineUp("column")).toBe(false);
+    setDocMarkups(SHA, [head(1, 100, 100), head(2, 130, 130)]);
+    marquee();
+    expect(lineUpChoices(where)).toEqual({ row: true, column: true });
+    // Two rows at once: heads above each other would meet.
+    setDocMarkups(SHA, [head(1, 100, 100), head(2, 200, 102), head(3, 200, 202)]);
+    setSelection(markupsOf(editorStore.getState(), SHA).map((m) => m.id));
+    expect(lineUpChoices(where)).toEqual({ row: false, column: false });
+    expect(lineUp("row")).toBe(false);
+    const line = length(0, 0, 100, 0);
+    setDocMarkups(SHA, [...row, line]);
+    setSelection([...row.map((h) => h.id), line.id]);
+    expect(lineUpChoices(where)).toBeNull();
+    expect(lineUp("row")).toBe(false);
+  });
+
+  it("a locked head stays and can be the one the others go by; all locked says so", () => {
+    setDocMarkups(SHA, [{ ...row[0], locked: true }, { ...row[1], locked: true }, row[2]]);
+    marquee();
+    expect(lineUp("row")).toBe(true);
+    expect(centres()).toEqual([[200, 104], [100, 100], [300, 100]]);
+    setDocMarkups(SHA, row.map((h) => ({ ...h, locked: true as const })));
+    marquee();
+    lineUp("row");
+    expect(toastStore.getState().visible[0].title).toBe(LOCKED_NOTE);
+    expect(centres()).toEqual([[200, 104], [100, 100], [300, 97]]);
   });
 });
 

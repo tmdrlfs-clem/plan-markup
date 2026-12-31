@@ -6,7 +6,8 @@
 // Arrange and Align; Lock / Unlock; Select all. Items that cannot act are
 // disabled. Closing it puts the focus back on the canvas. The Edit menu uses
 // the same availability (useSelectionState). Story 7.2: Add to Tool Chest…
-// makes the selection a tool (the Tool Chest's dialog asks where).
+// makes the selection a tool (the Tool Chest's dialog asks where). Founder 2026-12-30: with only
+// sprinkler heads selected, lining them up with the first of them comes at the top.
 
 import {
   AlignCenterHorizontal,
@@ -42,7 +43,7 @@ import { requestAddTool } from "@/features/tool-chest/add-tool-store";
 import { viewerCommands, viewerStore, type SelectionKey } from "@/features/viewer";
 
 import { editorStore, isLocked, markupsOf, setMarkupMenu } from "./editor-store";
-import { deleteVertex, hasClipboard, ORDER_LABEL, selectionKey } from "./select-tool";
+import { deleteVertex, hasClipboard, lineUpChoices, ORDER_LABEL, selectionKey } from "./select-tool";
 
 /** What the selection on a page allows (the context menu and the Edit menu). */
 export type SelectionState = {
@@ -118,6 +119,7 @@ export function MarkupContextMenu() {
   if (!menu) return null;
   const at = { documentId: menu.documentId, pageIndex: menu.pageIndex, view: menu.view };
   const run = (key: SelectionKey) => () => void selectionKey(key, at);
+  const lineUp = lineUpChoices(at);
 
   return (
     <Menu open onOpenChange={(open) => (open ? undefined : setMarkupMenu(null))}>
@@ -133,6 +135,17 @@ export function MarkupContextMenu() {
           viewerCommands.focusCanvas();
         }}
       >
+        {lineUp ? (
+          <>
+            <MenuItem icon={AlignCenterHorizontal} disabled={!lineUp.row} onSelect={run({ kind: "line-up", line: "row" })}>
+              Line up horizontally
+            </MenuItem>
+            <MenuItem icon={AlignCenterVertical} disabled={!lineUp.column} onSelect={run({ kind: "line-up", line: "column" })}>
+              Line up vertically
+            </MenuItem>
+            <MenuSeparator />
+          </>
+        ) : null}
         <MenuItem
           icon={Scissors}
           shortcut="Ctrl+X"

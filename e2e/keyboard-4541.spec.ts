@@ -103,12 +103,12 @@ test("keyboard only: zone, use, Place heads, read the report; axe clean", async 
   const use = row.getByRole("combobox", { name: "Use of Room 1" });
   await tabTo(page, use);
   await page.keyboard.press("Enter");
-  const storage = page.getByRole("option", { name: "Storage (OH2)" });
+  const storage = page.getByRole("option", { name: "Storage (OH)" });
   await expect(storage).toBeVisible();
   await page.keyboard.type("Stor");
   await expect(storage).toBeFocused();
   await page.keyboard.press("Enter");
-  await expect(row.getByTestId("hazard-chip")).toHaveText("OH2");
+  await expect(row.getByTestId("hazard-chip")).toHaveText("OH");
 
   // Place heads.
   const place = panel(page).getByTestId("place-heads");
@@ -123,7 +123,7 @@ test("keyboard only: zone, use, Place heads, read the report; axe clean", async 
   await expect(row).toHaveAttribute("data-selected", "true");
   const report = panel(page).getByTestId("zone-report");
   await expect(report).toBeVisible();
-  await expect(report.getByTestId("report-hazard")).toContainText("OH2");
+  await expect(report.getByTestId("report-hazard")).toContainText("OH");
   await expect(report.getByTestId("report-ruleset")).toContainText("nzs4541 v1");
   await expect(report.getByTestId("report-heads")).toContainText(/\d/);
   await expect(report.getByTestId("report-maxSpacing")).toContainText("max 4 m");

@@ -11,11 +11,11 @@ import { createStore } from "zustand/vanilla";
 import { dimensionFigure } from "@/core/measure/length";
 import type { Point } from "@/core/markup/geometry";
 import type { DimensionMarkup, Markup, MarkupStyle, ZoneMarkup } from "@/core/schema/markup";
-import { placeFigures, siteSize, type Captioned } from "@/core/sprinkler/dimension-layout";
-import { BAD_DIMENSION_STYLE, HEAD_DIMENSION_STYLE, isOff, openDimensionMarkups, openDimensions, zoneDimensions, type DimensionKind, type SiteDimension } from "@/core/sprinkler/dimensions";
+import { offsetOnPage, placeFigures, siteSize, type Captioned } from "@/core/sprinkler/dimension-layout";
+import { BAD_DIMENSION_STYLE, HEAD_DIMENSION_STYLE, isOff, movedTo, openDimensionMarkups, openDimensions, zoneDimensions, type DimensionKind, type SiteDimension } from "@/core/sprinkler/dimensions";
 import { isHead, pageScaleOf, toMm, type HeadMarkup } from "@/core/sprinkler/heads";
 import { isPipe, type PipeMarkup } from "@/core/sprinkler/pipes";
-import type { HazardRule } from "@/core/sprinkler/rules/rules";
+import { ruleFor, type HazardRule } from "@/core/sprinkler/rules/rules";
 import { headOfWall, isWallDimension, sameWallFigure, wallsChecked } from "@/core/sprinkler/wall-dimensions";
 import { isZone, zoneHazard } from "@/core/sprinkler/zone";
 import { useMapStore } from "@/features/sprinkler/use-map-store";
@@ -97,7 +97,7 @@ export function headRules(zones: ReadonlyMap<string, ZoneMarkup>): (h: HeadMarku
   return (h) => {
     const zone = h.head.zoneId ? zones.get(h.head.zoneId) : undefined;
     const hazard = (zone ? zoneHazard(zone, map) : null) ?? h.head.hazard;
-    return hazard ? rules.hazards[hazard] : null;
+    return hazard ? ruleFor(rules, hazard) : null;
   };
 }
 
@@ -150,7 +150,7 @@ export function allDimensions(markups: readonly Markup[], scaleOf: ScaleOf = cal
     if (!heads || !scale?.calibration) continue;
     const { fontSize, width } = sizeOn(z.pageId, scale.userUnit);
     const hazard = zoneHazard(z, map);
-    const rule = hazard ? rules.hazards[hazard] : null;
+    const rule = hazard ? ruleFor(rules, hazard) : null;
     const key = `${scale.calibration.xFactor}|${scale.calibration.yFactor}|${scale.userUnit}|${fontSize}|${heads.map((h) => `${h.id},${h.points[0].x},${h.points[0].y},${h.points[2].x},${h.points[2].y}`).join(";")}`;
     let e = cache.get(z.id);
     if (!e || e.zone !== z || e.rule !== rule || e.key !== key) {
@@ -158,7 +158,7 @@ export function allDimensions(markups: readonly Markup[], scaleOf: ScaleOf = cal
       e = { zone: z, rule, key, dims: zoneDimensions(z, heads, scale.calibration, scale.userUnit, zi * 100_000, { ...HEAD_DIMENSION_STYLE, fontSize, width }, rule) };
       cache.set(z.id, e);
     }
-    for (const d of e.dims) out.push({ ...d, off: isOff(d, owners) });
+    for (const d of e.dims) out.push({ ...d, off: isOff(d, owners), moved: movedTo(d, owners) });
   }
   const ruleOf = headRules(zones);
   const zoneIds = new Set(zones.keys());
@@ -171,7 +171,7 @@ export function allDimensions(markups: readonly Markup[], scaleOf: ScaleOf = cal
     // Zones number theirs from 100 000 up. The pipe being drawn is painted beside the stored ones: ids do not meet.
     openDimensionMarkups(found, id, s, n, sizeOn(id, scale.userUnit)).forEach((markup, i) => {
       const { id: d, pipes: on } = found[i];
-      out.push({ ...d, touches: [...new Set([...d.touches, ...on])], markup, off: isOff(d, owners) });
+      out.push({ ...d, touches: [...new Set([...d.touches, ...on])], markup, off: isOff(d, owners), moved: movedTo(d, owners) });
     });
     n += found.length;
   }
@@ -184,6 +184,11 @@ type WallLook = { style: MarkupStyle; captionOffset?: Point };
 export type SiteFigures = { all: readonly SiteDimension[]; shown: DimensionMarkup[]; faint: DimensionMarkup[]; walls: ReadonlyMap<string, WallLook>; faintWalls: ReadonlyMap<string, WallLook> };
 let last: { inputs: readonly unknown[]; figures: SiteFigures } | null = null;
 const FAINT = 0.3;
+/** Wall distances stored before 2026-12-30 have a size worked out from their length, up to this (points). */
+const FORMER_FONT_PT = 9;
+
+/** The page's turn (radians): figures read upright as it is shown. */
+export const uprightOf = (pageId: string): number => ((pageInfoOf(pageId)?.rotate ?? 0) * Math.PI) / 180;
 
 /** The figure of a dimension as it is placed (page units). */
 export function captioned(m: DimensionMarkup, scale: Scale): Captioned {
@@ -214,7 +219,7 @@ export function siteFigures(markups: readonly Markup[], scaleOf: ScaleOf = calib
   const all = state.on ? allDimensions(markups, scaleOf) : [];
   const { pages, zones } = partsOf(markups);
   const ruleOf = headRules(zones);
-  const seen: { m: DimensionMarkup; faint: boolean; wall: boolean; toWall: boolean }[] = [];
+  const seen: { m: DimensionMarkup; faint: boolean; wall: boolean; toWall: boolean; moved?: Point }[] = [];
   // A room's figure to a wall that a head's own wall distance gives already is not drawn beside it.
   const own = !state.off && state.kinds.walls ? wallEnds(markups, pages) : [];
   const given = (d: SiteDimension) => {
@@ -223,13 +228,13 @@ export function siteFigures(markups: readonly Markup[], scaleOf: ScaleOf = calib
     const figure = { a: toMm(d.markup.points[0], s), b: toMm(d.markup.points[1], s), head: d.touches[0] };
     return own.some((w) => w.pageId === d.markup.pageId && sameWallFigure(w, figure));
   };
-  for (const d of all) if (state.kinds[d.kind] && (choosing || !d.off) && !given(d)) seen.push({ m: d.markup, faint: d.off, wall: false, toWall: d.kind === "walls" });
+  for (const d of all) if (state.kinds[d.kind] && (choosing || !d.off) && !given(d)) seen.push({ m: d.markup, faint: d.off, wall: false, toWall: d.kind === "walls", moved: d.moved });
   if (!state.off && state.kinds.walls)
     for (const m of markups) {
       if (!isWallDimension(m) || (m.off && !choosing)) continue;
-      // At least as large as the others: one stored when they were smaller is read as well as they are.
+      // As large as the others, or larger when the designer made it so in Properties.
       const size = sizeOn(m.pageId, 1);
-      const style = { ...m.style, fontSize: Math.max(size.fontSize, m.style.fontSize), width: Math.max(size.width, m.style.width) };
+      const style = { ...m.style, fontSize: m.style.fontSize > FORMER_FONT_PT ? Math.max(size.fontSize, m.style.fontSize) : size.fontSize, width: Math.max(size.width, m.style.width) };
       seen.push({ m: { ...m, style }, faint: m.off === true, wall: true, toWall: true });
     }
   const shown: DimensionMarkup[] = [];
@@ -251,7 +256,13 @@ export function siteFigures(markups: readonly Markup[], scaleOf: ScaleOf = calib
       return { x0: Math.min(...xs), y0: Math.min(...ys), x1: Math.max(...xs), y1: Math.max(...ys) };
     });
     const lines = parts.pipes.map((p) => ({ a: p.points[0], b: p.points[1] }));
-    const places = placeFigures(list.map(({ m, toWall }) => ({ ...captioned(m, scale), toWall })), heads, lines, ((pageInfoOf(pageId)?.rotate ?? 0) * Math.PI) / 180);
+    const upright = uprightOf(pageId);
+    const dims = list.map(({ m, toWall, wall, moved }): Captioned => {
+      const d = captioned(m, scale);
+      const fixed = wall ? m.captionOffset : moved && offsetOnPage(d, moved, upright);
+      return { ...d, toWall, ...(fixed ? { fixed } : {}) };
+    });
+    const places = placeFigures(dims, heads, lines, upright);
     list.forEach((x, i) => {
       const moved = places[i].x !== 0 || places[i].y !== 0 ? { captionOffset: places[i] } : {};
       const pale = (style: MarkupStyle): MarkupStyle => (x.faint ? { ...style, opacity: FAINT } : style);

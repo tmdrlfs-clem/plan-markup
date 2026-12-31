@@ -11,7 +11,7 @@ import type { Point } from "@/core/markup/geometry";
 import type { DimensionMarkup, Markup } from "@/core/schema/markup";
 
 import { connectionsOf } from "./connections";
-import { BAD_DIMENSION_STYLE, HEAD_DIMENSION_STYLE, openFontSize } from "./dimensions";
+import { BAD_DIMENSION_STYLE, HEAD_DIMENSION_STYLE } from "./dimensions";
 import { headCentre, isHead, toMm, toPage, type HeadMarkup, type PageScale } from "./heads";
 import { headsOnPipe, pipeLine, type PipeMarkup, type ScaleOf } from "./pipes";
 import type { HazardRule } from "./rules/rules";
@@ -55,9 +55,7 @@ function pointsOf(a: Point, b: Point, s: PageScale): DimensionMarkup["points"] {
 }
 
 export function wallDimension(a: Point, b: Point, pageId: string, s: PageScale, createdAt: string, id: string = uuidv7()): WallDimension {
-  const points = pointsOf(a, b, s);
-  const length = Math.hypot(points[1].x - points[0].x, points[1].y - points[0].y);
-  return { id, pageId, createdAt, type: "dimension", wall: true, subject: WALL_DIMENSION_SUBJECT, style: { ...HEAD_DIMENSION_STYLE, fontSize: openFontSize(length) }, points };
+  return { id, pageId, createdAt, type: "dimension", wall: true, subject: WALL_DIMENSION_SUBJECT, style: HEAD_DIMENSION_STYLE, points: pointsOf(a, b, s) };
 }
 
 /** The head `m` starts at; null: none (it was moved off by hand). */
